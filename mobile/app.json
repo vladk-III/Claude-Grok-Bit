@@ -6,8 +6,35 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "scheme": "crewbit",
-    "ios": { "supportsTablet": true, "bundleIdentifier": "com.crewbit.app" },
-    "android": { "package": "com.crewbit.app", "edgeToEdgeEnabled": true },
-    "web": { "bundler": "metro" }
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.crewbit.app"
+    },
+    "android": {
+      "package": "com.crewbit.app",
+      "permissions": [
+        "android.permission.READ_SMS",
+        "android.permission.READ_CALENDAR"
+      ],
+      "blockedPermissions": [
+        "android.permission.WRITE_CALENDAR"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0b0d12"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Agents you allow can read your calendar to answer questions about your schedule."
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png"
   }
 }

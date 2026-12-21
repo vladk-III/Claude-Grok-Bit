@@ -11,6 +11,10 @@
   },
   "dependencies": {
     "@crewbit/shared": "*",
+    "@huggingface/transformers": "^4.3.2",
+    "idb-keyval": "^6.3.0",
+    "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
+    "pdfjs-dist": "^6.5.438",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-markdown": "^10.1.0",

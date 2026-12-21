@@ -52,6 +52,8 @@ test("streams text and reasoning, and sends a system message", async () => {
     onText: (t) => (text += t),
     onThinking: (t) => (thinking += t),
     onSearch: () => {},
+    tools: [],
+    runTools: async () => [],
   });
 
   assert.equal(sent?.url, "https://api.example.com/v1/chat/completions");
@@ -84,6 +86,8 @@ test("turns HTTP errors into readable messages", async () => {
       onText() {},
       onThinking() {},
       onSearch() {},
+      tools: [],
+      runTools: async () => [],
     }),
     /DeepSeek error 401: Invalid key \(Check the API key/,
   );

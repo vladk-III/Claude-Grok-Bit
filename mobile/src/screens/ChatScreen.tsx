@@ -226,6 +226,11 @@ function Bubble({
             🔎 {q}
           </Text>
         ))}
+        {message.tools?.map((tool, i) => (
+          <Text key={`t${i}`} style={{ color: tool.ok ? t.muted : t.danger, fontSize: 12 }}>
+            {tool.ok ? "🔧" : "⚠️"} {tool.label}
+          </Text>
+        ))}
         {message.thinking ? (
           <Pressable onPress={() => setShowThinking((s) => !s)}>
             <Text style={{ color: t.muted, fontSize: 13 }}>

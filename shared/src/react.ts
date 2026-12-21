@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyRunEvent, runOnServer, type ServerSettings } from "./client";
 import type { FetchLike } from "./engine/adapter";
-import { runCrew } from "./engine/run";
+import { runCrew, type RunOptions } from "./engine/run";
 import { DEFAULT_GITHUB, GitHubStore, pull, push, type GitHubSettings, type ShaMap, type SyncData } from "./github";
 import { DEFAULT_PROVIDERS, PRESET_AGENTS, PRESET_CREWS, newId, normalizeAgent } from "./presets";
 import type { Agent, ChatMessage, Conversation, Crew, Provider, RunEvent, RunRequest } from "./types";
@@ -26,6 +26,8 @@ interface PersistedState {
   runMode: RunMode;
   server: ServerSettings;
   github: GitHubSettings;
+  /** Built-in agents/crews this device has already been offered (so deleted ones stay deleted). */
+  seenPresets?: string[];
 }
 
 export interface SyncStatus {
@@ -42,12 +44,23 @@ function freshConversation(crewId: string): Conversation {
   return { id: newId("chat"), title: "New chat", crewId, messages: [], createdAt: now, updatedAt: now };
 }
 
+// Presets that existed before seenPresets was tracked.
+const ORIGINAL_PRESETS = ["bit", "researcher", "skeptic", "coder", "creative", "judge", "solo-bit", "fact-check", "debate", "brainstorm"];
+
 function load(raw: string, base: PersistedState): PersistedState {
   const saved = JSON.parse(raw) as Partial<PersistedState> & { connection?: { serverUrl?: string; token?: string } };
+  // Offer built-ins added since this device last saved, without reviving deleted ones.
+  const seen = new Set(saved.seenPresets ?? ORIGINAL_PRESETS);
+  const agents = (saved.agents ?? base.agents).map(normalizeAgent);
+  const crews = saved.crews ?? base.crews;
+  for (const a of PRESET_AGENTS) if (!seen.has(a.id) && !agents.some((x) => x.id === a.id)) agents.push(a);
+  for (const c of PRESET_CREWS) if (!seen.has(c.id) && !crews.some((x) => x.id === c.id)) crews.push(c);
   return {
     ...base,
     ...saved,
-    agents: (saved.agents ?? base.agents).map(normalizeAgent),
+    seenPresets: [...PRESET_AGENTS, ...PRESET_CREWS].map((x) => x.id),
+    crews,
+    agents,
     providers: saved.providers?.length ? saved.providers : base.providers,
     server: saved.server ?? { url: saved.connection?.serverUrl ?? base.server.url, token: saved.connection?.token ?? "" },
     github: { ...DEFAULT_GITHUB, ...saved.github },
@@ -59,6 +72,8 @@ export function useCrewbit(options: {
   fetch: FetchLike;
   defaultRunMode?: RunMode;
   defaultServerUrl?: string;
+  /** Connector tools and on-device models this platform offers. */
+  runOptions?: RunOptions;
 }) {
   const { storage, fetch: fetchImpl } = options;
   const [loaded, setLoaded] = useState(false);
@@ -76,6 +91,8 @@ export function useCrewbit(options: {
   const [error, setError] = useState<string | null>(null);
   const [sync, setSync] = useState<SyncStatus>({ state: "off" });
   const abortRef = useRef<AbortController | null>(null);
+  const runOptionsRef = useRef(options.runOptions);
+  runOptionsRef.current = options.runOptions;
   const stateRef = useRef(state);
   stateRef.current = state;
   const shasRef = useRef<ShaMap>({});
@@ -264,7 +281,7 @@ export function useCrewbit(options: {
         if (s.runMode === "server") {
           await runOnServer(fetchImpl, s.server, request, onEvent, controller.signal);
         } else {
-          await runCrew(request, onEvent, controller.signal, fetchImpl);
+          await runCrew(request, onEvent, controller.signal, fetchImpl, runOptionsRef.current);
         }
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));

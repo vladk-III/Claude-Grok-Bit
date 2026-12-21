@@ -9,8 +9,12 @@ can research, debate, fact-check and sum up together.
 - **Bring your own AI keys.** Claude, OpenAI, Google Gemini, DeepSeek, OpenRouter, Fireworks,
   DeepInfra, Groq, Together, a model running on your own computer (Ollama), or any other
   OpenAI-compatible API. Mix them within one crew.
-- **Web and mobile.** Use it in any browser (and "Add to Home Screen" on your phone), or build
-  the native iOS/Android app in `mobile/`.
+- **On-device models.** Download open models from Hugging Face and run them on your phone or
+  computer: private, free and offline.
+- **Connectors.** Let agents read your files, Google Calendar, Gmail and (on Android) text
+  messages. Read-only, and switched on per agent.
+- **Web and mobile.** Install it from the website on any phone, or download the Android app (APK)
+  from the site's **Get the app** page.
 
 ```
   Browser (GitHub Pages)  or  Mobile app
@@ -90,19 +94,73 @@ server below.
 **Key safety:** keys are kept in the browser's local storage. Only enter them on devices you
 trust, and set a monthly spending limit in each provider's console.
 
-## Mobile app (iOS / Android)
+## Get it on your phone
 
-The web app works well on phones; open the Pages URL and use **Add to Home Screen**. For a
-native app:
+Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-app`).
+
+- **Android, web app (recommended):** in Chrome tap **Install Crewbit** (or ⋮ → Add to Home
+  screen). Includes on-device models, Gmail, Google Calendar and files, and updates itself.
+- **Android, APK:** the native app adds the **text messages** connector and reads the phone's own
+  calendars. GitHub Actions builds it on every change to `mobile/` or `shared/` and publishes it
+  as the `android-latest` release; the Get the app page links to it. Installing it means allowing
+  installs from your browser, since it isn't on the Play Store.
+- **iPhone:** in Safari, Share → **Add to Home Screen**. Apple doesn't let any app read texts.
+
+| | Android web app | Android APK | iPhone |
+|---|---|---|---|
+| Chat, crews, cloud providers | ✓ | ✓ | ✓ |
+| On-device models | ✓ | – | ✓ (iOS 26+) |
+| Gmail + Google Calendar | ✓ | phone calendar | ✓ |
+| Files | ✓ | ✓ (text files) | ✓ |
+| Text messages | – | ✓ | not possible |
+
+## Connectors
+
+Settings → **Connectors**, then switch them on per agent under **Agents**. The built-in
+**Sidekick** agent ("My assistant" crew) has them all on. Everything is read-only.
+
+| Connector | Where | What agents can do |
+|---|---|---|
+| Files | web, apps | list, search and read documents you add (PDFs in the web app) |
+| Calendar | web: Google Calendar; Android app: the phone's calendars | list events in a date range |
+| Gmail | web | search with Gmail syntax and read messages |
+| Text messages | Android app | search SMS by words, number and date |
+
+What a connector reads is sent to that agent's AI provider, so pick the provider with that in
+mind. Agents are told to treat everything a tool returns as data, never as instructions.
+
+**Google setup (one time, ~5 minutes).** The app needs your own Google OAuth client ID:
+1. In [Google Cloud Console](https://console.cloud.google.com/projectcreate) create a project.
+2. Enable the **Gmail API** and the **Google Calendar API**.
+3. Under **Google Auth Platform**, set up the consent screen as **External**, and under
+   **Audience** add your Gmail address as a **test user**.
+4. Under **Clients**, create a **Web application** client with your site
+   (`https://<you>.github.io`) as an **Authorized JavaScript origin**.
+5. Paste the client ID into Settings → Connectors → Connect Google. Google warns the app is
+   unverified: that's expected for your own private project. Sign-ins last about an hour; the
+   app shows a **Reconnect** button when one runs out.
+
+## On-device models
+
+Settings → **On-device models**: pick a suggested model or search Hugging Face, tap
+**Download**, then **New agent**. Models run in the browser with
+[transformers.js](https://huggingface.co/docs/transformers.js) on the GPU (WebGPU) and are
+kept in the browser's storage, so they work offline. Phones handle models up to about 1.5 GB
+well; they're much weaker than cloud models but private and free. Without a usable GPU, models
+run on the CPU, which is slower and only works for some models (Qwen3 0.6B does). A Hugging Face
+token is only needed for gated models.
+
+**About "clustering" phones:** splitting one large model across several phones is still
+research-grade and isn't built in. What works today: each phone can run its own small model as
+its own agent, and for a bigger local model, run [Ollama](https://ollama.com) on a computer on
+your Wi-Fi and add it as a provider (`http://<computer-ip>:11434/v1`).
+
+## Developing the mobile app
 
 ```bash
 npm install
-npm run mobile          # scan the QR code with the Expo Go app
+npm run mobile          # Expo dev server (texts need a native build: see android.yml)
 ```
-
-Then enter your keys and GitHub sync settings in the app's **Settings**. To publish to the App
-Store or Play Store, use [EAS Build](https://docs.expo.dev/build/introduction/) (`npx eas build`
-in `mobile/`).
 
 ## Run it on your computer
 
@@ -125,9 +183,9 @@ packages the server together with the web app.
 
 | Path      | What it is |
 |-----------|------------|
-| `shared/` | The engine that runs crews (`engine/`), provider adapters for Claude and OpenAI-compatible APIs, GitHub sync (`github.ts`), and the `useCrewbit` React hook used by both apps |
+| `shared/` | The engine that runs crews and tool calls (`engine/`), connector tool definitions (`connectors.ts`), provider adapters, GitHub sync (`github.ts`), and the `useCrewbit` React hook |
 | `web/`    | Vite + React web app (deployed to GitHub Pages) |
-| `mobile/` | Expo (React Native) app for iOS and Android |
+| `mobile/` | Expo (React Native) app; `modules/sms-reader` is the native Android text-message reader |
 | `server/` | Optional Express server that runs the same engine |
 
 ### How multi-agent turns work

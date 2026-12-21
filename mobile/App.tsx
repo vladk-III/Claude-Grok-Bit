@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
 import { fetch as expoFetch } from "expo/fetch";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { FetchLike } from "@crewbit/shared";
@@ -10,6 +10,7 @@ import { AgentsScreen } from "./src/screens/AgentsScreen";
 import { ChatScreen } from "./src/screens/ChatScreen";
 import { CrewsScreen } from "./src/screens/CrewsScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
+import { createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
 import { useTheme } from "./src/ui";
 
 type Tab = "chat" | "agents" | "crews" | "settings";
@@ -24,8 +25,27 @@ const storage: KeyValueStorage = AsyncStorage;
 // expo/fetch supports streaming response bodies, which the chat stream needs.
 const streamingFetch = ((url, init) => expoFetch(url, init)) as FetchLike;
 
+export interface ConnectorsHandle {
+  state: NativeConnectorState;
+  refresh(): Promise<void>;
+}
+
 function Main() {
+  // Connector readiness (files added, permissions granted), refreshed on demand.
+  const connectorState = useRef<NativeConnectorState>({ fileCount: 0, calendar: false, texts: false });
+  const [connectorView, setConnectorView] = useState(connectorState.current);
+  const refreshConnectors = useCallback(async () => {
+    connectorState.current = await readConnectorState();
+    setConnectorView(connectorState.current);
+  }, []);
+  useEffect(() => {
+    void refreshConnectors();
+  }, [refreshConnectors]);
+  const runOptions = useMemo(() => ({ tools: createNativeToolHost(connectorState.current) }), [connectorView]);
+  const connectors: ConnectorsHandle = { state: connectorView, refresh: refreshConnectors };
+
   const app = useCrewbit({
+    runOptions,
     storage,
     fetch: streamingFetch,
     defaultRunMode: "direct",
@@ -51,7 +71,7 @@ function Main() {
         {tab === "chat" && <ChatScreen app={app} onOpenSettings={() => setTab("settings")} />}
         {tab === "agents" && <AgentsScreen app={app} />}
         {tab === "crews" && <CrewsScreen app={app} />}
-        {tab === "settings" && <SettingsScreen app={app} />}
+        {tab === "settings" && <SettingsScreen app={app} connectors={connectors} />}
       </View>
       <SafeAreaView
         edges={["bottom"]}

@@ -1,6 +1,16 @@
 import { useState } from "react";
-import { CLAUDE_MODELS, blankAgent, listModels, newId, type Agent, type Effort, type Provider } from "@crewbit/shared";
+import {
+  CLAUDE_MODELS,
+  CONNECTORS,
+  blankAgent,
+  listModels,
+  newId,
+  type Agent,
+  type Effort,
+  type Provider,
+} from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
+import { downloadedModels } from "../local/runtime";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -49,6 +59,7 @@ export function AgentsView({ app }: { app: CrewbitState }) {
               <div className="muted small">
                 {app.providers.find((p) => p.id === a.provider)?.name ?? "Missing provider"} · {a.model}
                 {a.webSearch && isClaude(app.providers, a) ? " · web search" : ""}
+                {a.connectors?.length ? ` · ${a.connectors.map((id) => CONNECTORS.find((c) => c.id === id)?.icon).join("")}` : ""}
               </div>
             </div>
           </button>
@@ -149,7 +160,12 @@ function AgentEditor({
               setA((x) => ({
                 ...x,
                 provider: e.target.value,
-                model: next?.kind === "anthropic" ? CLAUDE_MODELS[0].id : "",
+                model:
+                  next?.kind === "anthropic"
+                    ? CLAUDE_MODELS[0].id
+                    : next?.kind === "local"
+                      ? (downloadedModels()[0]?.id ?? "")
+                      : "",
               }));
             }}
           >
@@ -169,6 +185,17 @@ function AgentEditor({
               {CLAUDE_MODELS.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.label}
+                </option>
+              ))}
+            </select>
+          ) : provider?.kind === "local" ? (
+            <select value={a.model} required onChange={(e) => set("model", e.target.value)}>
+              {!downloadedModels().some((m) => m.id === a.model) && (
+                <option value={a.model}>{a.model ? `${a.model} (not downloaded here)` : "Download a model in Settings first"}</option>
+              )}
+              {downloadedModels().map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.id}
                 </option>
               ))}
             </select>
@@ -214,6 +241,46 @@ function AgentEditor({
       ) : (
         <p className="note">Web search and thinking effort are available for Claude agents only.</p>
       )}
+      <fieldset className="field">
+        <legend>Connectors this agent may use (read-only)</legend>
+        {provider?.kind === "local" ? (
+          <p className="note">On-device models can't use connectors.</p>
+        ) : (
+          <>
+            {CONNECTORS.map((c) => {
+              const webOk = c.platforms.includes("web");
+              const on = a.connectors?.includes(c.id) ?? false;
+              return (
+                <label key={c.id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={(e) =>
+                      set(
+                        "connectors",
+                        e.target.checked
+                          ? [...(a.connectors ?? []), c.id]
+                          : (a.connectors ?? []).filter((x) => x !== c.id),
+                      )
+                    }
+                  />
+                  <span>
+                    {c.icon} {c.name}{" "}
+                    <span className="muted small">{webOk ? c.description : "Android app only"}</span>
+                  </span>
+                </label>
+              );
+            })}
+            {(a.connectors?.length ?? 0) > 0 && (
+              <p className={`note ${provider?.baseUrl.includes("deepseek.com") ? "warn" : ""}`}>
+                Data these connectors read (emails, events, texts, file contents) is sent to{" "}
+                <strong>{provider?.name ?? "this agent's provider"}</strong> so the agent can answer. Set them up
+                under Settings → Connectors.
+              </p>
+            )}
+          </>
+        )}
+      </fieldset>
       <div className="actions">
         <button type="submit" className="btn primary">
           Save

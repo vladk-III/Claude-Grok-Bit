@@ -7,8 +7,10 @@ export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
  * - anthropic:          the Claude API (via the Anthropic SDK)
  * - openai-compatible:  any `/chat/completions` API - OpenAI, DeepSeek,
  *                       Gemini, OpenRouter, Fireworks, Groq, Ollama, ...
+ * - local:              a model downloaded from Hugging Face that runs on this
+ *                       device (web app, WebGPU)
  */
-export type ProviderKind = "anthropic" | "openai-compatible";
+export type ProviderKind = "anthropic" | "openai-compatible" | "local";
 
 /** An AI provider the user has configured, with their own API key. */
 export interface Provider {
@@ -38,6 +40,8 @@ export interface Agent {
   effort: Effort;
   /** Let the agent search the web (Claude models only). */
   webSearch: boolean;
+  /** Connectors (see connectors.ts) whose read-only tools this agent may use. */
+  connectors?: string[];
 }
 
 /**
@@ -71,6 +75,8 @@ export interface ChatMessage {
   text: string;
   thinking?: string;
   searches?: string[];
+  /** Connector tools the agent used, for display. */
+  tools?: { label: string; ok: boolean }[];
   error?: string;
   inputTokens?: number;
   outputTokens?: number;
@@ -103,6 +109,7 @@ export type RunEvent =
   | { type: "text"; turnId: string; text: string }
   | { type: "thinking"; turnId: string; text: string }
   | { type: "search"; turnId: string; query: string }
+  | { type: "tool"; turnId: string; label: string; ok: boolean }
   | {
       type: "turn_end";
       turnId: string;

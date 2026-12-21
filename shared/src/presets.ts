@@ -6,8 +6,8 @@ export const ANTHROPIC_PROVIDER_ID = "anthropic";
 export const CLAUDE_MODELS: { id: string; label: string }[] = [
   { id: "claude-opus-5-5", label: "Claude Opus 5.5 (default)" },
   { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (fast)" },
-  { id: "claude-haiku-4-5", label: "Claude Haiku 4.5 (fastest, cheapest)" },
-  { id: "claude-fable-5-1", label: "Claude Fable 5.1 (most capable)" },
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (fastest, cheapest)" },
+  { id: "claude-fable-5-2", label: "Claude Fable 5.2 (most capable)" },
 ];
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
@@ -108,7 +108,7 @@ export const DEFAULT_PROVIDERS: Provider[] = [
 
 const claude = { provider: ANTHROPIC_PROVIDER_ID };
 
-export const PRESET_AGENTS: Agent[] = [
+const RAW_PRESET_AGENTS: Agent[] = [
   {
     id: "bit",
     name: "Bit",
@@ -190,6 +190,24 @@ export const PRESET_AGENTS: Agent[] = [
     webSearch: false,
   },
   {
+    id: "sidekick",
+    name: "Sidekick",
+    emoji: "🗂️",
+    color: "#0ea5e9",
+    tagline: "Your personal assistant: calendar, email, texts, files",
+    systemPrompt:
+      "You are Sidekick, the user's personal assistant. You can look at their calendar, email, text " +
+      "messages and files when they have connected them. Check the relevant source before answering " +
+      "questions about their schedule, messages or documents instead of guessing, and say which source " +
+      "you used. Be brief and practical: lead with what they need to know or do. If a source isn't " +
+      "connected, tell them it can be turned on under Settings → Connectors.",
+    ...claude,
+    model: "claude-opus-5-5",
+    effort: "medium",
+    webSearch: true,
+    connectors: ["files", "calendar", "gmail", "texts"],
+  },
+  {
     id: "judge",
     name: "Judge",
     emoji: "⚖️",
@@ -207,8 +225,11 @@ export const PRESET_AGENTS: Agent[] = [
   },
 ];
 
+export const PRESET_AGENTS: Agent[] = RAW_PRESET_AGENTS.map(normalizeAgent);
+
 export const PRESET_CREWS: Crew[] = [
   { id: "solo-bit", name: "Just Bit", agentIds: ["bit"], mode: "relay", rounds: 1 },
+  { id: "assistant", name: "My assistant", agentIds: ["sidekick"], mode: "relay", rounds: 1 },
   {
     id: "fact-check",
     name: "Fact-check squad",
@@ -247,12 +268,13 @@ export function blankAgent(id: string): Agent {
     model: DEFAULT_MODEL,
     effort: "medium",
     webSearch: false,
+    connectors: [],
   };
 }
 
 /** Fill in fields added after an agent was saved (older saves have no provider). */
 export function normalizeAgent(a: Partial<Agent> & { id: string }): Agent {
-  return { ...blankAgent(a.id), ...a, provider: a.provider || ANTHROPIC_PROVIDER_ID };
+  return { ...blankAgent(a.id), ...a, provider: a.provider || ANTHROPIC_PROVIDER_ID, connectors: a.connectors ?? [] };
 }
 
 export function newId(prefix = "id"): string {

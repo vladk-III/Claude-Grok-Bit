@@ -30,11 +30,16 @@ export function MessageBubble({
           {message.agentName ?? agent?.name ?? "Agent"}
           {message.model && <span className="msg-model">{message.model}</span>}
         </div>
-        {message.searches && message.searches.length > 0 && (
+        {((message.searches?.length ?? 0) > 0 || (message.tools?.length ?? 0) > 0) && (
           <div className="searches">
-            {message.searches.map((q, i) => (
-              <span key={i} className="chip small">
+            {message.searches?.map((q, i) => (
+              <span key={`s${i}`} className="chip small">
                 🔎 {q}
+              </span>
+            ))}
+            {message.tools?.map((t, i) => (
+              <span key={`t${i}`} className={`chip small ${t.ok ? "" : "chip-error"}`}>
+                {t.ok ? "🔧" : "⚠️"} {t.label}
               </span>
             ))}
           </div>

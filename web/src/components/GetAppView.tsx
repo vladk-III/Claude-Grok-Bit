@@ -1,0 +1,187 @@
+import { useEffect, useState } from "react";
+import { deviceKind, isInstalled, useInstallPrompt, type DeviceKind } from "../install";
+import { formatBytes } from "./LocalModelsSection";
+
+const REPO = import.meta.env.VITE_GITHUB_REPO || "vladk-III/Claude-Grok-Bit";
+const APK_TAG = "android-latest";
+export const APK_URL = `https://github.com/${REPO}/releases/download/${APK_TAG}/crewbit.apk`;
+
+interface Release {
+  size: number;
+  updated: string;
+}
+
+function useApkRelease(): Release | null | "missing" {
+  const [rel, setRel] = useState<Release | null | "missing">(null);
+  useEffect(() => {
+    fetch(`https://api.github.com/repos/${REPO}/releases/tags/${APK_TAG}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((j: { assets?: { name: string; size: number; updated_at: string }[] }) => {
+        const apk = j.assets?.find((a) => a.name === "crewbit.apk");
+        setRel(apk ? { size: apk.size, updated: apk.updated_at } : "missing");
+      })
+      .catch(() => setRel("missing"));
+  }, []);
+  return rel;
+}
+
+export function GetAppView() {
+  const [kind, setKind] = useState<DeviceKind>(deviceKind);
+  const installed = isInstalled();
+
+  return (
+    <div className="page form get-app">
+      <h2 className="get-app-title">Get Crewbit on your phone</h2>
+      {installed && <p className="note">✓ You're using the installed app.</p>}
+      <div className="seg" role="tablist" aria-label="Device">
+        {(["android", "ios", "desktop"] as const).map((k) => (
+          <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>
+            {k === "android" ? "Android" : k === "ios" ? "iPhone / iPad" : "Computer"}
+          </button>
+        ))}
+      </div>
+      {kind === "android" && <Android installed={installed} />}
+      {kind === "ios" && <Ios installed={installed} />}
+      {kind === "desktop" && <Desktop installed={installed} />}
+      <Compare />
+    </div>
+  );
+}
+
+function InstallButton({ fallback }: { fallback: string }) {
+  const { canPrompt, prompt } = useInstallPrompt();
+  const [done, setDone] = useState(false);
+  if (done) return <p className="note">✓ Installed. Open Crewbit from your home screen.</p>;
+  return canPrompt ? (
+    <button className="btn primary" onClick={async () => setDone(await prompt())}>
+      Install Crewbit
+    </button>
+  ) : (
+    <p className="note">{fallback}</p>
+  );
+}
+
+function Android({ installed }: { installed: boolean }) {
+  const rel = useApkRelease();
+  return (
+    <>
+      <section className="section">
+        <h3>Option 1 · Install the web app (recommended)</h3>
+        <p className="muted small">
+          Installs in seconds from this page, updates itself, and includes on-device models, Gmail, Google
+          Calendar and files.
+        </p>
+        {!installed && (
+          <>
+            <InstallButton fallback="In Chrome, tap ⋮ (top right) → Add to Home screen → Install." />
+            <ol className="small">
+              <li>Open this page in Chrome on your Android phone.</li>
+              <li>
+                Tap <strong>Install Crewbit</strong> above, or ⋮ → <strong>Add to Home screen</strong> →{" "}
+                <strong>Install</strong>.
+              </li>
+              <li>Open Crewbit from your home screen or app drawer.</li>
+            </ol>
+          </>
+        )}
+      </section>
+      <section className="section">
+        <h3>Option 2 · Download the Android app (APK)</h3>
+        <p className="muted small">
+          The native app adds the <strong>text messages</strong> connector and reads the calendars on your phone.
+          On-device models are in the web app only for now.
+        </p>
+        {rel === "missing" ? (
+          <p className="note warn">The first APK build hasn't been published yet. Check back after the next build.</p>
+        ) : (
+          <a className="btn primary" href={APK_URL}>
+            ⬇ Download APK{rel ? ` (${formatBytes(rel.size)}, updated ${new Date(rel.updated).toLocaleDateString()})` : ""}
+          </a>
+        )}
+        <ol className="small">
+          <li>Tap the download button and open the file when it finishes.</li>
+          <li>
+            Android will ask to allow installs from your browser: tap <strong>Settings</strong>, turn on{" "}
+            <strong>Allow from this source</strong>, then go back and tap <strong>Install</strong>.
+          </li>
+          <li>Play Protect may warn that the app is unknown; that's expected for apps outside the Play Store.</li>
+          <li>To update later, download and install again; your chats and settings are kept.</li>
+        </ol>
+      </section>
+    </>
+  );
+}
+
+function Ios({ installed }: { installed: boolean }) {
+  return (
+    <section className="section">
+      <h3>Add Crewbit to your Home Screen</h3>
+      <p className="muted small">
+        iPhones only install apps from the App Store, so Crewbit installs as a web app. It opens full-screen like any
+        other app. Text messages can't be connected on iPhone (Apple doesn't allow any app to read them).
+      </p>
+      {installed ? (
+        <p className="note">✓ Already installed.</p>
+      ) : (
+        <ol className="small">
+          <li>Open this page in <strong>Safari</strong>.</li>
+          <li>
+            Tap the <strong>Share</strong> button (square with an arrow).
+          </li>
+          <li>
+            Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
+          </li>
+        </ol>
+      )}
+      <p className="muted small">On-device models need iOS 26 or later (for WebGPU) and work best with small models.</p>
+    </section>
+  );
+}
+
+function Desktop({ installed }: { installed: boolean }) {
+  const link = location.href.split("#")[0];
+  return (
+    <section className="section">
+      <h3>On a computer</h3>
+      {!installed && <InstallButton fallback="In Chrome or Edge, click the install icon at the right of the address bar." />}
+      <p className="small">
+        To get it on your phone, open <a href={link}>{link}</a> there and follow the Android or iPhone steps.
+      </p>
+    </section>
+  );
+}
+
+function Compare() {
+  const rows: [string, string, string, string][] = [
+    ["Chat, crews, cloud AI providers", "✓", "✓", "✓"],
+    ["On-device Hugging Face models", "✓", "–", "✓ (iOS 26+)"],
+    ["Gmail + Google Calendar", "✓", "Phone calendar", "✓"],
+    ["Files", "✓", "✓", "✓"],
+    ["Text messages", "–", "✓", "Not possible"],
+    ["Updates", "Automatic", "Re-download", "Automatic"],
+  ];
+  return (
+    <section className="section">
+      <h3>What each version can do</h3>
+      <div className="table-wrap">
+        <table className="compare">
+          <thead>
+            <tr>
+              <th />
+              <th>Android web app</th>
+              <th>Android APK</th>
+              <th>iPhone</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r[0]}>
+                {r.map((c, i) => (i === 0 ? <th key={i}>{c}</th> : <td key={i}>{c}</td>))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

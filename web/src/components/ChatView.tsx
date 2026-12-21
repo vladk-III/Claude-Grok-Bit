@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CrewbitState } from "@crewbit/shared/react";
+import { useConnectors } from "../connectors/context";
+import { connectGoogle } from "../connectors/google";
 import { MessageBubble } from "./MessageBubble";
 
 const MODE_LABEL = { parallel: "all at once", relay: "in turn", roundtable: "roundtable" } as const;
@@ -23,12 +25,16 @@ export function ChatView({
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
   // Agent replies after the latest user message belong to the run in progress.
   const lastUserIndex = messages.map((m) => m.role).lastIndexOf("user");
+  const { google, refreshGoogle } = useConnectors();
+  const crewAgents = app.agents.filter((a) => crew?.agentIds.includes(a.id) || crew?.synthesizerId === a.id);
+  const googleExpired =
+    google.connected && google.expired && crewAgents.some((a) => a.connectors?.some((c) => c === "calendar" || c === "gmail"));
   // Providers this crew needs that have no API key yet (direct mode only).
   const crewAgentIds = new Set([...(crew?.agentIds ?? []), ...(crew?.synthesizerId ? [crew.synthesizerId] : [])]);
   const missingKeys =
     app.runMode === "direct"
       ? app.providers.filter(
-          (p) => !p.apiKey && p.baseUrl.indexOf("localhost") === -1 && app.agents.some((a) => crewAgentIds.has(a.id) && a.provider === p.id),
+          (p) => p.kind !== "local" && !p.apiKey && p.baseUrl.indexOf("localhost") === -1 && app.agents.some((a) => crewAgentIds.has(a.id) && a.provider === p.id),
         )
       : [];
 
@@ -125,6 +131,20 @@ export function ChatView({
           </div>
         )}
       </div>
+
+      {googleExpired && (
+        <div className="banner warn">
+          Your Google sign-in has expired, so agents can't read your calendar or email.{" "}
+          <button
+            className="btn small-btn"
+            onClick={() => {
+              connectGoogle().then(refreshGoogle, refreshGoogle);
+            }}
+          >
+            Reconnect
+          </button>
+        </div>
+      )}
 
       {missingKeys.length > 0 && (
         <div className="banner warn" onClick={onOpenSettings}>

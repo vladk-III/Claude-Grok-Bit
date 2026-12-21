@@ -1,3 +1,4 @@
+import type { ToolSpec } from "../connectors";
 import type { Agent, Provider } from "../types";
 import type { TranscriptTurn } from "./transcript";
 
@@ -23,7 +24,27 @@ export interface TurnInput {
   onText(text: string): void;
   onThinking(text: string): void;
   onSearch(query: string): void;
+  /** Connector tools this agent may call (empty for none). */
+  tools: ToolSpec[];
+  /** Validate and run tool calls; results come back in the same order. */
+  runTools(calls: ToolCall[]): Promise<ToolOutcome[]>;
 }
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  /** Parsed JSON input as the model produced it - unvalidated. */
+  input: unknown;
+}
+
+export interface ToolOutcome {
+  id: string;
+  content: string;
+  isError: boolean;
+}
+
+/** Upper bound on model round trips within one agent turn. */
+export const MAX_TOOL_ROUNDS = 8;
 
 export interface TurnResult {
   stopReason: string | null;

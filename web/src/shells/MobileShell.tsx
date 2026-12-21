@@ -3,24 +3,29 @@ import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
 import { ChatView } from "../components/ChatView";
 import { CrewsView } from "../components/CrewsView";
+import { GetAppView } from "../components/GetAppView";
 import { SettingsView } from "../components/SettingsView";
-import { SyncBadge, type Tab } from "./common";
+import { isInstalled } from "../install";
+import { SyncBadge, initialTab, type Tab } from "./common";
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
+const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "chat", label: "Chat", icon: "💬" },
   { id: "agents", label: "Agents", icon: "🤖" },
   { id: "crews", label: "Crews", icon: "👥" },
   { id: "settings", label: "Settings", icon: "⚙️" },
+  { id: "get-app", label: "Get app", icon: "📲" },
 ];
+// Once installed, the "Get app" tab has done its job.
+const TABS = isInstalled() ? ALL_TABS.filter((t) => t.id !== "get-app") : ALL_TABS;
 
 /** Phone layout: header, one screen at a time, bottom tab bar. */
 export function MobileShell({ app }: { app: CrewbitState }) {
-  const [tab, setTab] = useState<Tab>("chat");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [chatsOpen, setChatsOpen] = useState(false);
   // Hide the tab bar while typing, so the keyboard leaves room for the chat.
   const [typing, setTyping] = useState(false);
 
-  const title = tab === "chat" ? app.active?.title ?? "New chat" : TABS.find((t) => t.id === tab)!.label;
+  const title = tab === "chat" ? app.active?.title ?? "New chat" : ALL_TABS.find((t) => t.id === tab)!.label;
 
   return (
     <div className="m-app">
@@ -48,6 +53,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
         {tab === "agents" && <AgentsView app={app} />}
         {tab === "crews" && <CrewsView app={app} />}
         {tab === "settings" && <SettingsView app={app} />}
+        {tab === "get-app" && <GetAppView />}
       </main>
 
       {!typing && (

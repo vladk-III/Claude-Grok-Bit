@@ -4,6 +4,9 @@ name: Deploy web app to GitHub Pages
 
 on:
   push:
+    paths-ignore:
+      - "mobile/**"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
 
 permissions:
@@ -28,6 +31,8 @@ jobs:
       - run: npm ci --workspace shared --workspace web --include-workspace-root
       - run: npm test
       - run: npm run build
+        env:
+          VITE_GITHUB_REPO: ${{ github.repository }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: web/dist

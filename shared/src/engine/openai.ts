@@ -1,13 +1,33 @@
 // Any OpenAI-compatible `/chat/completions` API: OpenAI, DeepSeek, Gemini,
 // OpenRouter, Fireworks, DeepInfra, Groq, Together, Ollama, ...
+import { inputJsonSchema } from "../connectors";
 import type { Provider } from "../types";
-import { ProviderError, type FetchLike, type TurnInput, type TurnResult } from "./adapter";
+import { MAX_TOOL_ROUNDS, ProviderError, type FetchLike, type TurnInput, type TurnResult } from "./adapter";
 import { sseData } from "./sse";
 
+interface ToolCallDelta {
+  index?: number;
+  id?: string;
+  function?: { name?: string; arguments?: string };
+}
 interface ChunkChoice {
-  delta?: { content?: string | null; reasoning_content?: string | null; reasoning?: string | null };
+  delta?: {
+    content?: string | null;
+    reasoning_content?: string | null;
+    reasoning?: string | null;
+    tool_calls?: ToolCallDelta[];
+  };
   finish_reason?: string | null;
 }
+/** A chat message in the OpenAI wire format. */
+type WireMessage =
+  | { role: "system" | "user"; content: string }
+  | {
+      role: "assistant";
+      content: string | null;
+      tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
+    }
+  | { role: "tool"; tool_call_id: string; content: string };
 interface Chunk {
   choices?: ChunkChoice[];
   usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
@@ -57,39 +77,89 @@ async function request(fetchImpl: FetchLike, provider: Provider, url: string, in
 
 export async function openaiTurn(input: TurnInput): Promise<TurnResult> {
   const { provider, signal } = input;
-  const res = await request(input.fetch, provider, endpoint(provider, "/chat/completions"), {
-    method: "POST",
-    headers: headers(provider),
-    signal,
-    body: JSON.stringify({
-      model: input.agent.model,
-      stream: true,
-      messages: [{ role: "system", content: input.system }, ...input.messages],
-    }),
-  });
-  if (!res.body) throw new ProviderError(`${provider.name} returned no stream.`);
-
+  const tools = input.tools.map((t) => ({
+    type: "function" as const,
+    function: { name: t.name, description: t.description, parameters: inputJsonSchema(t) },
+  }));
+  const messages: WireMessage[] = [{ role: "system", content: input.system }, ...input.messages];
   const result: TurnResult = { stopReason: null, inputTokens: 0, outputTokens: 0 };
-  for await (const data of sseData(res.body)) {
-    if (data === "[DONE]") break;
-    let chunk: Chunk;
-    try {
-      chunk = JSON.parse(data) as Chunk;
-    } catch {
-      continue;
+
+  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    const res = await request(input.fetch, provider, endpoint(provider, "/chat/completions"), {
+      method: "POST",
+      headers: headers(provider),
+      signal,
+      body: JSON.stringify({
+        model: input.agent.model,
+        stream: true,
+        messages,
+        ...(tools.length > 0 && { tools }),
+      }),
+    });
+    if (!res.body) throw new ProviderError(`${provider.name} returned no stream.`);
+
+    let text = "";
+    const calls: { id: string; name: string; args: string }[] = [];
+    for await (const data of sseData(res.body)) {
+      if (data === "[DONE]") break;
+      let chunk: Chunk;
+      try {
+        chunk = JSON.parse(data) as Chunk;
+      } catch {
+        continue;
+      }
+      if (chunk.error) throw new ProviderError(`${provider.name}: ${chunk.error.message ?? "stream error"}`);
+      const choice = chunk.choices?.[0];
+      const reasoning = choice?.delta?.reasoning_content ?? choice?.delta?.reasoning;
+      if (reasoning) input.onThinking(reasoning);
+      if (choice?.delta?.content) {
+        text += choice.delta.content;
+        input.onText(choice.delta.content);
+      }
+      // Tool calls arrive in fragments keyed by index.
+      for (const d of choice?.delta?.tool_calls ?? []) {
+        const i = d.index ?? calls.length;
+        calls[i] ??= { id: "", name: "", args: "" };
+        if (d.id) calls[i].id = d.id;
+        if (d.function?.name) calls[i].name += d.function.name;
+        if (d.function?.arguments) calls[i].args += d.function.arguments;
+      }
+      if (choice?.finish_reason) result.stopReason = choice.finish_reason;
+      if (chunk.usage) {
+        result.inputTokens += chunk.usage.prompt_tokens ?? 0;
+        result.outputTokens += chunk.usage.completion_tokens ?? 0;
+      }
     }
-    if (chunk.error) throw new ProviderError(`${provider.name}: ${chunk.error.message ?? "stream error"}`);
-    const choice = chunk.choices?.[0];
-    const reasoning = choice?.delta?.reasoning_content ?? choice?.delta?.reasoning;
-    if (reasoning) input.onThinking(reasoning);
-    if (choice?.delta?.content) input.onText(choice.delta.content);
-    if (choice?.finish_reason) result.stopReason = choice.finish_reason;
-    if (chunk.usage) {
-      result.inputTokens = chunk.usage.prompt_tokens ?? result.inputTokens;
-      result.outputTokens = chunk.usage.completion_tokens ?? result.outputTokens;
-    }
+    if (result.stopReason === "length") result.stopReason = "max_tokens";
+
+    const pending = calls.filter(Boolean);
+    // Arguments cut off by the length limit may still parse; never run them.
+    if (pending.length === 0 || result.stopReason === "max_tokens") break;
+
+    const withIds = pending.map((c, i) => ({ ...c, id: c.id || `call_${round}_${i}` }));
+    const outcomes = await input.runTools(
+      withIds.map((c) => {
+        let parsed: unknown;
+        try {
+          parsed = c.args ? JSON.parse(c.args) : {};
+        } catch {
+          parsed = { INVALID_JSON: c.args };
+        }
+        return { id: c.id, name: c.name, input: parsed };
+      }),
+    );
+    messages.push({
+      role: "assistant",
+      content: text || null,
+      tool_calls: withIds.map((c) => ({
+        id: c.id,
+        type: "function",
+        function: { name: c.name, arguments: c.args || "{}" },
+      })),
+    });
+    for (const o of outcomes) messages.push({ role: "tool", tool_call_id: o.id, content: o.content });
+    input.onText("\n\n");
   }
-  if (result.stopReason === "length") result.stopReason = "max_tokens";
   return result;
 }
 

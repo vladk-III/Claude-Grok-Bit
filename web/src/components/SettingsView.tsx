@@ -9,11 +9,15 @@ import {
   type Provider,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
+import { ConnectorsSection } from "./ConnectorsSection";
+import { LocalModelsSection } from "./LocalModelsSection";
 
 export function SettingsView({ app }: { app: CrewbitState }) {
   return (
     <div className="page form">
       <ProvidersSection app={app} />
+      <ConnectorsSection />
+      <LocalModelsSection app={app} />
       <GitHubSection app={app} />
       <RunModeSection app={app} />
       <BackupSection app={app} />
@@ -47,13 +51,23 @@ function ProvidersSection({ app }: { app: CrewbitState }) {
           <div key={p.id} className="provider-row">
             <div>
               <strong>{p.name}</strong>
-              <div className="muted small">{p.kind === "anthropic" ? "Claude API" : p.baseUrl}</div>
+              <div className="muted small">
+                {p.kind === "anthropic" ? "Claude API" : p.kind === "local" ? "Hugging Face models downloaded below" : p.baseUrl}
+              </div>
             </div>
             <span className="inline">
-              {p.apiKey ? <span className="key-ok">✓ key set</span> : <span className="key-missing">no key</span>}
-              <button className="btn" onClick={() => setEditing(p)}>
-                Edit
-              </button>
+              {p.kind === "local" ? (
+                <span className="muted small">no key needed</span>
+              ) : p.apiKey ? (
+                <span className="key-ok">✓ key set</span>
+              ) : (
+                <span className="key-missing">no key</span>
+              )}
+              {p.kind !== "local" && (
+                <button className="btn" onClick={() => setEditing(p)}>
+                  Edit
+                </button>
+              )}
             </span>
           </div>
         ),

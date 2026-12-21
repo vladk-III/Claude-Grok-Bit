@@ -3,4 +3,6 @@ export * from "./presets";
 export * from "./client";
 export * from "./github";
 export type { FetchLike } from "./engine/adapter";
-export { runCrew, listModels } from "./engine/run";
+export { runCrew, listModels, type RunOptions } from "./engine/run";
+export type { LocalRuntime, LocalMessage } from "./engine/local";
+export * from "./connectors";

@@ -1,18 +1,39 @@
 // Runs a crew of agents against the shared conversation and emits events.
+import { TOOL_SAFETY_PROMPT, toolsFor, type ToolHost } from "../connectors";
 import { CLAUDE_MODELS, newId } from "../presets";
 import type { Agent, ChatMessage, Provider, RunEvent, RunRequest } from "../types";
-import { ProviderError, type FetchLike, type TurnInput, type TurnResult } from "./adapter";
+import {
+  ProviderError,
+  type FetchLike,
+  type ToolCall,
+  type ToolOutcome,
+  type TurnInput,
+  type TurnResult,
+} from "./adapter";
 import { anthropicTurn } from "./anthropic";
+import { localTurn, type LocalRuntime } from "./local";
 import { listOpenAIModels, openaiTurn } from "./openai";
 import { buildSystemPrompt, buildTranscript } from "./transcript";
 
 export type Emit = (event: RunEvent) => void;
+
+/** What the device can do beyond calling APIs. Both are optional. */
+export interface RunOptions {
+  /** Connector tools (files, calendar, email, texts) on this device. */
+  tools?: ToolHost;
+  /** Runs downloaded models on this device. */
+  local?: LocalRuntime;
+}
+
+/** Longest tool result handed back to a model, in characters. */
+const MAX_TOOL_RESULT = 40_000;
 
 export async function runCrew(
   req: RunRequest,
   emit: Emit,
   signal: AbortSignal,
   fetchImpl: FetchLike,
+  options: RunOptions = {},
 ): Promise<void> {
   const byId = new Map(req.agents.map((a) => [a.id, a]));
   const providers = new Map(req.providers.map((p) => [p.id, p]));
@@ -32,6 +53,7 @@ export async function runCrew(
         emit,
         signal,
         fetchImpl,
+        options,
       ),
     );
   };
@@ -52,11 +74,12 @@ export async function runCrew(
 async function agentTurn(
   agent: Agent,
   provider: Provider | undefined,
-  system: string,
+  baseSystem: string,
   view: ChatMessage[],
   emit: Emit,
   signal: AbortSignal,
   fetchImpl: FetchLike,
+  options: RunOptions,
 ): Promise<ChatMessage> {
   const turnId = newId("turn");
   const msg: ChatMessage = {
@@ -69,6 +92,37 @@ async function agentTurn(
     createdAt: Date.now(),
   };
   emit({ type: "turn_start", turnId, agentId: agent.id, agentName: agent.name, model: agent.model });
+
+  // Small on-device models don't use tools reliably, so local agents get none.
+  const tools = provider?.kind === "local" ? [] : toolsFor(agent.connectors, options.tools);
+  const system = tools.length > 0 ? `${baseSystem}\n\n## Tools\n${TOOL_SAFETY_PROMPT}` : baseSystem;
+
+  const runTools = async (calls: ToolCall[]): Promise<ToolOutcome[]> =>
+    Promise.all(
+      calls.map(async (call) => {
+        const spec = tools.find((t) => t.name === call.name);
+        if (!spec) return { id: call.id, content: `Unknown tool: ${call.name}`, isError: true };
+        // Inputs are unvalidated model output (and may be cut short when
+        // streamed eagerly), so check them against the schema first.
+        const parsed = spec.schema.safeParse(call.input);
+        if (!parsed.success) {
+          return {
+            id: call.id,
+            content: JSON.stringify({ INVALID_INPUT: call.input, problems: parsed.error.issues.map((i) => i.message) }),
+            isError: true,
+          };
+        }
+        const label = spec.label(parsed.data);
+        try {
+          const out = await options.tools!.run(call.name, parsed.data);
+          emit({ type: "tool", turnId, label, ok: true });
+          return { id: call.id, content: clip(out), isError: false };
+        } catch (err) {
+          emit({ type: "tool", turnId, label, ok: false });
+          return { id: call.id, content: err instanceof Error ? err.message : String(err), isError: true };
+        }
+      }),
+    );
 
   let result: TurnResult = { stopReason: null, inputTokens: 0, outputTokens: 0 };
   try {
@@ -89,8 +143,16 @@ async function agentTurn(
         msg.searches = [...(msg.searches ?? []), query];
         emit({ type: "search", turnId, query });
       },
+      tools,
+      runTools,
     };
-    result = provider.kind === "anthropic" ? await anthropicTurn(input) : await openaiTurn(input);
+    result =
+      provider.kind === "anthropic"
+        ? await anthropicTurn(input)
+        : provider.kind === "local"
+          ? await localTurn(input, options.local)
+          : await openaiTurn(input);
+    msg.text = msg.text.trimEnd();
     if (result.stopReason === "max_tokens") {
       emit({ type: "error", turnId, message: "Reply was cut off at the output limit." });
     }
@@ -106,8 +168,15 @@ async function agentTurn(
   return msg;
 }
 
+/** Long tool output is cut with a visible note, so the model knows it's partial. */
+function clip(text: string): string {
+  if (text.length <= MAX_TOOL_RESULT) return text;
+  return `${text.slice(0, MAX_TOOL_RESULT)}\n\n[Result cut at ${MAX_TOOL_RESULT} of ${text.length} characters. Narrow the request to see more.]`;
+}
+
 /** Models to offer for a provider. */
 export async function listModels(fetchImpl: FetchLike, provider: Provider): Promise<string[]> {
   if (provider.kind === "anthropic") return CLAUDE_MODELS.map((m) => m.id);
+  if (provider.kind === "local") return [];
   return listOpenAIModels(fetchImpl, provider);
 }

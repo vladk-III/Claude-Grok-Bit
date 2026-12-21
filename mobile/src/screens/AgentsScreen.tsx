@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
-import { CLAUDE_MODELS, blankAgent, listModels, newId, type Agent, type Effort } from "@crewbit/shared";
+import { CLAUDE_MODELS, CONNECTORS, blankAgent, listModels, newId, type Agent, type Effort } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
 
@@ -188,6 +188,31 @@ function AgentEditor({
         <Text style={{ color: t.muted, fontSize: 13, marginBottom: 20 }}>
           Web search and thinking effort are available for Claude agents only.
         </Text>
+      )}
+      {provider?.kind !== "local" && (
+        <Field label="Connectors this agent may use (read-only)">
+          <Row>
+            {CONNECTORS.map((c) => {
+              const on = a.connectors?.includes(c.id) ?? false;
+              return (
+                <Chip
+                  key={c.id}
+                  label={`${c.icon} ${c.name}${c.platforms.includes("android") ? "" : " (web app)"}`}
+                  selected={on}
+                  onPress={() =>
+                    set("connectors", on ? (a.connectors ?? []).filter((x) => x !== c.id) : [...(a.connectors ?? []), c.id])
+                  }
+                />
+              );
+            })}
+          </Row>
+          {(a.connectors?.length ?? 0) > 0 && (
+            <Text style={{ color: provider?.baseUrl.includes("deepseek.com") ? t.accent : t.muted, fontSize: 12 }}>
+              What these connectors read is sent to {provider?.name ?? "this agent's provider"}. Set them up in Settings →
+              Connectors.
+            </Text>
+          )}
+        </Field>
       )}
       <View style={{ gap: 10 }}>
         <Button

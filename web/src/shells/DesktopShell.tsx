@@ -3,12 +3,13 @@ import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
 import { ChatView } from "../components/ChatView";
 import { CrewsView } from "../components/CrewsView";
+import { GetAppView } from "../components/GetAppView";
 import { SettingsView } from "../components/SettingsView";
-import { SyncBadge, type Tab } from "./common";
+import { SyncBadge, initialTab, type Tab } from "./common";
 
 /** Sidebar layout for computers and tablets. */
 export function DesktopShell({ app }: { app: CrewbitState }) {
-  const [tab, setTab] = useState<Tab>("chat");
+  const [tab, setTab] = useState<Tab>(initialTab);
 
   return (
     <div className="layout">
@@ -61,6 +62,9 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
           <button className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}>
             ⚙️ Settings
           </button>
+          <button className={tab === "get-app" ? "active" : ""} onClick={() => setTab("get-app")}>
+            📲 Get the app
+          </button>
         </div>
       </aside>
 
@@ -69,6 +73,7 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
         {tab === "agents" && <AgentsView app={app} />}
         {tab === "crews" && <CrewsView app={app} />}
         {tab === "settings" && <SettingsView app={app} />}
+        {tab === "get-app" && <GetAppView />}
       </main>
     </div>
   );

@@ -76,6 +76,11 @@ export function applyRunEvent(messages: ChatMessage[], event: RunEvent): ChatMes
       return update(messages, event.turnId, (m) => ({ ...m, thinking: (m.thinking ?? "") + event.text }));
     case "search":
       return update(messages, event.turnId, (m) => ({ ...m, searches: [...(m.searches ?? []), event.query] }));
+    case "tool":
+      return update(messages, event.turnId, (m) => ({
+        ...m,
+        tools: [...(m.tools ?? []), { label: event.label, ok: event.ok }],
+      }));
     case "turn_end":
       return update(messages, event.turnId, (m) => ({
         ...m,
