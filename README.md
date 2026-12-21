@@ -112,7 +112,7 @@ Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-ap
 |---|---|---|---|
 | Chat, crews, cloud providers | ✓ | ✓ | ✓ |
 | On-device models | ✓ (browser) | ✓ (native GGUF, faster) | ✓ (iOS 26+) |
-| Phone cluster | – | ✓ | – |
+| Phone cluster | – | ✓ (phones + computers) | – |
 | Gmail + Google Calendar | ✓ | phone calendar | ✓ |
 | Files | ✓ | ✓ (text files) | ✓ |
 | Text messages | – | ✓ | not possible |
@@ -216,6 +216,15 @@ No router is needed: the main phone can make its own private Wi-Fi network.
 3. Download a big model, tap **Load now** to see how its layers were split, and chat with it.
 
 You can still use your home Wi-Fi instead (*Or use your Wi-Fi router* on both screens).
+
+**Computers can help too.** Crewbit Helper (`helper/`) is a small program for Windows, macOS and
+Linux that lends a computer's memory, and a Mac's GPU, to the cluster exactly like a helper phone.
+It's built from the same llama.cpp source as the Android app, so they always speak the same RPC
+protocol, and it announces itself on the Wi-Fi so the phone finds it (marked 💻). Download it from
+**Get the app → Computer** (GitHub Actions publishes it as the `helper-latest` release), run it,
+then on the main phone: Phone cluster → *Or use your Wi-Fi router* → **Find sharing phones and
+computers** → Add. Options: `--port`, `--threads`, `--cpu` (don't use the GPU), `--no-advertise`.
+iPhones can't join (Apple only allows that kind of app through the App Store or TestFlight), but a Mac can.
 [Watch the 2-minute explainer](https://vladk-iii.github.io/Claude-Grok-Bit/cluster-explainer.mp4), or read
 [docs/phone-cluster.md](docs/phone-cluster.md) for how it works (latency, why not Bluetooth/NFC, security). The engine and cluster
 protocol come from [PrivateLM](https://github.com/orailnoor/cross-platform-llm-client)
@@ -257,6 +266,7 @@ packages the server together with the web app.
 | `web/`    | Vite + React web app (deployed to GitHub Pages) |
 | `mobile/` | Expo (React Native) app; `modules/sms-reader` is the native Android text-message reader |
 | `server/` | Optional Express server that runs the same engine |
+| `helper/` | Crewbit Helper: a llama.cpp RPC worker so Windows/Mac/Linux computers can join the phone cluster |
 
 ### How multi-agent turns work
 

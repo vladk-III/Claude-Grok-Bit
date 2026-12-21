@@ -545,19 +545,20 @@ function Cluster() {
           {showRouter && (
             <>
               <Button
-                title={busy === "scan" ? "Searching…" : "Find sharing phones on this Wi-Fi"}
+                title={busy === "scan" ? "Searching…" : "Find sharing phones and computers on this Wi-Fi"}
                 disabled={!!busy}
                 onPress={() =>
                   void run("scan", async () => {
                     const peers = await llama!.discover(4000);
                     setFound(peers);
-                    if (!peers.length) setStatus("No sharing phones found. Add one by the address it shows.");
+                    if (!peers.length) setStatus("No sharing phones or computers found. Add one by the address it shows.");
                   })
                 }
               />
               {found?.map((p) => (
                 <View key={`${p.host}:${p.port}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                   <Text style={{ color: t.text, flex: 1 }} numberOfLines={1}>
+                    {p.kind === "computer" ? "💻 " : "📱 "}
                     {p.model || p.name}{" "}
                     <Text style={{ color: t.muted, fontSize: 12 }}>
                       {p.host} · {Math.round((p.ramMb ?? 0) / 1024)} GB free
@@ -566,6 +567,10 @@ function Cluster() {
                   <Chip label="Add" onPress={() => void addWorker(fromPeer(p))} />
                 </View>
               ))}
+              <Note>
+                Computers can help too: run the free Crewbit Helper on a Windows PC, Mac or Linux machine on the same Wi-Fi
+                (download it from the Crewbit website, under Get the app). It shows up here with a 💻.
+              </Note>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <View style={{ flex: 1 }}>
                   <Input value={manual} onChangeText={setManual} placeholder="192.168.1.20:50052" autoCapitalize="none" keyboardType="numbers-and-punctuation" />

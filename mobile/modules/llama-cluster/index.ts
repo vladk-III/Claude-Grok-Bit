@@ -13,6 +13,8 @@ export interface ClusterPeer {
   model?: string | null;
   id?: string | null;
   version?: string | null;
+  /** "computer" for the Crewbit Helper desktop program; phones leave it unset. */
+  kind?: string | null;
 }
 
 export interface WorkerStatus {

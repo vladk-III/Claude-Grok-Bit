@@ -1,0 +1,86 @@
+# Builds Crewbit Helper (lets a computer join a phone cluster) for Windows,
+# macOS and Linux, and publishes it as the "helper-latest" release, which the
+# web app's "Get the app" page links to.
+name: Build computer helper
+
+on:
+  push:
+    paths:
+      - "helper/**"
+      - "mobile/modules/llama-cluster/scripts/**"
+      - ".github/workflows/helper.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: helper
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref_name == github.event.repository.default_branch
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: crewbit-helper-windows-x64.exe
+            exe: helper/build/Release/crewbit-helper.exe
+          - os: macos-14
+            asset: crewbit-helper-macos-arm64
+            exe: helper/build/crewbit-helper
+          # 22.04 so the program runs on older Linux systems too.
+          - os: ubuntu-22.04
+            asset: crewbit-helper-linux-x64
+            exe: helper/build/crewbit-helper
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - name: Fetch the model engine (same llama.cpp as the Android app)
+        run: bash mobile/modules/llama-cluster/scripts/fetch-engine.sh
+      - name: Configure
+        run: cmake -S helper -B helper/build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build helper/build --config Release --parallel 4
+      - name: Smoke test
+        run: |
+          "${{ matrix.exe }}" --version
+          "${{ matrix.exe }}" --help
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp "${{ matrix.exe }}" "dist/${{ matrix.asset }}"
+          chmod +x "dist/${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish to the helper-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          notes="Crewbit Helper build ${{ github.run_number }} from ${GITHUB_SHA::7}, $(date -u +%F). Lets a Windows PC, Mac or Linux computer lend its memory to a Crewbit phone cluster on the same Wi-Fi. See the Get the app page for how to run it."
+          if ! gh release view helper-latest >/dev/null 2>&1; then
+            gh release create helper-latest --title "Crewbit Helper for computers (latest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA"
+          else
+            gh release edit helper-latest --notes "$notes"
+          fi
+          gh release upload helper-latest dist/* --clobber

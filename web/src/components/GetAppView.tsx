@@ -5,6 +5,7 @@ import { formatBytes } from "./LocalModelsSection";
 const REPO = import.meta.env.VITE_GITHUB_REPO || "vladk-III/Claude-Grok-Bit";
 const APK_TAG = "android-latest";
 export const APK_URL = `https://github.com/${REPO}/releases/download/${APK_TAG}/crewbit.apk`;
+const HELPER_URL = `https://github.com/${REPO}/releases/download/helper-latest/`;
 
 interface Release {
   size: number;
@@ -42,7 +43,12 @@ export function GetAppView() {
       </div>
       {kind === "android" && <Android installed={installed} />}
       {kind === "ios" && <Ios installed={installed} />}
-      {kind === "desktop" && <Desktop installed={installed} />}
+      {kind === "desktop" && (
+        <>
+          <Desktop installed={installed} />
+          <ComputerHelper />
+        </>
+      )}
       <Compare />
     </div>
   );
@@ -145,6 +151,10 @@ function Ios({ installed }: { installed: boolean }) {
         </ol>
       )}
       <p className="muted small">On-device models need iOS 26 or later (for WebGPU) and work best with small models.</p>
+      <p className="muted small">
+        An iPhone can't lend its memory to a phone cluster (that needs a native app, which Apple only allows through the
+        App Store or TestFlight). A Mac can: see <strong>Computer</strong> above.
+      </p>
     </section>
   );
 }
@@ -162,11 +172,96 @@ function Desktop({ installed }: { installed: boolean }) {
   );
 }
 
+type HelperOs = "windows" | "mac" | "linux";
+const HELPER_FILES: Record<HelperOs, [string, string]> = {
+  windows: ["Windows (64-bit)", "crewbit-helper-windows-x64.exe"],
+  mac: ["Mac (Apple silicon)", "crewbit-helper-macos-arm64"],
+  linux: ["Linux (64-bit)", "crewbit-helper-linux-x64"],
+};
+
+function guessOs(): HelperOs {
+  const ua = navigator.userAgent;
+  return /Mac/i.test(ua) ? "mac" : /Linux|X11/i.test(ua) && !/Android/i.test(ua) ? "linux" : "windows";
+}
+
+/** The desktop program that lets a computer join the Android phone cluster. */
+function ComputerHelper() {
+  const [os, setOs] = useState<HelperOs>(guessOs);
+  const [label, file] = HELPER_FILES[os];
+  return (
+    <section className="section">
+      <h3>Lend this computer to your phone cluster</h3>
+      <p className="muted small">
+        Crewbit Helper lets a Windows PC, Mac or Linux computer hold part of a big model for the Android app, the same way
+        a helper phone does. Computers have much more memory than phones, so one helper can make room for a far bigger
+        model. A Mac also lends its graphics chip. It shares memory and processing only; your chats stay on the phone.
+      </p>
+      <div className="seg" role="tablist" aria-label="Computer">
+        {(Object.keys(HELPER_FILES) as HelperOs[]).map((k) => (
+          <button key={k} role="tab" aria-selected={os === k} className={os === k ? "active" : ""} onClick={() => setOs(k)}>
+            {HELPER_FILES[k][0]}
+          </button>
+        ))}
+      </div>
+      <a className="btn primary" href={HELPER_URL + file}>
+        ⬇ Download for {label}
+      </a>
+      <ol className="small">
+        {os === "windows" && (
+          <>
+            <li>
+              Double-click the file. If Windows says it protected your PC, click <strong>More info</strong>, then{" "}
+              <strong>Run anyway</strong>.
+            </li>
+            <li>
+              When the firewall asks, allow it on <strong>Private networks</strong> (your home Wi-Fi).
+            </li>
+          </>
+        )}
+        {os === "mac" && (
+          <>
+            <li>
+              Open <strong>Terminal</strong>, type <code>cd Downloads</code> and press Return.
+            </li>
+            <li>
+              Run <code>chmod +x {file} &amp;&amp; xattr -c {file}</code> (macOS blocks
+              programs from outside the App Store until you do this).
+            </li>
+            <li>
+              Run <code>./{file}</code>. If macOS asks to allow incoming connections, click <strong>Allow</strong>.
+            </li>
+          </>
+        )}
+        {os === "linux" && (
+          <>
+            <li>
+              In a terminal: <code>chmod +x {file} &amp;&amp; ./{file}</code>
+            </li>
+            <li>
+              To be found automatically, install Avahi first (<code>sudo apt install avahi-utils</code>). Without it,
+              type the address it prints into the phone.
+            </li>
+          </>
+        )}
+        <li>Leave the window open. It shows the memory it's lending and this computer's address.</li>
+        <li>
+          On the main phone: <strong>Local AI → Phone cluster → Or use your Wi-Fi router → Find sharing phones and
+          computers</strong>, then tap <strong>Add</strong> next to the 💻. You can also type the address it shows.
+        </li>
+      </ol>
+      <p className="muted small">
+        The phone and computer must be on the same Wi-Fi. Only run the helper on networks you trust (home, not a café):
+        anything on the network can use it while it's open. Close the window to stop.
+      </p>
+    </section>
+  );
+}
+
 function Compare() {
   const rows: [string, string, string, string][] = [
     ["Chat, crews, cloud AI providers", "✓", "✓", "✓"],
     ["On-device Hugging Face models", "✓", "✓ (native, faster)", "✓ (iOS 26+)"],
-    ["Phone cluster (bigger models)", "–", "✓", "–"],
+    ["Phone cluster (bigger models)", "–", "✓ (with phones and computers)", "–"],
     ["Gmail + Google Calendar", "✓", "Phone calendar", "✓"],
     ["Files", "✓", "✓", "✓"],
     ["Text messages", "–", "✓", "Not possible"],

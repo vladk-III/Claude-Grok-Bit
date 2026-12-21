@@ -115,6 +115,29 @@ this at the link layer: only phones that have the WPA2 passphrase (shown on the 
 join, and the hello server ignores anything outside the group's subnet. The router path is still
 available under *Or use your Wi-Fi router* for compatibility with PrivateLM phones.
 
+### Computers as helpers
+
+`helper/` builds **Crewbit Helper**, a desktop llama.cpp RPC worker (`ggml_backend_rpc_start_server`)
+from the same pinned llama.cpp that `fetch-engine.sh` puts in the Android app, so the protocol
+(currently RPC 7.0.0) always matches. It:
+
+* lends the GPU when there is one (Metal on a Mac), otherwise the CPU and its RAM (`--cpu` forces CPU);
+* keeps a tensor cache (`~/.cache/crewbit-helper`, `~/Library/Caches/CrewbitHelper`,
+  `%LOCALAPPDATA%\CrewbitHelper\cache`), so the second load of a model is quick;
+* advertises `_privatelm._tcp` with the same TXT keys as a phone (`ram`, `model`, `v`, `id`) plus
+  `kind=computer`, through Bonjour on macOS, the Windows DNS-SD API on Windows 10 1809+, or
+  `avahi-publish-service` on Linux. The phone's discovery shows it with a 💻, and its free memory
+  weights the layer split like any helper.
+
+Without mDNS (Linux without Avahi, guest networks), type the address the helper prints. A computer
+can also join the private network as an ordinary Wi-Fi client with the network name and password
+the main phone shows, then be added by address (untested). The security note above applies even
+more on a computer: run it only on networks you trust, and close it when you're done.
+
+Tested end to end on Linux: a desktop llama.cpp program loaded a GGUF with all of its layers on the
+helper and answered correctly. The Windows and macOS builds come from CI and haven't been run on
+real machines or with a real phone yet.
+
 ## 5. Latency measurement and unreachable helpers (▶ 0:37)
 
 * `latency(endpoints)` (native) measures the **median TCP connect time** over several samples per

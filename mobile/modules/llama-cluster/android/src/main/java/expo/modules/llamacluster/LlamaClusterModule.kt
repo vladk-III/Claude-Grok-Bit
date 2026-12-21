@@ -403,6 +403,7 @@ class LlamaClusterModule : Module() {
                 "model" to attrs["model"],
                 "id" to attrs["id"],
                 "version" to attrs["v"],
+                "kind" to attrs["kind"],
             )
         }
     }
