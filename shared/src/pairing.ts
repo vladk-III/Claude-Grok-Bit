@@ -74,3 +74,49 @@ export function latencyRating(ms: number | null | undefined): { label: string; t
 export function tokenOverheadMs(latencies: (number | null | undefined)[]): number {
   return latencies.reduce<number>((sum, ms) => sum + (ms ?? 0) * ROUND_TRIPS_PER_TOKEN, 0);
 }
+
+// ── Same Wi-Fi ──────────────────────────────────────────────────────────
+
+/** Pairing over a Wi-Fi network both devices are already on. */
+export interface WifiPairing {
+  /** The main phone's address. */
+  host: string;
+  /** Proves the helper saw the code on the main phone's screen. */
+  token: string;
+}
+
+export const WIFI_PAIRING_SCHEME = "crewbit-wifi:1";
+
+const isIpv4 = (s: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(s) && s.split(".").every((n) => Number(n) <= 255);
+
+export const encodeWifiPairing = (p: WifiPairing) => `${WIFI_PAIRING_SCHEME}?h=${p.host}&t=${p.token}`;
+
+/** Typed alternative to the QR code, e.g. 192.168.1.20-k3m9x2p7qa. */
+export const typedWifiPairing = (p: WifiPairing) => `${p.host}-${p.token}`;
+
+export function decodeWifiPairing(text: string): WifiPairing | null {
+  const t = text.trim();
+  let host = "";
+  let token = "";
+  if (t.startsWith(`${WIFI_PAIRING_SCHEME}?`)) {
+    const q = parseQuery(t.slice(WIFI_PAIRING_SCHEME.length + 1));
+    host = q.h ?? "";
+    token = q.t ?? "";
+  } else {
+    const m = t.replace(/\s+/g, "").match(/^([\d.]+)-([A-Za-z0-9]+)$/);
+    if (!m) return null;
+    host = m[1];
+    token = m[2].toLowerCase();
+  }
+  return isIpv4(host) && /^[a-z0-9]{8,32}$/.test(token) ? { host, token } : null;
+}
+
+/** Any code a main phone can show: its own private network, or the shared Wi-Fi. */
+export type AnyPairing = { kind: "private"; info: PairingInfo } | { kind: "wifi"; info: WifiPairing };
+
+export function decodeAnyPairing(text: string): AnyPairing | null {
+  const wifi = decodeWifiPairing(text);
+  if (wifi) return { kind: "wifi", info: wifi };
+  const info = decodePairing(text);
+  return info ? { kind: "private", info } : null;
+}

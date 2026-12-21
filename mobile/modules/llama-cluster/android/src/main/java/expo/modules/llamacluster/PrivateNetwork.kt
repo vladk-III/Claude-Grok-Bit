@@ -50,6 +50,11 @@ class PrivateNetwork(private val context: Context) {
     @Volatile private var lastHelloOk = 0L
     @Volatile private var lastError: String? = null
 
+    /** Set while this (main) phone shows a pairing code for helpers on the same Wi-Fi. */
+    @Volatile private var pairToken: String? = null
+    /** Set while this phone helps a main phone it paired with over the same Wi-Fi. */
+    @Volatile private var helloToken: String? = null
+
     private val peers = ConcurrentHashMap<String, Peer>()
     private var server: ServerSocket? = null
     @Volatile private var helloThread: Thread? = null
@@ -114,7 +119,24 @@ class PrivateNetwork(private val context: Context) {
         return status()
     }
 
-    /** Helpers announce themselves here; only addresses on the private network are accepted. */
+    /**
+     * Pairing over a shared Wi-Fi network: helpers scan a code with this
+     * phone's address and a random token, then announce themselves.
+     */
+    fun startWifiPairing(): Map<String, Any?> {
+        if (role != Role.OFF) leave()
+        if (pairToken == null) {
+            startHelloServer()
+            pairToken = randomString(PASS_CHARS, 10)
+        }
+        lastError = null
+        return status()
+    }
+
+    /**
+     * Helpers announce themselves here. Accepted: addresses on the private
+     * network, or anyone who scanned the current Wi-Fi pairing code.
+     */
     private fun startHelloServer() {
         val s = ServerSocket()
         s.reuseAddress = true
@@ -132,10 +154,12 @@ class PrivateNetwork(private val context: Context) {
         sock.use {
             try {
                 val ip = (it.inetAddress as? Inet4Address)?.hostAddress ?: return
-                if (!ip.startsWith(hostIp?.substringBeforeLast('.') ?: DEFAULT_SUBNET)) return
                 it.soTimeout = 3000
                 val line = BufferedReader(InputStreamReader(it.getInputStream())).readLine() ?: return
                 val j = JSONObject(line)
+                val onPrivateNet = role == Role.HOST && ip.startsWith((hostIp?.substringBeforeLast('.') ?: DEFAULT_SUBNET) + ".")
+                val paired = pairToken?.let { t -> j.optString("token") == t } ?: false
+                if (!onPrivateNet && !paired) return
                 peers[ip] = Peer(
                     ip = ip,
                     port = j.optInt("port", ClusterWorkerService.DEFAULT_PORT),
@@ -196,6 +220,17 @@ class PrivateNetwork(private val context: Context) {
         return status()
     }
 
+    /** Helps a main phone on the same Wi-Fi, from its scanned pairing code. */
+    fun joinWifi(host: String, token: String, workerName: String, workerId: String): Map<String, Any?> {
+        leave()
+        hostIp = host
+        helloToken = token
+        role = Role.HELPER
+        lastError = null
+        startHello(workerName, workerId)
+        return status()
+    }
+
     /** Tells the host about this phone's worker every few seconds, so it shows up (and stays) on its list. */
     private fun startHello(workerName: String, workerId: String) {
         val t = Thread({
@@ -209,6 +244,7 @@ class PrivateNetwork(private val context: Context) {
                             .put("port", ClusterWorkerService.DEFAULT_PORT)
                             .put("ramMb", ClusterWorkerService.availableRamMb(context).toDouble())
                             .put("id", workerId)
+                        helloToken?.let { hello.put("token", it) }
                         s.getOutputStream().write((hello.toString() + "\n").toByteArray())
                         val reply = BufferedReader(InputStreamReader(s.getInputStream())).readLine()
                         if (reply == "ok") lastHelloOk = System.currentTimeMillis()
@@ -238,7 +274,10 @@ class PrivateNetwork(private val context: Context) {
         hostIp = null
         band = null
         lastHelloOk = 0
-        if (wasOn) runCatching { manager?.let { m -> channel?.let { c -> await { m.removeGroup(c, it) } } } }
+        pairToken = null
+        val overWifi = helloToken != null
+        helloToken = null
+        if (wasOn && !overWifi) runCatching { manager?.let { m -> channel?.let { c -> await { m.removeGroup(c, it) } } } }
     }
 
     fun status(): Map<String, Any?> = mapOf(
@@ -248,6 +287,7 @@ class PrivateNetwork(private val context: Context) {
         // Short code a person can type instead of scanning: ABCD-password.
         "code" to if (role == Role.HOST) networkName?.takeIf { it.startsWith(NAME_PREFIX) }?.let { "${it.removePrefix(NAME_PREFIX)}-$passphrase" } else null,
         "hostIp" to hostIp,
+        "pairToken" to pairToken,
         "myIp" to p2pAddress(),
         "band" to band,
         "connected" to when (role) {

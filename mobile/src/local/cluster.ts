@@ -42,6 +42,20 @@ export function fromPeer(p: ClusterPeer): ClusterWorker {
   return { name: p.model || p.name, host: p.host, port: p.port, ramMb: p.ramMb ?? null, id: p.id ?? null };
 }
 
+/**
+ * Adds helpers that announced themselves, and follows ones whose address
+ * changed. Returns null when there's nothing new.
+ */
+export function mergeAnnounced(workers: ClusterWorker[], peers: ClusterPeer[]): ClusterWorker[] | null {
+  let next = workers;
+  for (const w of peers.map(fromPeer)) {
+    if (next.some((x) => endpointOf(x) === endpointOf(w))) continue;
+    const i = w.id ? next.findIndex((x) => x.id === w.id) : -1;
+    next = i < 0 ? [...next, w] : next.map((x, j) => (j === i ? w : x));
+  }
+  return next === workers ? null : next;
+}
+
 /** "192.168.1.20" or "192.168.1.20:50052" → a worker, or null if it doesn't look like an address. */
 export function parseManual(input: string): ClusterWorker | null {
   const m = input.trim().match(/^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{2,5}))?$/);

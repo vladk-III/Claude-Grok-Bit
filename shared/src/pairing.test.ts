@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodePairing, encodePairing, latencyRating, tokenOverheadMs } from "./pairing";
+import {
+  decodeAnyPairing,
+  decodePairing,
+  decodeWifiPairing,
+  encodePairing,
+  encodeWifiPairing,
+  latencyRating,
+  tokenOverheadMs,
+  typedWifiPairing,
+} from "./pairing";
 
 test("pairing: QR payload round-trips; typed code expands to the network name", () => {
   const info = { name: "DIRECT-cb-Crewbit-ABCD", passphrase: "k3m9x2p7qa", host: "192.168.49.1" };
@@ -21,4 +30,21 @@ test("latency: ratings and per-token overhead", () => {
   assert.equal(latencyRating(30).tone, "ok");
   assert.equal(latencyRating(null).label, "Unreachable");
   assert.equal(tokenOverheadMs([4, 6, null]), 20);
+});
+
+test("pairing: same-Wi-Fi codes round-trip, scanned or typed, and bad ones are refused", () => {
+  const wifi = { host: "192.168.1.20", token: "k3m9x2p7qa" };
+  assert.deepEqual(decodeWifiPairing(encodeWifiPairing(wifi)), wifi);
+  assert.deepEqual(decodeWifiPairing(` ${typedWifiPairing(wifi).toUpperCase()} `), wifi);
+  assert.equal(decodeWifiPairing("crewbit-wifi:1?h=evil.example&t=k3m9x2p7qa"), null);
+  assert.equal(decodeWifiPairing("crewbit-wifi:1?h=192.168.1.999&t=k3m9x2p7qa"), null);
+  assert.equal(decodeWifiPairing("192.168.1.20-abc"), null);
+});
+
+test("pairing: one scanner tells both kinds of code apart", () => {
+  const net = { name: "DIRECT-cb-Crewbit-ABCD", passphrase: "k3m9x2p7qa" };
+  assert.deepEqual(decodeAnyPairing(encodePairing(net)), { kind: "private", info: { ...net, host: undefined } });
+  assert.equal(decodeAnyPairing("192.168.1.20-k3m9x2p7qa")?.kind, "wifi");
+  assert.equal(decodeAnyPairing("ABCD-k3m9x2p7qa")?.kind, "private");
+  assert.equal(decodeAnyPairing("https://example.com"), null);
 });

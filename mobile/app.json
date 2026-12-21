@@ -8,7 +8,17 @@
     "scheme": "crewbit",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.crewbit.app"
+      "bundleIdentifier": "com.crewbit.app",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Crewbit uses your Wi-Fi to link with your main phone, so this device can help run a bigger AI model.",
+        "NSBonjourServices": [
+          "_privatelm._tcp"
+        ],
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        },
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.crewbit.app",

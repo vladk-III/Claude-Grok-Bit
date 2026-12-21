@@ -1,0 +1,136 @@
+# Builds the iPhone/iPad app as an unsigned .ipa and publishes it as the
+# "ios-latest" release. AltStore, SideStore or Sideloadly signs it with the
+# person's own (free) Apple ID when they install it.
+name: Build iPhone and iPad app
+
+on:
+  push:
+    paths:
+      - "mobile/**"
+      - "shared/**"
+      - "helper/test/**"
+      - "package-lock.json"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref_name == github.event.repository.default_branch
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [device, simulator]
+    name: ${{ matrix.target }}
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Fetch and build the cluster engine
+        working-directory: mobile/modules/llama-cluster
+        run: |
+          xcodebuild -version
+          bash scripts/fetch-engine.sh
+          bash scripts/build-ios-engine.sh > engine.log 2>&1 || { tail -60 engine.log; exit 1; }
+          tail -3 engine.log
+      - name: Generate the native iOS project
+        working-directory: mobile
+        run: |
+          npx expo prebuild --platform ios --no-install
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" ios/Crewbit/Info.plist
+          cd ios && pod install
+      - name: Build the app
+        working-directory: mobile/ios
+        run: |
+          sdk=${{ matrix.target == 'device' && 'iphoneos' || 'iphonesimulator' }}
+          xcodebuild -workspace Crewbit.xcworkspace -scheme Crewbit -configuration Release \
+            -sdk "$sdk" -destination "generic/platform=iOS${{ matrix.target == 'simulator' && ' Simulator' || '' }}" \
+            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > xcodebuild.log 2>&1 || { grep -E "error:|Undefined symbol|ld: " -A4 xcodebuild.log | head -80; tail -30 xcodebuild.log; exit 1; }
+          ls build/Build/Products
+
+      - name: Package the .ipa
+        if: matrix.target == 'device'
+        working-directory: mobile/ios
+        run: |
+          mkdir -p ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/Crewbit.app ipa/Payload/
+          (cd ipa && zip -qry ../crewbit.ipa Payload)
+          ls -lh crewbit.ipa
+          /usr/libexec/PlistBuddy -c Print ipa/Payload/Crewbit.app/Info.plist | grep -E "BundleIdentifier|MinimumOS|BundleVersion|privatelm|LocalNetwork"
+          lipo -info ipa/Payload/Crewbit.app/Crewbit
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'device'
+        with:
+          name: crewbit-ipa
+          path: mobile/ios/crewbit.ipa
+
+      # The real thing, minus the hardware: the app in an iPad simulator pairs
+      # with a stand-in main phone, which then runs a small model on it.
+      - name: Join a cluster from an iPad simulator
+        if: matrix.target == 'simulator'
+        run: |
+          cmake -S helper/test -B check -DCMAKE_BUILD_TYPE=Release > check.log 2>&1
+          cmake --build check --parallel 4 >> check.log 2>&1 || { tail -40 check.log; exit 1; }
+          curl -fsSL -o smol.gguf https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
+          ipad=$(xcrun simctl list devices available | grep -m1 "iPad" | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$ipad"
+          xcrun simctl bootstatus "$ipad" -b > /dev/null
+          xcrun simctl install "$ipad" mobile/ios/build/Build/Products/Release-iphonesimulator/Crewbit.app
+          python3 helper/test/fake_main_phone.py testtoken1 &
+          phone=$!
+          xcrun simctl launch --stdout="$PWD/app.log" --stderr="$PWD/app.log" "$ipad" com.crewbit.app -CrewbitAutoHelp 127.0.0.1-testtoken1
+          wait $phone || { tail -50 app.log; xcrun simctl io "$ipad" screenshot ipad.png; exit 1; }
+          perl -e 'alarm 120; exec @ARGV' ./check/cluster-check smol.gguf 127.0.0.1:50052 > reply.txt 2> master.log || { tail -20 master.log; tail -40 app.log; exit 1; }
+          grep REPLY reply.txt
+          grep -q Paris reply.txt
+          grep -E "RPC\[?.*buffer size" master.log || true
+          xcrun simctl io "$ipad" screenshot ipad.png
+          # iOS pauses the helper in the background; it must come back by itself.
+          xcrun simctl launch "$ipad" com.apple.Preferences > /dev/null
+          sleep 5
+          if nc -z -w 2 127.0.0.1 50052; then echo "Still serving in the background"; exit 1; fi
+          xcrun simctl launch "$ipad" com.crewbit.app > /dev/null
+          sleep 5
+          perl -e 'alarm 120; exec @ARGV' ./check/cluster-check smol.gguf 127.0.0.1:50052 2>> master.log | grep Paris
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'simulator' && always()
+        with:
+          name: simulator-check
+          path: |
+            ipad.png
+            app.log
+            master.log
+          if-no-files-found: ignore
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: crewbit-ipa
+      - name: Publish to the ios-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="iPhone and iPad build ${{ github.run_number }} from ${GITHUB_SHA::7}, $(date -u +%F). Install it with AltStore, SideStore or Sideloadly and a free Apple ID; see the Get the app page for the steps."
+          if ! gh release view ios-latest >/dev/null 2>&1; then
+            gh release create ios-latest --title "Crewbit for iPhone and iPad (latest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA"
+          else
+            gh release edit ios-latest --notes "$notes"
+          fi
+          gh release upload ios-latest crewbit.ipa --clobber

@@ -1,4 +1,5 @@
-// JS side of the native llama.cpp engine + phone cluster (Android only).
+// JS side of the native llama.cpp engine + phone cluster. Android runs models and
+// hosts clusters; iPhone and iPad only help another phone (`helper`).
 import { Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 
@@ -13,7 +14,7 @@ export interface ClusterPeer {
   model?: string | null;
   id?: string | null;
   version?: string | null;
-  /** "computer" for the Crewbit Helper desktop program; phones leave it unset. */
+  /** "computer" (Crewbit Helper), "ipad" or "iphone"; Android phones leave it unset. */
   kind?: string | null;
 }
 
@@ -28,6 +29,8 @@ export interface WorkerStatus {
   port: number;
   id: string;
   batteryUnrestricted: boolean;
+  /** iOS: why the main phone may not find this device by itself. */
+  notice?: string | null;
 }
 
 export interface PrivateNetworkStatus {
@@ -37,6 +40,10 @@ export interface PrivateNetworkStatus {
   /** Typed alternative to the QR code (host only), e.g. ABCD-k3m9x2p7qa. */
   code: string | null;
   hostIp: string | null;
+  /** Main phone: set while it shows a code for helpers on the same Wi-Fi. */
+  pairToken?: string | null;
+  /** iOS helper: the person still has to pick the network in Settings. */
+  needsWifi?: boolean;
   myIp: string | null;
   band: string | null;
   /** Host: network is up. Helper: the main phone answered recently. */
@@ -45,13 +52,27 @@ export interface PrivateNetworkStatus {
   supported: boolean;
 }
 
-interface LlamaClusterNative {
+/** What every device can do: lend itself to another phone's cluster. */
+interface HelperNative {
+  deviceName(): string;
+  startWorker(): void;
+  stopWorker(): void;
+  workerStatus(): WorkerStatus;
+  wifiAddress(): string | null;
+  setKeepScreenOn(on: boolean): void;
+  joinPrivateNetwork(name: string, passphrase: string, hostIp: string | null): Promise<PrivateNetworkStatus>;
+  /** Same Wi-Fi: announce this helper to the main phone whose code was scanned. */
+  joinWifi(host: string, token: string): Promise<PrivateNetworkStatus>;
+  leavePrivateNetwork(): Promise<void>;
+  privateNetworkStatus(): PrivateNetworkStatus;
+}
+
+interface LlamaClusterNative extends HelperNative {
   isSupported(): boolean;
   nativeError(): string | null;
   loadedModel(): string | null;
   localFreeRamMb(): number;
   totalRamMb(): number;
-  deviceName(): string;
   loadModel(path: string, contextSize: number): Promise<void>;
   unloadModel(): Promise<void>;
   generate(
@@ -70,16 +91,9 @@ interface LlamaClusterNative {
   memBandwidth(): Promise<number>;
   latency(endpoints: string[]): Promise<(number | null)[]>;
   hostPrivateNetwork(): Promise<PrivateNetworkStatus>;
-  joinPrivateNetwork(name: string, passphrase: string, hostIp: string | null): Promise<PrivateNetworkStatus>;
-  leavePrivateNetwork(): Promise<void>;
-  privateNetworkStatus(): PrivateNetworkStatus;
+  startWifiPairing(): Promise<PrivateNetworkStatus>;
   privateNetworkPeers(): ClusterPeer[];
-  startWorker(): void;
-  stopWorker(): void;
-  workerStatus(): WorkerStatus;
-  wifiAddress(): string | null;
   requestBatteryUnrestricted(): void;
-  setKeepScreenOn(on: boolean): void;
   addListener(event: "onToken", cb: (e: { id: string; text: string }) => void): EventSubscription;
   addListener(event: "onLoadProgress", cb: (e: { progress: number }) => void): EventSubscription;
 }
@@ -87,6 +101,10 @@ interface LlamaClusterNative {
 /** Present only in the Android app build (not Expo Go, iOS or the web). */
 export const llama: LlamaClusterNative | null =
   Platform.OS === "android" ? requireOptionalNativeModule<LlamaClusterNative>("LlamaCluster") : null;
+
+/** Helping another phone: the Android app, and the iPhone/iPad app. */
+export const helper: HelperNative | null =
+  llama ?? (Platform.OS === "ios" ? requireOptionalNativeModule<HelperNative>("LlamaCluster") : null);
 
 let supported: boolean | null = null;
 /** True when this phone can run GGUF models (arm64 and the engine loaded). */

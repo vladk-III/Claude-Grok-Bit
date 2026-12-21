@@ -265,6 +265,27 @@ class LlamaClusterModule : Module() {
             }, "private-net-join").start()
         }
 
+        AsyncFunction("startWifiPairing") { promise: Promise ->
+            Thread({
+                try {
+                    promise.resolve(privateNet.startWifiPairing())
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Pairing failed", t)
+                    promise.reject("PAIRING", t.message ?: "Couldn't start pairing", t)
+                }
+            }, "wifi-pairing").start()
+        }
+
+        AsyncFunction("joinWifi") { host: String, token: String, promise: Promise ->
+            Thread({
+                try {
+                    promise.resolve(privateNet.joinWifi(host, token, "Crewbit ${Build.MODEL}", ClusterWorkerService.workerId(context)))
+                } catch (t: Throwable) {
+                    promise.reject("PAIRING", t.message ?: "Couldn't join", t)
+                }
+            }, "wifi-join").start()
+        }
+
         AsyncFunction("leavePrivateNetwork") { promise: Promise ->
             Thread({
                 privateNet.leave()

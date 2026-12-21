@@ -1,3 +1,6 @@
 # Fetched from PrivateLM at build time by scripts/fetch-engine.sh
 android/src/main/cpp/
 android/.cxx/
+# Built on a Mac by scripts/build-ios-engine.sh
+ios/engine/
+ios-engine/build/

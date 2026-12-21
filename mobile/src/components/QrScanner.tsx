@@ -2,10 +2,10 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useRef } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
-import { decodePairing, type PairingInfo } from "@crewbit/shared";
+import { decodeAnyPairing, type AnyPairing } from "@crewbit/shared";
 import { Button } from "../ui";
 
-export function QrScanner({ visible, onClose, onPaired }: { visible: boolean; onClose: () => void; onPaired: (p: PairingInfo) => void }) {
+export function QrScanner({ visible, onClose, onPaired }: { visible: boolean; onClose: () => void; onPaired: (p: AnyPairing) => void }) {
   const [permission, requestPermission] = useCameraPermissions();
   const done = useRef(false);
   return (
@@ -17,7 +17,7 @@ export function QrScanner({ visible, onClose, onPaired }: { visible: boolean; on
             facing="back"
             barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
             onBarcodeScanned={({ data }) => {
-              const info = decodePairing(data);
+              const info = decodeAnyPairing(data);
               if (!info || done.current) return;
               done.current = true;
               onPaired(info);

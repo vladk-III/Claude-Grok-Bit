@@ -1,0 +1,174 @@
+diff -ruN a/llama.cpp/ggml/include/ggml-rpc.h b/llama.cpp/ggml/include/ggml-rpc.h
+--- a/llama.cpp/ggml/include/ggml-rpc.h	2026-12-21 23:00:19.316638076 +0000
++++ b/llama.cpp/ggml/include/ggml-rpc.h	2026-12-21 23:00:19.375798360 +0000
+@@ -27,6 +27,13 @@
+ GGML_BACKEND_API void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir,
+                                                     size_t n_threads, size_t n_devices, ggml_backend_dev_t * devices);
+ 
++// Crewbit: lets an app that can't kill its server process (iOS) stop the server
++// from another thread. With stop=true, ggml_backend_rpc_start_server drops its
++// client and returns; call with stop=false before starting again.
++GGML_BACKEND_API void ggml_backend_rpc_server_stop(bool stop);
++// Crewbit: only accept clients from this IPv4 address (NULL or "" = anyone).
++GGML_BACKEND_API void ggml_backend_rpc_server_allow(const char * ip);
++
+ GGML_BACKEND_API ggml_backend_reg_t ggml_backend_rpc_reg(void);
+ GGML_BACKEND_API ggml_backend_reg_t ggml_backend_rpc_add_server(const char * endpoint);
+ 
+diff -ruN a/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp b/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp
+--- a/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp	2026-12-21 23:00:19.308395145 +0000
++++ b/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp	2026-12-21 23:00:46.103678654 +0000
+@@ -2078,6 +2078,14 @@
+     }
+ }
+ 
++void ggml_backend_rpc_server_stop(bool stop) {
++    rpc_transport_server_stop(stop);
++}
++
++void ggml_backend_rpc_server_allow(const char * ip) {
++    rpc_transport_server_allow(ip);
++}
++
+ void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir,
+                                    size_t n_threads, size_t n_devices, ggml_backend_dev_t * devices) {
+     if (n_devices == 0 || devices == nullptr) {
+@@ -2131,13 +2139,18 @@
+     auto server_socket = socket_t::create_server(host.c_str(), port);
+     if (server_socket == nullptr) {
+         fprintf(stderr, "Failed to create server socket\n");
++        for (auto backend : backends) {
++            ggml_backend_free(backend);
++        }
+         return;
+     }
+     while (true) {
+         auto client_socket = server_socket->accept();
+         if (client_socket == nullptr) {
+-            fprintf(stderr, "Failed to accept client connection\n");
+-            return;
++            if (!rpc_transport_server_stopped()) {
++                fprintf(stderr, "Failed to accept client connection\n");
++            }
++            break;
+         }
+         printf("Accepted client connection\n");
+         fflush(stdout);
+diff -ruN a/llama.cpp/ggml/src/ggml-rpc/transport.cpp b/llama.cpp/ggml/src/ggml-rpc/transport.cpp
+--- a/llama.cpp/ggml/src/ggml-rpc/transport.cpp	2026-12-21 23:00:19.288886728 +0000
++++ b/llama.cpp/ggml/src/ggml-rpc/transport.cpp	2026-12-21 23:00:46.102101320 +0000
+@@ -15,12 +15,16 @@
+ #  include <netinet/in.h>
+ #  include <netinet/tcp.h>
+ #  include <netdb.h>
++#  include <poll.h>
+ #  include <unistd.h>
+ #endif
++#include <atomic>
++#include <cerrno>
+ #include <cstdlib>
+ #include <cstring>
+ #include <mutex>
+ #include <optional>
++#include <string>
+ 
+ #ifdef GGML_RPC_RDMA
+ #  include <infiniband/verbs.h>
+@@ -41,6 +45,14 @@
+ typedef int sockfd_t;
+ #endif
+ 
++// Crewbit: server control (stop from another thread, optional allowed client).
++static std::atomic<bool> g_server_stop{false};
++static std::mutex        g_server_mu;
++static std::string       g_server_allow;       // guarded by g_server_mu
++#ifndef _WIN32
++static sockfd_t          g_server_client = -1; // guarded by g_server_mu
++#endif
++
+ static const char * RPC_DEBUG = std::getenv("GGML_RPC_DEBUG");
+ 
+ #define LOG_DBG(...) \
+@@ -159,7 +171,11 @@
+ #ifdef _WIN32
+     if (fd != INVALID_SOCKET) closesocket(this->fd);
+ #else
+-    if (fd >= 0) close(this->fd);
++    if (fd >= 0) {
++        std::lock_guard<std::mutex> lock(g_server_mu);
++        if (g_server_client == fd) g_server_client = -1;
++        close(this->fd);
++    }
+ #endif
+ }
+ 
+@@ -645,12 +661,36 @@
+ #ifndef _WIN32
+     // PrivateLM patch: log the client's address so the app can show which
+     // master a cluster worker is serving.
++    // Crewbit: wait in short steps so another thread can stop the server.
++    while (true) {
++        if (g_server_stop) return nullptr;
++        pollfd p = { pimpl->fd, POLLIN, 0 };
++        const int r = ::poll(&p, 1, 250);
++        if (r > 0) break;
++        if (r < 0 && errno != EINTR) return nullptr;
++    }
+     sockaddr_in peer = {};
+     socklen_t peer_len = sizeof(peer);
+     auto client_socket_fd = ::accept(pimpl->fd, (sockaddr *)&peer, &peer_len);
+     if (is_valid_fd(client_socket_fd)) {
+         char ip[INET_ADDRSTRLEN] = "?";
+         inet_ntop(AF_INET, &peer.sin_addr, ip, sizeof(ip));
++        {
++            std::lock_guard<std::mutex> lock(g_server_mu);
++            if (!g_server_allow.empty() && g_server_allow != ip) {
++                GGML_LOG_INFO("RPC client refused: %s\n", ip);
++                close(client_socket_fd);
++                // An empty connection: the caller sees it closed straight away.
++                return socket_ptr(new socket_t(std::make_unique<impl>(-1)));
++            }
++            g_server_client = client_socket_fd;
++            if (g_server_stop) ::shutdown(client_socket_fd, SHUT_RDWR);
++        }
++#ifdef SO_NOSIGPIPE
++        // A client that vanishes must not kill the app with SIGPIPE.
++        int no_sigpipe = 1;
++        setsockopt(client_socket_fd, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe));
++#endif
+         GGML_LOG_INFO("RPC client connected: %s\n", ip);
+     }
+ #else
+@@ -756,3 +796,20 @@
+     g_rpc_transport_wsa_started = false;
+ #endif
+ }
++
++void rpc_transport_server_stop(bool stop) {
++    std::lock_guard<std::mutex> lock(g_server_mu);
++    g_server_stop = stop;
++#ifndef _WIN32
++    if (stop && g_server_client >= 0) ::shutdown(g_server_client, SHUT_RDWR);
++#endif
++}
++
++bool rpc_transport_server_stopped() {
++    return g_server_stop;
++}
++
++void rpc_transport_server_allow(const char * ip) {
++    std::lock_guard<std::mutex> lock(g_server_mu);
++    g_server_allow = ip ? ip : "";
++}
+diff -ruN a/llama.cpp/ggml/src/ggml-rpc/transport.h b/llama.cpp/ggml/src/ggml-rpc/transport.h
+--- a/llama.cpp/ggml/src/ggml-rpc/transport.h	2026-12-21 23:00:19.298894310 +0000
++++ b/llama.cpp/ggml/src/ggml-rpc/transport.h	2026-12-21 23:00:19.375951047 +0000
+@@ -36,3 +36,8 @@
+ 
+ bool rpc_transport_init();
+ void rpc_transport_shutdown();
++
++// Crewbit: see ggml_backend_rpc_server_stop / _allow.
++void rpc_transport_server_stop(bool stop);
++bool rpc_transport_server_stopped();
++void rpc_transport_server_allow(const char * ip);
