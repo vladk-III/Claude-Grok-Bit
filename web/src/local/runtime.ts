@@ -48,7 +48,30 @@ export const SUGGESTED_MODELS: { id: string; note: string }[] = [
 
 export type Device = "webgpu" | "wasm";
 
+const CPU_ONLY_KEY = "crewbit:local-cpu-only";
+
+/** User override for phones whose GPU driver misbehaves. */
+export function cpuOnly(): boolean {
+  try {
+    return localStorage.getItem(CPU_ONLY_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+export function setCpuOnly(on: boolean) {
+  try {
+    if (on) localStorage.setItem(CPU_ONLY_KEY, "1");
+    else localStorage.removeItem(CPU_ONLY_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Weights that only the GPU backend can run. */
+export const gpuOnlyDtype = (dtype: string) => dtype === "q4" || dtype === "q4f16" || dtype === "fp16";
+
 export async function detectDevice(): Promise<{ device: Device; f16: boolean }> {
+  if (cpuOnly()) return { device: "wasm", f16: false };
   type Adapter = { features: Set<string>; info?: { isFallbackAdapter?: boolean } };
   const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<Adapter | null> } }).gpu;
   if (gpu) {
@@ -253,6 +276,11 @@ export function createLocalRuntime(): LocalRuntime {
       const entry = downloadedModels().find((m) => m.id === model);
       if (!entry) throw new Error(`${model} isn't downloaded on this device. Download it in Settings → On-device models.`);
       const { device } = await detectDevice();
+      if (device === "wasm" && gpuOnlyDtype(entry.dtype)) {
+        throw new Error(
+          `${model} was downloaded for the GPU. Re-download it for the CPU in Settings → On-device models.`,
+        );
+      }
       const id = `gen${counter++}`;
       const feed = thinkSplitter(onText, onThinking);
       const stop = () => getWorker().postMessage({ type: "interrupt" } satisfies WorkerRequest);
@@ -264,6 +292,15 @@ export function createLocalRuntime(): LocalRuntime {
             if (m.type === "token") feed(m.text);
           },
         );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (device === "webgpu" && /OrtRun|MatMulNBits|deferred dispatch|GroupQueryAttention|GPUDevice|webgpu/i.test(msg)) {
+          throw new Error(
+            "This model hit a graphics (WebGPU) problem on this device. In Settings → On-device models, turn on " +
+              `"Run models on the CPU" and re-download it. (Details: ${msg.slice(0, 160)})`,
+          );
+        }
+        throw err;
       } finally {
         signal.removeEventListener("abort", stop);
       }

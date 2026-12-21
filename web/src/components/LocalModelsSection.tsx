@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { normalizeAgent, newId } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import {
+  cpuOnly,
+  gpuOnlyDtype,
+  setCpuOnly,
   LOCAL_PROVIDER_ID,
   SUGGESTED_MODELS,
   deleteModel,
@@ -39,6 +42,7 @@ export function LocalModelsSection({ app }: { app: CrewbitState }) {
   const [busy, setBusy] = useState<{ id: string; progress: number; size: number } | null>(null);
   const [status, setStatus] = useState("");
   const [token, setToken] = useState(readToken);
+  const [cpu, setCpu] = useState(cpuOnly);
   const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
 
   useEffect(() => {
@@ -137,6 +141,24 @@ export function LocalModelsSection({ app }: { app: CrewbitState }) {
         </p>
       )}
 
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={cpu}
+          onChange={async (e) => {
+            setCpuOnly(e.target.checked);
+            setCpu(e.target.checked);
+            setDevice(await detectDevice());
+          }}
+        />
+        <span>
+          Run models on the CPU{" "}
+          <span className="muted small">
+            Slower, but avoids graphics-driver problems on some phones. Models need re-downloading in a CPU version.
+          </span>
+        </span>
+      </label>
+
       {models.length > 0 && (
         <>
           <strong>Downloaded</strong>
@@ -146,9 +168,23 @@ export function LocalModelsSection({ app }: { app: CrewbitState }) {
                 {m.id} <span className="muted small">{formatBytes(m.sizeBytes)} · {m.dtype}</span>
               </span>
               <span className="inline">
-                <button className="btn" onClick={() => newAgent(m)}>
-                  New agent
-                </button>
+                {device?.device === "wasm" && gpuOnlyDtype(m.dtype) ? (
+                  <button
+                    className="btn"
+                    disabled={!!busy}
+                    onClick={async () => {
+                      await deleteModel(m.id);
+                      setModels(downloadedModels());
+                      await download(m.id);
+                    }}
+                  >
+                    Re-download for CPU
+                  </button>
+                ) : (
+                  <button className="btn" onClick={() => newAgent(m)}>
+                    New agent
+                  </button>
+                )}
                 <button
                   className="icon-btn"
                   aria-label={`Delete ${m.id}`}

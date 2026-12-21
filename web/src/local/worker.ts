@@ -16,9 +16,9 @@ import ortPlainMjs from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
 import ortPlainWasm from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 
-// Older Safari without WebGPU needs the plain build (mirrors transformers.js' own choice).
-const nav = navigator as WorkerNavigator & { gpu?: unknown };
-const plain = !nav.gpu && /Version\/(1\d|2[0-5])\..*Safari/.test(nav.userAgent);
+// Safari needs the plain build (mirrors transformers.js' own choice).
+const nav = navigator as WorkerNavigator;
+const plain = /Safari/.test(nav.userAgent) && !/Chrome|Chromium|CriOS|Android/.test(nav.userAgent);
 if (env.backends.onnx.wasm) {
   env.backends.onnx.wasm.wasmPaths = plain
     ? { mjs: new URL(ortPlainMjs, self.location.href).href, wasm: new URL(ortPlainWasm, self.location.href).href }
