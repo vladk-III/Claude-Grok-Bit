@@ -28,7 +28,7 @@ jobs:
           - os: windows-latest
             asset: crewbit-helper-windows-x64.exe
             exe: helper/build/Release/crewbit-helper.exe
-          - os: macos-14
+          - os: macos-latest
             asset: crewbit-helper-macos-arm64
             exe: helper/build/crewbit-helper
           # 22.04 so the program runs on older Linux systems too.
