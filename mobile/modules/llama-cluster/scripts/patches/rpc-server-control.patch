@@ -17,7 +17,7 @@ diff -ruN a/llama.cpp/ggml/include/ggml-rpc.h b/llama.cpp/ggml/include/ggml-rpc.
  
 diff -ruN a/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp b/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp
 --- a/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp	2026-12-21 23:00:19.308395145 +0000
-+++ b/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp	2026-12-21 23:00:46.103678654 +0000
++++ b/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp	2026-12-21 23:38:34.801198687 +0000
 @@ -2078,6 +2078,14 @@
      }
  }
@@ -33,7 +33,7 @@ diff -ruN a/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp b/llama.cpp/ggml/src/ggml-r
  void ggml_backend_rpc_start_server(const char * endpoint, const char * cache_dir,
                                     size_t n_threads, size_t n_devices, ggml_backend_dev_t * devices) {
      if (n_devices == 0 || devices == nullptr) {
-@@ -2131,13 +2139,18 @@
+@@ -2131,13 +2139,20 @@
      auto server_socket = socket_t::create_server(host.c_str(), port);
      if (server_socket == nullptr) {
          fprintf(stderr, "Failed to create server socket\n");
@@ -42,6 +42,8 @@ diff -ruN a/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp b/llama.cpp/ggml/src/ggml-r
 +        }
          return;
      }
++    // Crewbit: lets the app announce the helper only once it can be reached.
++    GGML_LOG_INFO("RPC server listening\n");
      while (true) {
          auto client_socket = server_socket->accept();
          if (client_socket == nullptr) {

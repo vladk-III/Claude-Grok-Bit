@@ -7,6 +7,7 @@
 #import <sys/sysctl.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -20,10 +21,12 @@ static const double kReserveMb = 500;
 
 static std::mutex g_mu;
 static std::string g_peer;  // guarded by g_mu
+static std::atomic<bool> g_listening{false};
 
-/// The server reports who is connected only through ggml's log.
+/// The server reports that it's ready and who is connected only through ggml's log.
 static void onLog(enum ggml_log_level, const char *text, void *) {
   static const char kConnected[] = "RPC client connected: ";
+  if (std::strncmp(text, "RPC server listening", 20) == 0) g_listening = true;
   {
     std::lock_guard<std::mutex> lock(g_mu);
     if (std::strncmp(text, kConnected, sizeof(kConnected) - 1) == 0) {
@@ -87,7 +90,8 @@ static ggml_backend_dev_t pickDevice() {
 }
 
 - (NSString *)state {
-  @synchronized(self) { return _state; }
+  // Setting up the GPU takes a few seconds; it's running once it accepts connections.
+  @synchronized(self) { return [_state isEqual:@"running"] && !g_listening ? @"starting" : _state; }
 }
 
 - (NSString *)error {
@@ -152,6 +156,7 @@ static ggml_backend_dev_t pickDevice() {
         return;
       }
       ggml_backend_rpc_server_stop(false);
+      g_listening = false;
       _state = @"running";
     }
     // Blocks until stopped, or returns at once if it couldn't start.

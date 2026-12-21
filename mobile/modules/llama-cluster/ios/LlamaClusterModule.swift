@@ -10,7 +10,7 @@ private let privateSubnet = "192.168.49."
 /// (Android) runs the model and sends some of its layers here.
 public class LlamaClusterModule: Module {
   private let worker = CrewbitWorker.shared
-  private lazy var link = MainPhoneLink(port: workerPort, id: workerId(), ram: { [worker] in worker.availableMb })
+  private lazy var link = MainPhoneLink(port: workerPort, id: workerId(), ram: { [worker] in worker.availableMb }, ready: { [worker] in worker.state == "running" })
   private var bonjour: BonjourAdvert?
   /// The person asked to help; iOS pauses it while the app is in the background.
   private var helping = false
@@ -181,6 +181,7 @@ private final class MainPhoneLink {
   private let port: Int
   private let id: String
   private let ram: () -> Double
+  private let ready: () -> Bool
   private let queue = DispatchQueue(label: "crewbit.cluster-hello")
   private let lock = NSLock()
   // Guarded by `lock`.
@@ -190,10 +191,11 @@ private final class MainPhoneLink {
   private var lastOk = Date.distantPast
   private var round = 0
 
-  init(port: Int, id: String, ram: @escaping () -> Double) {
+  init(port: Int, id: String, ram: @escaping () -> Double, ready: @escaping () -> Bool) {
     self.port = port
     self.id = id
     self.ram = ram
+    self.ready = ready
   }
 
   func join(host: String, token: String?, network: String?) {
@@ -245,6 +247,11 @@ private final class MainPhoneLink {
     let secret = token
     lock.unlock()
     guard current, let target else { return }
+    // Announce only once the main phone can actually use this helper.
+    guard ready() else {
+      queue.asyncAfter(deadline: .now() + 1) { self.hello(mine) }
+      return
+    }
 
     var body: [String: Any] = ["name": UIDevice.current.model, "port": port, "ramMb": ram(), "id": id]
     if let secret { body["token"] = secret }

@@ -93,7 +93,7 @@ jobs:
           phone=$!
           xcrun simctl launch --stdout="$PWD/app.log" --stderr="$PWD/app.log" "$ipad" com.crewbit.app -CrewbitAutoHelp 127.0.0.1-testtoken1
           wait $phone || { tail -50 app.log; xcrun simctl io "$ipad" screenshot ipad.png; exit 1; }
-          perl -e 'alarm 120; exec @ARGV' ./check/cluster-check smol.gguf 127.0.0.1:50052 > reply.txt 2> master.log || { tail -20 master.log; tail -40 app.log; exit 1; }
+          perl -e 'alarm 120; exec @ARGV' ./check/cluster-check smol.gguf 127.0.0.1:50052 > reply.txt 2> master.log || { tail -20 master.log; tail -40 app.log; xcrun simctl spawn "$ipad" launchctl list | grep crewbit || echo "The app is no longer running"; exit 1; }
           grep REPLY reply.txt
           grep -q Paris reply.txt
           grep -E "RPC\[?.*buffer size" master.log || true
@@ -103,8 +103,8 @@ jobs:
           sleep 5
           if nc -z -w 2 127.0.0.1 50052; then echo "Still serving in the background"; exit 1; fi
           xcrun simctl launch "$ipad" com.crewbit.app > /dev/null
-          sleep 5
-          perl -e 'alarm 120; exec @ARGV' ./check/cluster-check smol.gguf 127.0.0.1:50052 2>> master.log | grep Paris
+          for i in $(seq 30); do nc -z -w 2 127.0.0.1 50052 && break; sleep 1; done
+          perl -e 'alarm 120; exec @ARGV' ./check/cluster-check smol.gguf 127.0.0.1:50052 2>> master.log | grep Paris || { tail -20 master.log; tail -40 app.log; exit 1; }
       - uses: actions/upload-artifact@v4
         if: matrix.target == 'simulator' && always()
         with:
