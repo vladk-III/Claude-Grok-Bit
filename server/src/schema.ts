@@ -20,6 +20,7 @@ const provider = z.object({
   kind: z.enum(["anthropic", "openai-compatible"]),
   baseUrl: z.string().max(500),
   apiKey: z.string().max(500),
+  supportsTools: z.boolean().optional(),
 });
 
 const message = z.object({

@@ -21,6 +21,8 @@ export interface Provider {
   baseUrl: string;
   /** Kept on the device only - never synced to GitHub. */
   apiKey: string;
+  /** False for servers that ignore tool definitions (connectors are then not offered). */
+  supportsTools?: boolean;
 }
 
 /** One persona: a system prompt plus model settings. */

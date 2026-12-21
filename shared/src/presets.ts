@@ -20,6 +20,7 @@ export interface ProviderTemplate {
   keyUrl?: string;
   /** Shown when adding the provider. */
   note?: string;
+  supportsTools?: boolean;
 }
 
 /** Starting points for "Add provider". Model lists are fetched from the provider. */
@@ -89,6 +90,19 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
     kind: "openai-compatible",
     baseUrl: "https://api.together.xyz/v1",
     keyUrl: "https://api.together.ai/settings/api-keys",
+  },
+  {
+    id: "privatelm",
+    name: "PrivateLM (phone cluster)",
+    kind: "openai-compatible",
+    baseUrl: "http://192.168.1.20:8080/v1",
+    supportsTools: false,
+    note:
+      "Uses a model running in the PrivateLM app, optionally spread across several phones (its cluster mode). " +
+      "In PrivateLM: load a GGUF model (add cluster workers if you like), open Server, turn on the server and " +
+      '"Allow network", and set an API key. Then enter that phone\'s Wi-Fi address here and paste the key. ' +
+      "From another device this needs the Crewbit Android app (browsers block plain-http addresses from the " +
+      "website); on the same phone the web app can use http://127.0.0.1:8080/v1.",
   },
   {
     id: "ollama",

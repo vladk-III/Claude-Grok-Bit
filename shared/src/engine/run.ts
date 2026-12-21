@@ -94,7 +94,8 @@ async function agentTurn(
   emit({ type: "turn_start", turnId, agentId: agent.id, agentName: agent.name, model: agent.model });
 
   // Small on-device models don't use tools reliably, so local agents get none.
-  const tools = provider?.kind === "local" ? [] : toolsFor(agent.connectors, options.tools);
+  const tools =
+    provider?.kind === "local" || provider?.supportsTools === false ? [] : toolsFor(agent.connectors, options.tools);
   const system = tools.length > 0 ? `${baseSystem}\n\n## Tools\n${TOOL_SAFETY_PROMPT}` : baseSystem;
 
   const runTools = async (calls: ToolCall[]): Promise<ToolOutcome[]> =>

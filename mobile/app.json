@@ -33,6 +33,14 @@
         {
           "calendarPermission": "Agents you allow can read your calendar to answer questions about your schedule."
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
       ]
     ],
     "icon": "./assets/icon.png"

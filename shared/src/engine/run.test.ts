@@ -172,3 +172,26 @@ test("local agents without a device runtime explain where they work", async () =
   const err = events.find((e) => e.type === "error") as { message: string };
   assert.match(err.message, /run in the web app/);
 });
+
+test("providers that don't support tools (PrivateLM) get no connector tools", async () => {
+  const provider: Provider = {
+    id: "privatelm",
+    name: "PrivateLM",
+    kind: "openai-compatible",
+    baseUrl: "http://192.168.1.20:8080/v1",
+    apiKey: "k",
+    supportsTools: false,
+  };
+  const bodies: Record<string, unknown>[] = [];
+  const fetchImpl: FetchLike = async (_url, init) => {
+    bodies.push(JSON.parse(init!.body!));
+    return sse([JSON.stringify({ choices: [{ delta: { content: "Hi from the cluster" }, finish_reason: "stop" }] })]);
+  };
+  const events: RunEvent[] = [];
+  await runCrew(request(provider), (e) => events.push(e), new AbortController().signal, fetchImpl, {
+    tools: fakeHost([]),
+  });
+  assert.equal(bodies[0].tools, undefined);
+  assert.doesNotMatch((bodies[0].messages as { content: string }[])[0].content, /## Tools/);
+  assert.ok(events.some((e) => e.type === "text" && e.text === "Hi from the cluster"));
+});

@@ -150,10 +150,23 @@ well; they're much weaker than cloud models but private and free. Without a usab
 run on the CPU, which is slower and only works for some models (Qwen3 0.6B does). A Hugging Face
 token is only needed for gated models.
 
-**About "clustering" phones:** splitting one large model across several phones is still
-research-grade and isn't built in. What works today: each phone can run its own small model as
-its own agent, and for a bigger local model, run [Ollama](https://ollama.com) on a computer on
-your Wi-Fi and add it as a provider (`http://<computer-ip>:11434/v1`).
+### Phone cluster (PrivateLM)
+
+[PrivateLM](https://github.com/orailnoor/cross-platform-llm-client/releases) (open source, MIT)
+can spread one GGUF model across several phones on the same Wi-Fi using llama.cpp's RPC
+backend: one "master" phone runs the model and the "worker" phones hold part of its layers, so
+together they run models too big for any one phone. Crewbit uses it as a provider:
+
+1. Install PrivateLM (Android) on your phones. On the workers choose **Worker**; on the master,
+   pair the workers (QR code) and load a GGUF model.
+2. On the master open **Server**, turn it on, enable **Allow network**, and set an API key.
+3. In Crewbit: Settings → AI providers → Add **PrivateLM (phone cluster)**, enter
+   `http://<master-phone-ip>:8080/v1` and the key, tap **Test**, then pick the loaded model
+   for an agent.
+
+Use the Crewbit **Android app** for this: browsers block plain-http addresses from the website.
+If PrivateLM runs on the same phone as the web app, `http://127.0.0.1:8080/v1` works. Connectors
+aren't available for PrivateLM agents, because its server doesn't support tool calls.
 
 ## Developing the mobile app
 

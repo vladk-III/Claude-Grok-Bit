@@ -35,7 +35,7 @@ function ProvidersSection({ app }: { app: CrewbitState }) {
     const t = PROVIDER_TEMPLATES.find((x) => x.id === template);
     if (!t) return;
     const id = app.providers.some((p) => p.id === t.id) ? newId(t.id) : t.id;
-    setEditing({ id, name: t.name, kind: t.kind, baseUrl: t.baseUrl, apiKey: "" });
+    setEditing({ id, name: t.name, kind: t.kind, baseUrl: t.baseUrl, apiKey: "", ...(t.supportsTools === false && { supportsTools: false }) });
     setTemplate("");
   };
 
@@ -151,6 +151,14 @@ function ProviderEditor({ app, initial, onDone }: { app: CrewbitState; initial: 
           onChange={(e) => setP({ ...p, apiKey: e.target.value })}
         />
       </label>
+      {location.protocol === "https:" &&
+        /^http:\/\//i.test(p.baseUrl) &&
+        !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(p.baseUrl) && (
+          <p className="note warn">
+            Browsers block plain-http addresses from this website, so this will only work from the Crewbit Android app
+            (Get the app). If the server runs on this same device, use http://127.0.0.1 instead.
+          </p>
+        )}
       {status && <p className="note">{status}</p>}
       <div className="actions">
         <button type="submit" className="btn primary">

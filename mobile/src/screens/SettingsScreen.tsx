@@ -91,7 +91,7 @@ function Providers({ app }: { app: CrewbitState }) {
               onPress={() => {
                 const id = app.providers.some((p) => p.id === tpl.id) ? newId(tpl.id) : tpl.id;
                 setAdding(false);
-                setEditing({ id, name: tpl.name, kind: tpl.kind, baseUrl: tpl.baseUrl, apiKey: "" });
+                setEditing({ id, name: tpl.name, kind: tpl.kind, baseUrl: tpl.baseUrl, apiKey: "", ...(tpl.supportsTools === false && { supportsTools: false }) });
               }}
             />
           ))}
