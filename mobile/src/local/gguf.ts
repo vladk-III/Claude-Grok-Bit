@@ -124,6 +124,28 @@ export async function deleteGguf(file: string) {
   await saveRegistry((await downloadedGguf()).filter((m) => m.file !== file));
 }
 
+/** Deletes every model file, including ones left by unfinished downloads. */
+export async function deleteAllGguf() {
+  if (llama?.loadedModel()) await llama.unloadModel();
+  await FS.deleteAsync(modelsDir(), { idempotent: true });
+  await saveRegistry([]);
+}
+
+/** Bytes used by everything in the models folder (finished or not). */
+export async function modelsDiskBytes(): Promise<number> {
+  try {
+    const names = await FS.readDirectoryAsync(modelsDir());
+    let total = 0;
+    for (const n of names) {
+      const info = await FS.getInfoAsync(modelsDir() + n);
+      if (info.exists && !info.isDirectory) total += info.size ?? 0;
+    }
+    return total;
+  } catch {
+    return 0;
+  }
+}
+
 // ---- runtime --------------------------------------------------------------
 
 let counter = 0;

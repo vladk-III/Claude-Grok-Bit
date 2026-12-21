@@ -7,6 +7,7 @@ import {
   setCpuOnly,
   LOCAL_PROVIDER_ID,
   SUGGESTED_MODELS,
+  deleteAllModels,
   deleteModel,
   detectDevice,
   downloadModel,
@@ -58,6 +59,11 @@ export function LocalModelsSection({ app }: { app: CrewbitState }) {
     } catch (err) {
       setStatus(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  const usedBy = (model: string) => {
+    const names = app.agents.filter((a) => a.provider === LOCAL_PROVIDER_ID && a.model === model).map((a) => a.name);
+    return names.length ? `\n\nUsed by: ${names.join(", ")}. Those agents will need another model.` : "";
   };
 
   const ensureProvider = () => {
@@ -186,21 +192,35 @@ export function LocalModelsSection({ app }: { app: CrewbitState }) {
                   </button>
                 )}
                 <button
-                  className="icon-btn"
-                  aria-label={`Delete ${m.id}`}
+                  className="btn danger"
                   onClick={async () => {
-                    if (!confirm(`Delete ${m.id} from this device?`)) return;
+                    if (!confirm(`Delete ${m.id} (${formatBytes(m.sizeBytes)}) from this device?${usedBy(m.id)}`)) return;
                     await deleteModel(m.id);
                     setModels(downloadedModels());
                     void storageEstimate().then(setStorage);
                   }}
                 >
-                  🗑
+                  Delete
                 </button>
               </span>
             </div>
           ))}
         </>
+      )}
+      {(models.length > 0 || (storage?.usage ?? 0) > 50e6) && (
+        <button
+          className="btn danger"
+          disabled={!!busy}
+          onClick={async () => {
+            if (!confirm("Delete all downloaded models, including unfinished downloads? Agents that use them will need another model.")) return;
+            await deleteAllModels();
+            setModels(downloadedModels());
+            void storageEstimate().then(setStorage);
+            setStatus("✓ All on-device models deleted.");
+          }}
+        >
+          Delete all models
+        </button>
       )}
 
       <div className="inline">

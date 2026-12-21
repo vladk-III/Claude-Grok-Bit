@@ -184,6 +184,16 @@ export async function deleteModel(id: string): Promise<void> {
 }
 
 /** Bytes the browser lets this site use, if it says. */
+/** Deletes every downloaded model, including files left by interrupted downloads. */
+export async function deleteAllModels(): Promise<void> {
+  try {
+    await caches.delete(CACHE_NAME);
+  } catch {
+    /* Cache API unavailable */
+  }
+  saveRegistry([]);
+}
+
 export async function storageEstimate(): Promise<{ usage: number; quota: number } | null> {
   try {
     const e = await navigator.storage?.estimate();

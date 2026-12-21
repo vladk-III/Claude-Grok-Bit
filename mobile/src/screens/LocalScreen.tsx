@@ -18,11 +18,13 @@ import {
   LOCAL_PROVIDER_ID,
   SUGGESTED_GGUF,
   cancelDownload,
+  deleteAllGguf,
   deleteGguf,
   downloadGguf,
   downloadedGguf,
   ensureLoaded,
   freeDiskBytes,
+  modelsDiskBytes,
   ggufFiles,
   searchGguf,
   type GgufChoice,
@@ -94,11 +96,13 @@ function Models({ app }: { app: CrewbitState }) {
   const [results, setResults] = useState<{ repo: string; downloads: number }[] | null>(null);
   const [picking, setPicking] = useState<{ repo: string; files: { file: string; sizeBytes: number }[] } | null>(null);
   const [free, setFree] = useState<number | null>(null);
+  const [used, setUsed] = useState(0);
   const ramGb = (llama?.totalRamMb() ?? 0) / 1024;
 
   const reload = useCallback(async () => {
     setModels(await downloadedGguf());
     setFree(await freeDiskBytes());
+    setUsed(await modelsDiskBytes());
   }, []);
   useEffect(() => {
     void reload();
@@ -126,6 +130,39 @@ function Models({ app }: { app: CrewbitState }) {
       void reload();
     }
   };
+
+  const usedBy = (file: string) => {
+    const names = app.agents.filter((a) => a.provider === LOCAL_PROVIDER_ID && a.model === file).map((a) => a.name);
+    return names.length ? `\n\nUsed by: ${names.join(", ")}. Those agents will need another model.` : "";
+  };
+
+  const confirmDelete = (m: GgufModel) =>
+    Alert.alert(`Delete ${m.file.replace(/\.gguf$/i, "")}?`, `Frees ${gb(m.sizeBytes)}. You can download it again later.${usedBy(m.file)}`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () =>
+          void deleteGguf(m.file)
+            .then(() => setStatus(`✓ Deleted ${m.file}.`))
+            .catch((e) => setStatus(String(e)))
+            .finally(reload),
+      },
+    ]);
+
+  const confirmDeleteAll = () =>
+    Alert.alert("Delete all models?", `Frees ${gb(used)}, including unfinished downloads. Agents that use them will need another model.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete all",
+        style: "destructive",
+        onPress: () =>
+          void deleteAllGguf()
+            .then(() => setStatus("✓ All on-device models deleted."))
+            .catch((e) => setStatus(String(e)))
+            .finally(reload),
+      },
+    ]);
 
   const newAgent = (m: GgufModel) => {
     ensureProvider();
@@ -196,7 +233,8 @@ function Models({ app }: { app: CrewbitState }) {
   return (
     <Section title="On-device models">
       <Note>
-        This phone: {ramGb.toFixed(0)} GB memory{free !== null ? ` · ${gb(free)} free storage` : ""}. Models up to about
+        This phone: {ramGb.toFixed(0)} GB memory{free !== null ? ` · ${gb(free)} free storage` : ""}
+        {used > 0 ? ` · models use ${gb(used)}` : ""}. Models up to about
         a third of the phone's memory run well; bigger ones need the cluster below. Download on Wi-Fi.
       </Note>
 
@@ -210,18 +248,13 @@ function Models({ app }: { app: CrewbitState }) {
           <Row>
             <Chip label="New agent" onPress={() => newAgent(m)} />
             <Chip label={loading?.file === m.file ? "Loading…" : "Load now"} onPress={() => void warmUp(m)} />
-            <Chip
-              label="Delete"
-              onPress={() =>
-                Alert.alert(`Delete ${m.file}?`, "It will need downloading again to use it.", [
-                  { text: "Cancel", style: "cancel" },
-                  { text: "Delete", style: "destructive", onPress: () => void deleteGguf(m.file).then(reload) },
-                ])
-              }
-            />
+            <Chip label="🗑 Delete" onPress={() => confirmDelete(m)} />
           </Row>
         </View>
       ))}
+      {used > 0 && !busy && (
+        <Button title={`Delete all models (${gb(used)})`} kind="danger" onPress={confirmDeleteAll} />
+      )}
 
       <Text style={{ color: t.text, fontWeight: "700", marginTop: 4 }}>Suggested</Text>
       {SUGGESTED_GGUF.map(choiceRow)}
