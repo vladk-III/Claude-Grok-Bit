@@ -134,9 +134,32 @@ can also join the private network as an ordinary Wi-Fi client with the network n
 the main phone shows, then be added by address (untested). The security note above applies even
 more on a computer: run it only on networks you trust, and close it when you're done.
 
-Tested end to end on Linux: a desktop llama.cpp program loaded a GGUF with all of its layers on the
+Tested end to end on Linux: a desktop llama.cpp program (`helper/test`) loaded a GGUF with all of its layers on the
 helper and answered correctly. The Windows and macOS builds come from CI and haven't been run on
 real machines or with a real phone yet.
+
+### iPhone and iPad as helpers
+
+The iOS app (`mobile/modules/llama-cluster/ios`) is a helper only. `scripts/build-ios-engine.sh`
+builds ggml (Metal, CPU and RPC) from the same llama.cpp source into an xcframework.
+
+* **Pairing over a shared Wi-Fi**: the main phone shows `crewbit-wifi:1?h=<address>&t=<token>`. The
+  helper sends its usual hello (port 50053) with that token every 5 s; the main phone ignores hellos
+  without it. The iOS helper then accepts RPC connections only from that address. This isn't
+  encryption, so still use a network you trust.
+* **Private network**: a sideloaded app can't join a Wi-Fi network by itself (that needs a paid-account
+  entitlement), so the app copies the password and asks the person to pick the network in Settings.
+* **One process**: iOS apps can't start a separate worker process, so
+  `patches/rpc-server-control.patch` adds a way to stop the RPC server from another thread.
+* **Background**: iOS suspends sockets and GPU work, so helping pauses when the app leaves the screen
+  and resumes when it returns. A main phone using the model at that moment loses it: llama.cpp ends
+  the app when a helper disappears mid-answer.
+* **Memory**: iOS caps each app, so the helper offers `os_proc_available_memory()` minus 500 MB, not
+  all of the device's RAM.
+
+CI runs the app in an iPad simulator, pairs it with a stand-in main phone, and generates text with
+every layer of a small model on it (on the CPU: the simulator's GPU can't run ggml). It hasn't been
+tried on a real iPhone or iPad.
 
 ## 5. Latency measurement and unreachable helpers (▶ 0:37)
 

@@ -106,13 +106,16 @@ Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-ap
   calendars. GitHub Actions builds it on every change to `mobile/` or `shared/` and publishes it
   as the `android-latest` release; the Get the app page links to it. Installing it means allowing
   installs from your browser, since it isn't on the Play Store.
-- **iPhone:** in Safari, Share → **Add to Home Screen**. Apple doesn't let any app read texts.
+- **iPhone and iPad, web app:** in Safari, Share → **Add to Home Screen**. Apple doesn't let any app read texts.
+- **iPhone and iPad, app:** adds joining a phone cluster. GitHub Actions publishes an unsigned
+  `crewbit.ipa` as the `ios-latest` release; install it with [AltStore](https://altstore.io) and a
+  free Apple ID (it needs refreshing every 7 days, which AltStore does near a computer running AltServer).
 
 | | Android web app | Android APK | iPhone |
 |---|---|---|---|
 | Chat, crews, cloud providers | ✓ | ✓ | ✓ |
 | On-device models | ✓ (browser) | ✓ (native GGUF, faster) | ✓ (iOS 26+) |
-| Phone cluster | – | ✓ (phones + computers) | – |
+| Phone cluster | – | ✓ (runs the model) | helps, with the installed app |
 | Gmail + Google Calendar | ✓ | phone calendar | ✓ |
 | Files | ✓ | ✓ (text files) | ✓ |
 | Text messages | – | ✓ | not possible |
@@ -224,7 +227,11 @@ protocol, and it announces itself on the Wi-Fi so the phone finds it (marked �
 **Get the app → Computer** (GitHub Actions publishes it as the `helper-latest` release), run it,
 then on the main phone: Phone cluster → *Or use your Wi-Fi router* → **Find sharing phones and
 computers** → Add. Options: `--port`, `--threads`, `--cpu` (don't use the GPU), `--no-advertise`.
-iPhones can't join (Apple only allows that kind of app through the App Store or TestFlight), but a Mac can.
+
+**iPhones and iPads can help too**, with the installed app. On the main phone: *Or use your Wi-Fi
+router* → **Show a code for helpers to scan**. On the iPhone or iPad: Local AI → **Scan the main
+phone's code**. It adds itself and runs its share on the GPU. Android phones can join the same way.
+They only help (an Android phone still runs the model), and Crewbit must stay on screen there.
 [Watch the 2-minute explainer](https://vladk-iii.github.io/Claude-Grok-Bit/cluster-explainer.mp4), or read
 [docs/phone-cluster.md](docs/phone-cluster.md) for how it works (latency, why not Bluetooth/NFC, security). The engine and cluster
 protocol come from [PrivateLM](https://github.com/orailnoor/cross-platform-llm-client)

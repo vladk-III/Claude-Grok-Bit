@@ -5,6 +5,7 @@ import { formatBytes } from "./LocalModelsSection";
 const REPO = import.meta.env.VITE_GITHUB_REPO || "vladk-III/Claude-Grok-Bit";
 const APK_TAG = "android-latest";
 export const APK_URL = `https://github.com/${REPO}/releases/download/${APK_TAG}/crewbit.apk`;
+const IPA_URL = `https://github.com/${REPO}/releases/download/ios-latest/crewbit.ipa`;
 const HELPER_URL = `https://github.com/${REPO}/releases/download/helper-latest/`;
 
 interface Release {
@@ -12,17 +13,18 @@ interface Release {
   updated: string;
 }
 
-function useApkRelease(): Release | null | "missing" {
+/** Size and date of a published file, or "missing" when there is none yet. */
+function useRelease(tag: string, file: string): Release | null | "missing" {
   const [rel, setRel] = useState<Release | null | "missing">(null);
   useEffect(() => {
-    fetch(`https://api.github.com/repos/${REPO}/releases/tags/${APK_TAG}`)
+    fetch(`https://api.github.com/repos/${REPO}/releases/tags/${tag}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((j: { assets?: { name: string; size: number; updated_at: string }[] }) => {
-        const apk = j.assets?.find((a) => a.name === "crewbit.apk");
+        const apk = j.assets?.find((a) => a.name === file);
         setRel(apk ? { size: apk.size, updated: apk.updated_at } : "missing");
       })
       .catch(() => setRel("missing"));
-  }, []);
+  }, [tag, file]);
   return rel;
 }
 
@@ -68,7 +70,7 @@ function InstallButton({ fallback }: { fallback: string }) {
 }
 
 function Android({ installed }: { installed: boolean }) {
-  const rel = useApkRelease();
+  const rel = useRelease(APK_TAG, "crewbit.apk");
   return (
     <>
       <section className="section">
@@ -130,32 +132,72 @@ function Android({ installed }: { installed: boolean }) {
 }
 
 function Ios({ installed }: { installed: boolean }) {
+  const rel = useRelease("ios-latest", "crewbit.ipa");
   return (
-    <section className="section">
-      <h3>Add Crewbit to your Home Screen</h3>
-      <p className="muted small">
-        iPhones only install apps from the App Store, so Crewbit installs as a web app. It opens full-screen like any
-        other app. Text messages can't be connected on iPhone (Apple doesn't allow any app to read them).
-      </p>
-      {installed ? (
-        <p className="note">✓ Already installed.</p>
-      ) : (
+    <>
+      <section className="section">
+        <h3>Option 1 · Add the web app (easiest)</h3>
+        <p className="muted small">
+          For chatting with your agents. It opens full-screen like any other app. Text messages can't be connected on
+          iPhone (Apple doesn't allow any app to read them).
+        </p>
+        {installed ? (
+          <p className="note">✓ Already installed.</p>
+        ) : (
+          <ol className="small">
+            <li>Open this page in <strong>Safari</strong>.</li>
+            <li>
+              Tap the <strong>Share</strong> button (square with an arrow).
+            </li>
+            <li>
+              Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
+            </li>
+          </ol>
+        )}
+        <p className="muted small">On-device models need iOS 26 or later (for WebGPU) and work best with small models.</p>
+      </section>
+      <section className="section">
+        <h3>Option 2 · Install the app, to join a phone cluster</h3>
+        <p className="muted small">
+          The app can also lend this iPhone or iPad to your Android phone, so together they run a bigger AI model. It's
+          free, but it isn't in the App Store, so a helper app called AltStore installs it. You need a Mac or Windows PC
+          for the setup, and iOS 16.4 or later.
+        </p>
+        {rel === "missing" ? (
+          <p className="note warn">The first iPhone and iPad build hasn't been published yet. Check back later.</p>
+        ) : (
+          <a className="btn primary" href={IPA_URL}>
+            ⬇ Download for iPhone and iPad{rel ? ` (${formatBytes(rel.size)})` : " (.ipa)"}
+          </a>
+        )}
         <ol className="small">
-          <li>Open this page in <strong>Safari</strong>.</li>
           <li>
-            Tap the <strong>Share</strong> button (square with an arrow).
+            On your computer, get <strong>AltServer</strong> from{" "}
+            <a href="https://altstore.io" target="_blank" rel="noreferrer">altstore.io</a> and follow its steps to put{" "}
+            <strong>AltStore</strong> on the iPhone or iPad. It asks for an Apple ID; a free one works.
           </li>
           <li>
-            Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
+            On the iPhone or iPad, open this page and tap the download button above.
+          </li>
+          <li>
+            In AltStore, go to <strong>My Apps</strong>, tap <strong>+</strong> and pick <strong>crewbit.ipa</strong>.
+          </li>
+          <li>
+            If iOS asks for it, turn on <strong>Settings → Privacy &amp; Security → Developer Mode</strong>.
+          </li>
+          <li>
+            Open Crewbit → <strong>Local AI</strong> → <strong>Scan the main phone's code</strong>. The Android phone shows
+            it under Local AI → Phone cluster → Or use your Wi-Fi router → <strong>Show a code</strong>. Both need the same
+            Wi-Fi.
           </li>
         </ol>
-      )}
-      <p className="muted small">On-device models need iOS 26 or later (for WebGPU) and work best with small models.</p>
-      <p className="muted small">
-        An iPhone can't lend its memory to a phone cluster (that needs a native app, which Apple only allows through the
-        App Store or TestFlight). A Mac can: see <strong>Computer</strong> above.
-      </p>
-    </section>
+        <p className="muted small">
+          With a free Apple ID the app stops opening after 7 days unless AltStore refreshes it, which it does by itself
+          when AltServer is running on a computer on the same Wi-Fi. Keep Crewbit on screen while it helps: iOS pauses it
+          when you switch apps.
+        </p>
+      </section>
+    </>
   );
 }
 
@@ -261,7 +303,7 @@ function Compare() {
   const rows: [string, string, string, string][] = [
     ["Chat, crews, cloud AI providers", "✓", "✓", "✓"],
     ["On-device Hugging Face models", "✓", "✓ (native, faster)", "✓ (iOS 26+)"],
-    ["Phone cluster (bigger models)", "–", "✓ (with phones and computers)", "–"],
+    ["Phone cluster (bigger models)", "–", "✓ (runs the model)", "Helps, with the installed app"],
     ["Gmail + Google Calendar", "✓", "Phone calendar", "✓"],
     ["Files", "✓", "✓", "✓"],
     ["Text messages", "–", "✓", "Not possible"],
