@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { newId, type Crew, type CrewMode } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
-import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
+import type { Nav } from "../nav";
+import { Button, Chip, CreateCard, Field, Input, Row, useTheme } from "../ui";
+import { CrewWizard } from "../wizard/CrewWizard";
 
 const MODES: { id: CrewMode; label: string; help: string }[] = [
   { id: "relay", label: "Relay", help: "One after another; each sees what came before." },
@@ -10,10 +12,39 @@ const MODES: { id: CrewMode; label: string; help: string }[] = [
   { id: "roundtable", label: "Roundtable", help: "Discuss in turn for several rounds." },
 ];
 
-export function CrewsScreen({ app }: { app: CrewbitState }) {
+export function CrewsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const t = useTheme();
   const [editing, setEditing] = useState<Crew | null>(null);
+  const [wizard, setWizard] = useState<string[] | null>(null);
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
+
+  useEffect(() => {
+    if (nav.intent?.kind === "new-crew") {
+      setWizard(nav.intent.agentIds ?? []);
+      nav.clearIntent();
+    }
+  }, [nav]);
+
+  if (wizard) {
+    return (
+      <CrewWizard
+        app={app}
+        initialAgentIds={wizard}
+        onCancel={() => setWizard(null)}
+        onNewAgent={() => {
+          setWizard(null);
+          nav.go("agents", { kind: "new-agent" });
+        }}
+        onCreated={(c, chat) => {
+          setWizard(null);
+          if (chat) {
+            app.newConversation(c.id);
+            nav.go("chat");
+          }
+        }}
+      />
+    );
+  }
 
   if (editing) {
     return (
@@ -25,11 +56,7 @@ export function CrewsScreen({ app }: { app: CrewbitState }) {
     <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Crews</Text>
       <Text style={{ color: t.muted }}>Pair agents together to research, debate and fact-check.</Text>
-      <Button
-        title="+ New crew"
-        kind="primary"
-        onPress={() => setEditing({ id: newId("crew"), name: "New crew", agentIds: [], mode: "relay", rounds: 2 })}
-      />
+      <CreateCard title="New crew" subtitle="Pick agents, choose how they work together" onPress={() => setWizard([])} />
       {app.crews.map((c) => (
         <Pressable
           key={c.id}
@@ -45,6 +72,16 @@ export function CrewsScreen({ app }: { app: CrewbitState }) {
             {c.mode === "roundtable" ? ` × ${c.rounds}` : ""}
             {c.synthesizerId && agentsById.get(c.synthesizerId) ? ` → ${agentsById.get(c.synthesizerId)!.name} sums up` : ""}
           </Text>
+          <View style={{ alignSelf: "flex-end" }}>
+            <Button
+              title="💬 Chat"
+              kind="primary"
+              onPress={() => {
+                app.newConversation(c.id);
+                nav.go("chat");
+              }}
+            />
+          </View>
         </Pressable>
       ))}
     </ScrollView>

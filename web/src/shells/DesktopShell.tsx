@@ -1,15 +1,27 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
 import { ChatView } from "../components/ChatView";
 import { CrewsView } from "../components/CrewsView";
 import { GetAppView } from "../components/GetAppView";
 import { SettingsView } from "../components/SettingsView";
-import { SyncBadge, initialTab, type Tab } from "./common";
+import { SyncBadge, initialTab, type Intent, type Nav, type Tab } from "./common";
 
 /** Sidebar layout for computers and tablets. */
 export function DesktopShell({ app }: { app: CrewbitState }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [intent, setIntent] = useState<Intent | null>(null);
+  const nav: Nav = useMemo(
+    () => ({
+      go: (t, i) => {
+        setIntent(i ?? null);
+        setTab(t);
+      },
+      intent,
+      clearIntent: () => setIntent(null),
+    }),
+    [intent],
+  );
 
   return (
     <div className="layout">
@@ -26,6 +38,14 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
         >
           + New chat
         </button>
+        <div className="quick-row">
+          <button className="btn" onClick={() => nav.go("agents", { kind: "new-agent" })}>
+            + Agent
+          </button>
+          <button className="btn" onClick={() => nav.go("crews", { kind: "new-crew" })}>
+            + Crew
+          </button>
+        </div>
         <nav className="conv-list">
           {app.conversations.length === 0 && <p className="muted small">No chats yet.</p>}
           {app.conversations.map((c) => (
@@ -54,10 +74,10 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
         <SyncBadge app={app} />
         <div className="side-nav">
           <button className={tab === "agents" ? "active" : ""} onClick={() => setTab("agents")}>
-            🤖 Agents
+            🤖 Agents <span className="count">{app.agents.length}</span>
           </button>
           <button className={tab === "crews" ? "active" : ""} onClick={() => setTab("crews")}>
-            👥 Crews
+            👥 Crews <span className="count">{app.crews.length}</span>
           </button>
           <button className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}>
             ⚙️ Settings
@@ -69,9 +89,9 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
       </aside>
 
       <main className="main">
-        {tab === "chat" && <ChatView app={app} onOpenSettings={() => setTab("settings")} />}
-        {tab === "agents" && <AgentsView app={app} />}
-        {tab === "crews" && <CrewsView app={app} />}
+        {tab === "chat" && <ChatView app={app} nav={nav} onOpenSettings={() => setTab("settings")} />}
+        {tab === "agents" && <AgentsView app={app} nav={nav} />}
+        {tab === "crews" && <CrewsView app={app} nav={nav} />}
         {tab === "settings" && <SettingsView app={app} />}
         {tab === "get-app" && <GetAppView />}
       </main>

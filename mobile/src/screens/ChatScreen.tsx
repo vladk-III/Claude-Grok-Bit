@@ -15,13 +15,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Agent, ChatMessage } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Markdown } from "../Markdown";
+import type { Nav } from "../nav";
 import { Button, Chip, useTheme, type Theme } from "../ui";
 
-export function ChatScreen({ app, onOpenSettings }: { app: CrewbitState; onOpenSettings: () => void }) {
+export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; nav: Nav; onOpenSettings: () => void }) {
   const t = useTheme();
   const [draft, setDraft] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
+  const inputRef = useRef<TextInput>(null);
   const messages = app.active?.messages ?? [];
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
   const lastUserIndex = messages.map((m) => m.role).lastIndexOf("user");
@@ -68,6 +70,7 @@ export function ChatScreen({ app, onOpenSettings }: { app: CrewbitState; onOpenS
         {app.crews.map((c) => (
           <Chip key={c.id} label={c.name} selected={c.id === app.activeCrew?.id} onPress={() => pickCrew(c.id)} />
         ))}
+        <Chip label="＋ New crew" color={t.accent} onPress={() => nav.go("crews", { kind: "new-crew" })} />
       </ScrollView>
 
       <FlatList
@@ -82,9 +85,14 @@ export function ChatScreen({ app, onOpenSettings }: { app: CrewbitState; onOpenS
             <Text style={{ color: t.text, fontSize: 20, fontWeight: "700", marginVertical: 6 }}>
               What's on your mind?
             </Text>
-            <Text style={{ color: t.muted, textAlign: "center" }}>
-              Pick a crew above to have several agents research, debate and sum up together.
+            <Text style={{ color: t.muted, textAlign: "center", marginBottom: 16 }}>
+              Type below to ask {crew?.name ?? "your crew"}, or set up something new.
             </Text>
+            <View style={{ alignSelf: "stretch", gap: 10 }}>
+              <QuickCard t={t} primary icon="💬" title={`Ask ${crew?.name ?? "a crew"}`} subtitle="Start typing below" onPress={() => inputRef.current?.focus()} />
+              <QuickCard t={t} icon="👥" title="Build a crew" subtitle="Several agents, one answer" onPress={() => nav.go("crews", { kind: "new-crew" })} />
+              <QuickCard t={t} icon="🤖" title="Create an agent" subtitle="Your own persona" onPress={() => nav.go("agents", { kind: "new-agent" })} />
+            </View>
           </View>
         }
         renderItem={({ item, index }) => (
@@ -117,6 +125,7 @@ export function ChatScreen({ app, onOpenSettings }: { app: CrewbitState; onOpenS
 
       <View style={{ flexDirection: "row", gap: 8, padding: 10, alignItems: "flex-end" }}>
         <TextInput
+          ref={inputRef}
           value={draft}
           onChangeText={setDraft}
           placeholder={`Message ${app.activeCrew?.name ?? "Crewbit"}…`}
@@ -253,5 +262,32 @@ function Bubble({
         {message.error ? <Text style={{ color: t.danger }}>⚠️ {message.error}</Text> : null}
       </View>
     </View>
+  );
+}
+
+function QuickCard({ t, icon, title, subtitle, onPress, primary }: { t: Theme; icon: string; title: string; subtitle: string; onPress: () => void; primary?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        padding: 14,
+        borderRadius: 12,
+        borderWidth: primary ? 2 : 1,
+        borderColor: primary ? t.accent : t.border,
+        backgroundColor: primary ? "#f9731614" : t.panel,
+        opacity: pressed ? 0.85 : 1,
+      })}
+    >
+      <Text style={{ fontSize: 24 }}>{icon}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: t.text, fontWeight: "700" }}>{title}</Text>
+        <Text style={{ color: t.muted, fontSize: 12 }}>{subtitle}</Text>
+      </View>
+      <Text style={{ color: primary ? t.accent : t.muted, fontSize: 18 }}>›</Text>
+    </Pressable>
   );
 }

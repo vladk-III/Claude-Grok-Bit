@@ -1,0 +1,185 @@
+// Guided "new crew" flow for the app: members → teamwork → name → review.
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { CREW_MODES, CREW_STEPS, crewStepIssue, newId, suggestCrewName, suggestMode, type Crew } from "@crewbit/shared";
+import type { CrewbitState } from "@crewbit/shared/react";
+import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
+import { CardGrid, PickCard, Wizard } from "./Wizard";
+
+export function CrewWizard({
+  app,
+  initialAgentIds = [],
+  onCancel,
+  onCreated,
+  onNewAgent,
+}: {
+  app: CrewbitState;
+  initialAgentIds?: string[];
+  onCancel: () => void;
+  onCreated: (c: Crew, chat: boolean) => void;
+  onNewAgent: () => void;
+}) {
+  const t = useTheme();
+  const [c, setC] = useState<Crew>(() => ({ id: newId("crew"), name: "", agentIds: initialAgentIds, mode: suggestMode(initialAgentIds.length), rounds: 2 }));
+  const [step, setStep] = useState(initialAgentIds.length ? 1 : 0);
+  const [touchedMode, setTouchedMode] = useState(false);
+  const [touchedName, setTouchedName] = useState(false);
+  const agentsById = new Map(app.agents.map((a) => [a.id, a]));
+
+  const goTo = (i: number) => {
+    setC((x) => ({
+      ...x,
+      mode: touchedMode ? x.mode : suggestMode(x.agentIds.length),
+      name: touchedName ? x.name : suggestCrewName(x, app.agents),
+    }));
+    setStep(i);
+  };
+  const toggle = (id: string) =>
+    setC((x) => ({ ...x, agentIds: x.agentIds.includes(id) ? x.agentIds.filter((a) => a !== id) : [...x.agentIds, id] }));
+  const move = (id: string, dir: -1 | 1) =>
+    setC((x) => {
+      const ids = [...x.agentIds];
+      const i = ids.indexOf(id);
+      const j = i + dir;
+      if (j < 0 || j >= ids.length) return x;
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      return { ...x, agentIds: ids };
+    });
+  const create = (chat: boolean) => {
+    const done = { ...c, name: c.name.trim() };
+    app.saveCrew(done);
+    onCreated(done, chat);
+  };
+
+  const content = () => {
+    switch (CREW_STEPS[step].id) {
+      case "members":
+        return (
+          <>
+            <CardGrid>
+              {app.agents.map((a) => {
+                const pos = c.agentIds.indexOf(a.id);
+                return (
+                  <PickCard
+                    key={a.id}
+                    selected={pos >= 0}
+                    onPress={() => toggle(a.id)}
+                    icon={a.emoji}
+                    iconBg={a.color}
+                    title={a.name}
+                    subtitle={a.tagline}
+                    badge={pos >= 0 ? String(pos + 1) : "+"}
+                  />
+                );
+              })}
+              <PickCard dashed onPress={onNewAgent} icon="＋" title="New agent" subtitle="Make one first" />
+            </CardGrid>
+            <Text style={{ color: t.muted, fontSize: 12 }}>Numbers show the speaking order. Tap again to remove.</Text>
+          </>
+        );
+      case "mode":
+        return (
+          <>
+            {CREW_MODES.map((m) => (
+              <PickCard
+                key={m.id}
+                wide
+                selected={c.mode === m.id}
+                onPress={() => {
+                  setTouchedMode(true);
+                  setC({ ...c, mode: m.id });
+                }}
+                icon={m.icon}
+                title={m.label}
+                subtitle={`${m.help}\nBest for: ${m.bestFor}`}
+              />
+            ))}
+            {c.mode === "roundtable" && (
+              <Field label="Rounds">
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+                  <Button title="−" onPress={() => setC({ ...c, rounds: Math.max(1, c.rounds - 1) })} />
+                  <Text style={{ color: t.text, fontSize: 18, fontWeight: "700" }}>{c.rounds}</Text>
+                  <Button title="+" onPress={() => setC({ ...c, rounds: Math.min(5, c.rounds + 1) })} />
+                </View>
+              </Field>
+            )}
+            {c.agentIds.length > 1 && (
+              <Field label="Who writes the final answer? (optional)">
+                <Row>
+                  <Chip label="Nobody" selected={!c.synthesizerId} onPress={() => setC({ ...c, synthesizerId: undefined })} />
+                  {app.agents.map((a) => (
+                    <Chip key={a.id} label={`${a.emoji} ${a.name}`} selected={c.synthesizerId === a.id} onPress={() => setC({ ...c, synthesizerId: a.id })} />
+                  ))}
+                </Row>
+              </Field>
+            )}
+          </>
+        );
+      case "name":
+        return (
+          <Field label="Crew name">
+            <Input
+              autoFocus
+              selectTextOnFocus
+              value={c.name}
+              maxLength={60}
+              placeholder="e.g. Fact-check squad"
+              onChangeText={(v) => {
+                setTouchedName(true);
+                setC({ ...c, name: v });
+              }}
+            />
+          </Field>
+        );
+      default:
+        return (
+          <View style={{ padding: 14, gap: 6, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+            <Text style={{ color: t.text, fontWeight: "700", fontSize: 17 }}>{c.name}</Text>
+            <Text style={{ color: t.muted, fontSize: 12 }}>
+              {CREW_MODES.find((m) => m.id === c.mode)?.label}
+              {c.mode === "roundtable" ? ` × ${c.rounds} rounds` : ""}
+              {c.synthesizerId && agentsById.get(c.synthesizerId) ? ` · ${agentsById.get(c.synthesizerId)!.name} sums up` : ""}
+            </Text>
+            {c.agentIds.map((id, i) => {
+              const a = agentsById.get(id);
+              if (!a) return null;
+              return (
+                <View key={id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 4 }}>
+                  <Text style={{ color: t.text, flex: 1 }}>
+                    {i + 1}. {a.emoji} {a.name}
+                  </Text>
+                  <Pressable hitSlop={10} onPress={() => move(id, -1)} style={{ paddingHorizontal: 10 }}>
+                    <Text style={{ color: t.muted, fontSize: 18 }}>↑</Text>
+                  </Pressable>
+                  <Pressable hitSlop={10} onPress={() => move(id, 1)} style={{ paddingHorizontal: 10 }}>
+                    <Text style={{ color: t.muted, fontSize: 18 }}>↓</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        );
+    }
+  };
+
+  return (
+    <Wizard
+      title="New crew"
+      steps={CREW_STEPS}
+      step={step}
+      setStep={goTo}
+      issue={(id) => crewStepIssue(id, c, app.agents)}
+      onCancel={onCancel}
+      finish={
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Button title="Just save" onPress={() => create(false)} />
+          <View style={{ flex: 1 }}>
+            <Button title="💬 Create & chat" kind="primary" onPress={() => create(true)} />
+          </View>
+        </View>
+      }
+    >
+      {content()}
+    </Wizard>
+  );
+}

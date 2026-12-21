@@ -16,7 +16,7 @@ import { createNativeLocalRuntime } from "./src/local/gguf";
 import { createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
 import { useTheme } from "./src/ui";
 
-type Tab = "chat" | "agents" | "crews" | "local" | "settings";
+import type { Intent, Nav, Tab } from "./src/nav";
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "chat", label: "Chat", icon: "💬" },
   { id: "agents", label: "Agents", icon: "🤖" },
@@ -58,6 +58,18 @@ function Main() {
     defaultServerUrl: process.env.EXPO_PUBLIC_CREWBIT_SERVER_URL ?? "",
   });
   const [tab, setTab] = useState<Tab>("chat");
+  const [intent, setIntent] = useState<Intent | null>(null);
+  const nav: Nav = useMemo(
+    () => ({
+      go: (to, i) => {
+        setIntent(i ?? null);
+        setTab(to);
+      },
+      intent,
+      clearIntent: () => setIntent(null),
+    }),
+    [intent],
+  );
   const t = useTheme();
   const { syncNow, github } = app;
 
@@ -74,9 +86,9 @@ function Main() {
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={["top", "left", "right"]}>
       <StatusBar style="auto" />
       <View style={{ flex: 1 }}>
-        {tab === "chat" && <ChatScreen app={app} onOpenSettings={() => setTab("settings")} />}
-        {tab === "agents" && <AgentsScreen app={app} />}
-        {tab === "crews" && <CrewsScreen app={app} />}
+        {tab === "chat" && <ChatScreen app={app} nav={nav} onOpenSettings={() => setTab("settings")} />}
+        {tab === "agents" && <AgentsScreen app={app} nav={nav} />}
+        {tab === "crews" && <CrewsScreen app={app} nav={nav} />}
         {tab === "local" && <LocalScreen app={app} />}
         {tab === "settings" && <SettingsScreen app={app} connectors={connectors} />}
       </View>

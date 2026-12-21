@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { useConnectors } from "../connectors/context";
 import { connectGoogle } from "../connectors/google";
+import type { Nav } from "../shells/common";
 import { MessageBubble } from "./MessageBubble";
 
 const MODE_LABEL = { parallel: "all at once", relay: "in turn", roundtable: "roundtable" } as const;
@@ -11,8 +12,10 @@ export function ChatView({
   onOpenSettings,
   variant = "desktop",
   onTypingChange,
+  nav,
 }: {
   app: CrewbitState;
+  nav?: Nav;
   onOpenSettings: () => void;
   variant?: "desktop" | "mobile";
   onTypingChange?: (typing: boolean) => void;
@@ -72,16 +75,25 @@ export function ChatView({
               {c.name}
             </button>
           ))}
+          {nav && (
+            <button className="m-crew add" onClick={() => nav.go("crews", { kind: "new-crew" })}>
+              ＋ New crew
+            </button>
+          )}
         </div>
       ) : (
       <div className="crew-bar">
         <label className="muted small">Crew</label>
-        <select value={crew?.id ?? ""} onChange={(e) => pickCrew(e.target.value)}>
+        <select
+          value={crew?.id ?? ""}
+          onChange={(e) => (e.target.value === "__new" ? nav?.go("crews", { kind: "new-crew" }) : pickCrew(e.target.value))}
+        >
           {app.crews.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
+          {nav && <option value="__new">＋ New crew…</option>}
         </select>
         {crew && (
           <span className="crew-members">
@@ -110,9 +122,33 @@ export function ChatView({
             <div className="empty-mark">⚡</div>
             <h2>What's on your mind?</h2>
             <p className="muted">
-              Ask anything. Pick a crew above to have several agents with different personalities
-              research, debate and sum up together.
+              Type below to ask <strong>{crew?.name ?? "your crew"}</strong>, or set up something new.
             </p>
+            {nav && (
+              <div className="quick-start">
+                <button className="quick-card primary" onClick={() => inputRef.current?.focus()}>
+                  <span className="quick-icon">💬</span>
+                  <span>
+                    <strong>Ask {crew?.name ?? "a crew"}</strong>
+                    <span className="small">Start typing</span>
+                  </span>
+                </button>
+                <button className="quick-card" onClick={() => nav.go("crews", { kind: "new-crew" })}>
+                  <span className="quick-icon">👥</span>
+                  <span>
+                    <strong>Build a crew</strong>
+                    <span className="small muted">Several agents, one answer</span>
+                  </span>
+                </button>
+                <button className="quick-card" onClick={() => nav.go("agents", { kind: "new-agent" })}>
+                  <span className="quick-icon">🤖</span>
+                  <span>
+                    <strong>Create an agent</strong>
+                    <span className="small muted">Your own persona</span>
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         )}
         {messages.map((m, i) => (

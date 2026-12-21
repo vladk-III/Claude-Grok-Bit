@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { newId, type Crew, type CrewMode } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
+import type { Nav } from "../shells/common";
+import { CrewWizard } from "./CrewWizard";
 
 const MODES: { id: CrewMode; label: string; help: string }[] = [
   { id: "relay", label: "Relay", help: "Agents answer one after another; each sees what came before." },
@@ -8,19 +10,41 @@ const MODES: { id: CrewMode; label: string; help: string }[] = [
   { id: "roundtable", label: "Roundtable", help: "Agents discuss in turn for several rounds - great for debates." },
 ];
 
-export function CrewsView({ app }: { app: CrewbitState }) {
+export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const [editing, setEditing] = useState<Crew | null>(null);
+  const [wizard, setWizard] = useState<string[] | null>(null);
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
 
-  if (editing) {
+  useEffect(() => {
+    if (nav.intent?.kind === "new-crew") {
+      setWizard(nav.intent.agentIds ?? []);
+      nav.clearIntent();
+    }
+  }, [nav]);
+
+  if (wizard) {
     return (
-      <CrewEditor
+      <CrewWizard
         app={app}
-        initial={editing}
-        isNew={!app.crews.some((c) => c.id === editing.id)}
-        onDone={() => setEditing(null)}
+        initialAgentIds={wizard}
+        onCancel={() => setWizard(null)}
+        onNewAgent={() => {
+          setWizard(null);
+          nav.go("agents", { kind: "new-agent" });
+        }}
+        onCreated={(c, chat) => {
+          setWizard(null);
+          if (chat) {
+            app.newConversation(c.id);
+            nav.go("chat");
+          }
+        }}
       />
     );
+  }
+
+  if (editing) {
+    return <CrewEditor app={app} initial={editing} isNew={false} onDone={() => setEditing(null)} />;
   }
 
   return (
@@ -30,18 +54,25 @@ export function CrewsView({ app }: { app: CrewbitState }) {
           A crew pairs agents together. A single-agent crew is a normal chat bot; add more to get
           multiple perspectives, debate or fact-checking.
         </p>
-        <button
-          className="btn primary"
-          onClick={() =>
-            setEditing({ id: newId("crew"), name: "New crew", agentIds: [], mode: "relay", rounds: 2 })
-          }
-        >
-          + New crew
-        </button>
       </div>
       <div className="cards">
+        <button className="card create-card" onClick={() => setWizard([])}>
+          <span className="create-plus">＋</span>
+          <span>
+            <span className="card-title">New crew</span>
+            <span className="muted small">Pick agents, choose how they work together</span>
+          </span>
+        </button>
         {app.crews.map((c) => (
-          <button key={c.id} className="card" onClick={() => setEditing(c)}>
+          <div
+            key={c.id}
+            className="card"
+            role="button"
+            tabIndex={0}
+            onClick={() => setEditing(c)}
+            onKeyDown={(e) => e.key === "Enter" && setEditing(c)}
+            title={`Edit ${c.name}`}
+          >
             <div>
               <div className="card-title">{c.name}</div>
               <div className="crew-members">
@@ -59,7 +90,17 @@ export function CrewsView({ app }: { app: CrewbitState }) {
                   : ""}
               </div>
             </div>
-          </button>
+            <button
+              className="btn primary card-action"
+              onClick={(e) => {
+                e.stopPropagation();
+                app.newConversation(c.id);
+                nav.go("chat");
+              }}
+            >
+              💬 Chat
+            </button>
+          </div>
         ))}
       </div>
     </div>

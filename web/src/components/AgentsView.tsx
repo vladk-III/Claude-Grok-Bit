@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CLAUDE_MODELS,
   CONNECTORS,
@@ -11,18 +11,62 @@ import {
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedModels } from "../local/runtime";
+import type { Nav } from "../shells/common";
+import { AgentCreated, AgentWizard } from "./AgentWizard";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
-export function AgentsView({ app }: { app: CrewbitState }) {
+export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const [editing, setEditing] = useState<Agent | null>(null);
+  const [wizard, setWizard] = useState(false);
+  const [created, setCreated] = useState<Agent | null>(null);
+
+  useEffect(() => {
+    if (nav.intent?.kind === "new-agent") {
+      setWizard(true);
+      nav.clearIntent();
+    }
+  }, [nav]);
+
+  if (wizard) {
+    return (
+      <AgentWizard
+        app={app}
+        onCancel={() => setWizard(false)}
+        onCreated={(a) => {
+          setWizard(false);
+          setCreated(a);
+        }}
+      />
+    );
+  }
+  if (created) {
+    return (
+      <AgentCreated
+        agent={created}
+        onChat={() => {
+          const solo = app.crews.find((c) => c.agentIds.length === 1 && c.agentIds[0] === created.id);
+          const crewId = solo?.id ?? newId("crew");
+          if (!solo) app.saveCrew({ id: crewId, name: `Just ${created.name}`, agentIds: [created.id], mode: "relay", rounds: 1 });
+          app.newConversation(crewId);
+          setCreated(null);
+          nav.go("chat");
+        }}
+        onCrew={() => {
+          setCreated(null);
+          nav.go("crews", { kind: "new-crew", agentIds: [created.id] });
+        }}
+        onDone={() => setCreated(null)}
+      />
+    );
+  }
 
   if (editing) {
     return (
       <AgentEditor
         app={app}
         initial={editing}
-        isNew={!app.agents.some((a) => a.id === editing.id)}
+        isNew={false}
         onCancel={() => setEditing(null)}
         onSave={(a) => {
           app.saveAgent(a);
@@ -43,13 +87,17 @@ export function AgentsView({ app }: { app: CrewbitState }) {
           Agents are personas: a system prompt plus a model. Combine them into crews to have them work
           together.
         </p>
-        <button className="btn primary" onClick={() => setEditing(blankAgent(newId("agent")))}>
-          + New agent
-        </button>
       </div>
       <div className="cards">
+        <button className="card create-card" onClick={() => setWizard(true)}>
+          <span className="create-plus">＋</span>
+          <span>
+            <span className="card-title">New agent</span>
+            <span className="muted small">Guided setup, about 30 seconds</span>
+          </span>
+        </button>
         {app.agents.map((a) => (
-          <button key={a.id} className="card" onClick={() => setEditing(a)}>
+          <button key={a.id} className="card" onClick={() => setEditing(a)} title={`Edit ${a.name}`}>
             <div className="avatar" style={{ background: a.color }}>
               {a.emoji}
             </div>

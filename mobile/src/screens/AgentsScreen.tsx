@@ -3,14 +3,58 @@ import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { CLAUDE_MODELS, CONNECTORS, blankAgent, listModels, newId, type Agent, type Effort } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedGguf, type GgufModel } from "../local/gguf";
-import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
+import type { Nav } from "../nav";
+import { AgentCreated, AgentWizard } from "../wizard/AgentWizard";
+import { Button, Chip, CreateCard, Field, Input, Row, useTheme } from "../ui";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 const COLORS = ["#f97316", "#3b82f6", "#a855f7", "#10b981", "#ec4899", "#eab308", "#ef4444", "#64748b"];
 
-export function AgentsScreen({ app }: { app: CrewbitState }) {
+export function AgentsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const t = useTheme();
   const [editing, setEditing] = useState<Agent | null>(null);
+  const [wizard, setWizard] = useState(false);
+  const [created, setCreated] = useState<Agent | null>(null);
+
+  useEffect(() => {
+    if (nav.intent?.kind === "new-agent") {
+      setWizard(true);
+      nav.clearIntent();
+    }
+  }, [nav]);
+
+  if (wizard) {
+    return (
+      <AgentWizard
+        app={app}
+        onCancel={() => setWizard(false)}
+        onCreated={(a) => {
+          setWizard(false);
+          setCreated(a);
+        }}
+      />
+    );
+  }
+  if (created) {
+    return (
+      <AgentCreated
+        agent={created}
+        onChat={() => {
+          const solo = app.crews.find((c) => c.agentIds.length === 1 && c.agentIds[0] === created.id);
+          const crewId = solo?.id ?? newId("crew");
+          if (!solo) app.saveCrew({ id: crewId, name: `Just ${created.name}`, agentIds: [created.id], mode: "relay", rounds: 1 });
+          app.newConversation(crewId);
+          setCreated(null);
+          nav.go("chat");
+        }}
+        onCrew={() => {
+          setCreated(null);
+          nav.go("crews", { kind: "new-crew", agentIds: [created.id] });
+        }}
+        onDone={() => setCreated(null)}
+      />
+    );
+  }
 
   if (editing) {
     return (
@@ -37,7 +81,7 @@ export function AgentsScreen({ app }: { app: CrewbitState }) {
       <Text style={{ color: t.muted }}>
         Personas with their own prompt and model. Pair them up in Crews.
       </Text>
-      <Button title="+ New agent" kind="primary" onPress={() => setEditing(blankAgent(newId("agent")))} />
+      <CreateCard title="New agent" subtitle="Guided setup, about 30 seconds" onPress={() => setWizard(true)} />
       {app.agents.map((a) => (
         <Pressable
           key={a.id}

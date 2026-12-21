@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
 import { ChatView } from "../components/ChatView";
@@ -6,7 +6,7 @@ import { CrewsView } from "../components/CrewsView";
 import { GetAppView } from "../components/GetAppView";
 import { SettingsView } from "../components/SettingsView";
 import { isInstalled } from "../install";
-import { SyncBadge, initialTab, type Tab } from "./common";
+import { SyncBadge, initialTab, type Intent, type Nav, type Tab } from "./common";
 
 const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "chat", label: "Chat", icon: "💬" },
@@ -21,6 +21,18 @@ const TABS = isInstalled() ? ALL_TABS.filter((t) => t.id !== "get-app") : ALL_TA
 /** Phone layout: header, one screen at a time, bottom tab bar. */
 export function MobileShell({ app }: { app: CrewbitState }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [intent, setIntent] = useState<Intent | null>(null);
+  const nav: Nav = useMemo(
+    () => ({
+      go: (t, i) => {
+        setIntent(i ?? null);
+        setTab(t);
+      },
+      intent,
+      clearIntent: () => setIntent(null),
+    }),
+    [intent],
+  );
   const [chatsOpen, setChatsOpen] = useState(false);
   // Hide the tab bar while typing, so the keyboard leaves room for the chat.
   const [typing, setTyping] = useState(false);
@@ -48,10 +60,10 @@ export function MobileShell({ app }: { app: CrewbitState }) {
 
       <main className="m-main">
         {tab === "chat" && (
-          <ChatView app={app} variant="mobile" onOpenSettings={() => setTab("settings")} onTypingChange={setTyping} />
+          <ChatView app={app} nav={nav} variant="mobile" onOpenSettings={() => setTab("settings")} onTypingChange={setTyping} />
         )}
-        {tab === "agents" && <AgentsView app={app} />}
-        {tab === "crews" && <CrewsView app={app} />}
+        {tab === "agents" && <AgentsView app={app} nav={nav} />}
+        {tab === "crews" && <CrewsView app={app} nav={nav} />}
         {tab === "settings" && <SettingsView app={app} />}
         {tab === "get-app" && <GetAppView />}
       </main>

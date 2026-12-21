@@ -116,6 +116,36 @@ export function Row({ children }: { children: ReactNode }) {
   return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{children}</View>;
 }
 
+/** The big dashed "create" tile that leads every list. */
+export function CreateCard({ title, subtitle, onPress }: { title: string; subtitle: string; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        padding: 14,
+        borderRadius: 12,
+        borderWidth: 2,
+        borderStyle: "dashed",
+        borderColor: t.accent,
+        backgroundColor: pressed ? "#f9731626" : "#f9731610",
+      })}
+    >
+      <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: t.accent, alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ color: "#fff", fontSize: 22, fontWeight: "700" }}>＋</Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: t.text, fontWeight: "700", fontSize: 16 }}>{title}</Text>
+        <Text style={{ color: t.muted, fontSize: 12 }}>{subtitle}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   button: {
     paddingVertical: 10,
