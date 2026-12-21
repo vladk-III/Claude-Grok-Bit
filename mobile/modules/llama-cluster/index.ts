@@ -28,6 +28,21 @@ export interface WorkerStatus {
   batteryUnrestricted: boolean;
 }
 
+export interface PrivateNetworkStatus {
+  role: "off" | "host" | "helper";
+  networkName: string | null;
+  passphrase: string | null;
+  /** Typed alternative to the QR code (host only), e.g. ABCD-k3m9x2p7qa. */
+  code: string | null;
+  hostIp: string | null;
+  myIp: string | null;
+  band: string | null;
+  /** Host: network is up. Helper: the main phone answered recently. */
+  connected: boolean;
+  error: string | null;
+  supported: boolean;
+}
+
 interface LlamaClusterNative {
   isSupported(): boolean;
   nativeError(): string | null;
@@ -49,6 +64,12 @@ interface LlamaClusterNative {
   setCluster(endpoints: string[], weights: number[], localWeight: number): Promise<void>;
   lastLoadBuffers(): { name: string; mb: number }[];
   memBandwidth(): Promise<number>;
+  latency(endpoints: string[]): Promise<(number | null)[]>;
+  hostPrivateNetwork(): Promise<PrivateNetworkStatus>;
+  joinPrivateNetwork(name: string, passphrase: string, hostIp: string | null): Promise<PrivateNetworkStatus>;
+  leavePrivateNetwork(): Promise<void>;
+  privateNetworkStatus(): PrivateNetworkStatus;
+  privateNetworkPeers(): ClusterPeer[];
   startWorker(): void;
   stopWorker(): void;
   workerStatus(): WorkerStatus;
@@ -77,3 +98,5 @@ export function llamaSupported(): boolean {
 }
 
 export const WORKER_PORT = 50052;
+/** Addresses on the cluster's private Wi-Fi Direct network. */
+export const isPrivateNetAddress = (host: string) => host.startsWith("192.168.49.");

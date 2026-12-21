@@ -2,6 +2,7 @@
 // runs the model; workers (Crewbit or PrivateLM phones on the same Wi-Fi) hold
 // part of its layers through llama.cpp's RPC backend.
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { PermissionsAndroid, Platform, type Permission } from "react-native";
 import { llama, WORKER_PORT, type ClusterPeer } from "../../modules/llama-cluster";
 
 const KEY = "crewbit:cluster";
@@ -48,32 +49,55 @@ export function parseManual(input: string): ClusterWorker | null {
   return { name: m[1], host: m[1], port: m[2] ? Number(m[2]) : WORKER_PORT };
 }
 
+/** Helpers left out of the last load because they didn't answer. */
+let skipped: string[] = [];
+
 /**
- * Before a load: hand the workers to the engine (or clear them). Returns a key
- * describing the setup, so a loaded model is reloaded when the cluster changes.
- * Rejects if a worker can't be reached (llama.cpp would otherwise abort).
+ * Before a load: hand the reachable workers to the engine (or clear them).
+ * Helpers that don't answer are left out rather than failing the load
+ * (llama.cpp would abort on them). Returns a key describing the setup, so a
+ * loaded model is reloaded when the cluster changes.
  */
 export async function applyClusterForLoad(): Promise<string> {
   if (!llama) return "";
+  const engine = llama;
   const s = await loadCluster();
-  const workers = s.enabled ? s.workers : [];
+  const all = s.enabled ? s.workers : [];
+  const ok = await Promise.all(all.map((w) => engine.probe(endpointOf(w)).catch(() => false)));
+  const workers = all.filter((_, i) => ok[i]);
+  skipped = all.filter((_, i) => !ok[i]).map((w) => w.name);
   if (workers.length === 0) {
-    await llama.setCluster([], [], 1);
+    await engine.setCluster([], [], 1);
     return "local";
   }
-  const localRam = Math.max(512, llama.localFreeRamMb());
+  const localRam = Math.max(512, engine.localFreeRamMb());
   try {
-    await llama.setCluster(
+    await engine.setCluster(
       workers.map(endpointOf),
       workers.map((w) => Math.max(512, w.ramMb ?? localRam)),
       localRam,
     );
   } catch (err) {
     throw new Error(
-      `${err instanceof Error ? err.message : String(err)}. Check that each worker phone is sharing (Settings → Phone cluster) and on the same Wi-Fi, or turn the cluster off.`,
+      `${err instanceof Error ? err.message : String(err)}. Check that each helper phone is still sharing, or turn the cluster off.`,
     );
   }
   return workers.map(endpointOf).sort().join(",");
+}
+
+/** Names of helpers that were unreachable at the last load. */
+export const skippedHelpers = () => skipped;
+
+/** Asks for what Wi-Fi Direct needs: "Nearby devices" (Android 13+) or location (older). */
+export async function ensureNearbyPermission(): Promise<boolean> {
+  if (Platform.OS !== "android") return false;
+  const perm = (Platform.Version as number) >= 33 ? "android.permission.NEARBY_WIFI_DEVICES" : PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;
+  const result = await PermissionsAndroid.request(perm as Permission, {
+    title: "Connect phones directly",
+    message: "Crewbit uses Wi-Fi Direct to link your phones without a router. It doesn't track your location.",
+    buttonPositive: "OK",
+  });
+  return result === PermissionsAndroid.RESULTS.GRANTED;
 }
 
 /** "Pixel 8 62% · POCO F1 38%" after a cluster load, or null when not split. */

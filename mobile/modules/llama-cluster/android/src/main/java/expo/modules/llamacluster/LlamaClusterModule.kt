@@ -50,6 +50,7 @@ class LlamaClusterModule : Module() {
     @Volatile private var loadedPath: String? = null
     @Volatile private var generationThread: Thread? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private val privateNet by lazy { PrivateNetwork(context) }
 
     /** Binding the worker with BIND_IMPORTANT gives it this app's priority (full speed while on screen). */
     private val workerPriority = object : ServiceConnection {
@@ -81,6 +82,7 @@ class LlamaClusterModule : Module() {
             }
         }
         OnDestroy {
+            runCatching { privateNet.leave() }
             runCatching { context.unbindService(workerPriority) }
             setLowLatencyWifi(false)
         }
@@ -227,6 +229,49 @@ class LlamaClusterModule : Module() {
         AsyncFunction("memBandwidth") { promise: Promise ->
             Thread({ promise.resolve(ClusterNative.nativeMemBandwidth(ClusterNative.fastCoreCount())) }, "cluster-bench").start()
         }
+
+        /**
+         * Median round trip to each endpoint, in ms (null = unreachable). Every
+         * token waits on one round trip per helper, so this predicts speed far
+         * better than bandwidth does.
+         */
+        AsyncFunction("latency") { endpoints: List<String>, promise: Promise ->
+            Thread({ promise.resolve(endpoints.map { PrivateNetwork.latencyMs(it, 5) }) }, "cluster-latency").start()
+        }
+
+        // ── Private network (Wi-Fi Direct, no router needed) ──────────────
+
+        AsyncFunction("hostPrivateNetwork") { promise: Promise ->
+            Thread({
+                try {
+                    promise.resolve(privateNet.host())
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Host failed", t)
+                    promise.reject("PRIVATE_NET", t.message ?: "Couldn't start the private network", t)
+                }
+            }, "private-net-host").start()
+        }
+
+        AsyncFunction("joinPrivateNetwork") { name: String, passphrase: String, hostIp: String?, promise: Promise ->
+            Thread({
+                try {
+                    promise.resolve(privateNet.join(name, passphrase, hostIp, "Crewbit ${Build.MODEL}", ClusterWorkerService.workerId(context)))
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Join failed", t)
+                    promise.reject("PRIVATE_NET", t.message ?: "Couldn't join the private network", t)
+                }
+            }, "private-net-join").start()
+        }
+
+        AsyncFunction("leavePrivateNetwork") { promise: Promise ->
+            Thread({
+                privateNet.leave()
+                promise.resolve(null)
+            }, "private-net-leave").start()
+        }
+
+        Function("privateNetworkStatus") { privateNet.status() }
+        Function("privateNetworkPeers") { privateNet.peers() }
 
         // ── Cluster: worker ───────────────────────────────────────────────
 

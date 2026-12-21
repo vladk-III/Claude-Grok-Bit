@@ -1,18 +1,23 @@
 // "Local AI" tab (Android app): GGUF models from Hugging Face that run on this
 // phone, and the phone cluster that spreads a bigger model across phones.
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
-import { newId, normalizeAgent } from "@crewbit/shared";
+import { decodePairing, encodePairing, latencyRating, newId, normalizeAgent, tokenOverheadMs, type PairingInfo } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
-import { llama, llamaSupported, type ClusterPeer, type WorkerStatus } from "../../modules/llama-cluster";
+import { isPrivateNetAddress, llama, llamaSupported, type ClusterPeer, type PrivateNetworkStatus, type WorkerStatus } from "../../modules/llama-cluster";
+import { QrCode } from "../components/QrCode";
+import { QrScanner } from "../components/QrScanner";
 import {
   endpointOf,
+  ensureNearbyPermission,
   fromPeer,
   loadCluster,
   parseManual,
   saveCluster,
+  skippedHelpers,
   splitSummary,
   type ClusterSettings,
+  type ClusterWorker,
 } from "../local/cluster";
 import {
   LOCAL_PROVIDER_ID,
@@ -188,7 +193,11 @@ function Models({ app }: { app: CrewbitState }) {
     try {
       await ensureLoaded(m.file, (p) => setLoading({ file: m.file, progress: p }));
       const split = splitSummary();
-      setStatus(split ? `✓ Loaded across the cluster: ${split}` : `✓ ${m.file} is loaded and ready.`);
+      const skipped = skippedHelpers();
+      setStatus(
+        (split ? `✓ Loaded across the cluster: ${split}` : `✓ ${m.file} is loaded and ready.`) +
+          (skipped.length ? ` (${skipped.join(", ")} didn't answer, so this load skipped them.)` : ""),
+      );
     } catch (err) {
       setStatus(err instanceof Error ? err.message : String(err));
     } finally {
@@ -288,147 +297,350 @@ function Models({ app }: { app: CrewbitState }) {
 
 // ---------------------------------------------------------------------------
 
+type ClusterRole = "main" | "helper";
+
 function Cluster() {
   const t = useTheme();
   const [settings, setSettings] = useState<ClusterSettings | null>(null);
+  const settingsRef = useRef<ClusterSettings | null>(null);
+  const [role, setRole] = useState<ClusterRole>("main");
   const [worker, setWorker] = useState<WorkerStatus | null>(null);
+  const [net, setNet] = useState<PrivateNetworkStatus | null>(null);
+  const [latency, setLatency] = useState<Record<string, number | null>>({});
   const [found, setFound] = useState<ClusterPeer[] | null>(null);
-  const [scanning, setScanning] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [manual, setManual] = useState("");
+  const [code, setCode] = useState("");
+  const [scanning, setScanning] = useState(false);
+  const [showRouter, setShowRouter] = useState(false);
   const [status, setStatus] = useState("");
   const ip = llama?.wifiAddress() ?? null;
 
+  const update = useCallback(async (next: ClusterSettings) => {
+    settingsRef.current = next;
+    setSettings(next);
+    await saveCluster(next);
+  }, []);
+
   useEffect(() => {
-    void loadCluster().then(setSettings);
-    const tick = () => setWorker(llama?.workerStatus() ?? null);
+    void loadCluster().then((s) => {
+      settingsRef.current = s;
+      setSettings(s);
+    });
+    const tick = () => {
+      setWorker(llama?.workerStatus() ?? null);
+      const n = llama?.privateNetworkStatus() ?? null;
+      setNet(n);
+      // Main phone: helpers that joined the private network add themselves.
+      const cur = settingsRef.current;
+      if (n?.role === "host" && cur) {
+        const fresh = (llama?.privateNetworkPeers() ?? [])
+          .map(fromPeer)
+          .filter((w) => !cur.workers.some((x) => endpointOf(x) === endpointOf(w) || (w.id && x.id === w.id)));
+        if (fresh.length) void update({ enabled: true, workers: [...cur.workers, ...fresh] });
+      }
+    };
     tick();
     const id = setInterval(tick, 2000);
     return () => clearInterval(id);
-  }, []);
+  }, [update]);
 
   const sharing = worker?.state === "running" || worker?.state === "starting";
-  // A worker runs at full speed only while the app is on screen.
+  useEffect(() => {
+    if (sharing || net?.role === "helper") setRole("helper");
+  }, [sharing, net?.role]);
+  // A helper runs at full speed only while the app is on screen.
   useEffect(() => {
     llama?.setKeepScreenOn(!!sharing);
   }, [sharing]);
 
-  const update = async (next: ClusterSettings) => {
-    setSettings(next);
-    await saveCluster(next);
-  };
+  // Measure each helper's round trip: it, not bandwidth, sets the speed.
+  const workersKey = settings?.workers.map(endpointOf).join(",") ?? "";
+  const measure = useCallback(async () => {
+    const list = settingsRef.current?.workers ?? [];
+    if (!llama || list.length === 0) return;
+    const ms = await llama.latency(list.map(endpointOf));
+    setLatency(Object.fromEntries(list.map((w, i) => [endpointOf(w), ms[i]])));
+  }, []);
+  useEffect(() => {
+    void measure();
+  }, [workersKey, measure]);
 
-  const addWorker = async (w: ReturnType<typeof fromPeer>) => {
-    if (!settings) return;
-    if (settings.workers.some((x) => endpointOf(x) === endpointOf(w) || (w.id && x.id === w.id))) {
-      setStatus(`${w.name} is already added.`);
-      return;
-    }
-    const ok = await llama!.probe(endpointOf(w));
-    if (!ok) {
-      setStatus(`Can't reach ${endpointOf(w)}. Is that phone sharing, on the same Wi-Fi?`);
-      return;
-    }
-    await update({ ...settings, workers: [...settings.workers, w] });
-    setStatus(`✓ Added ${w.name}. The next model load will use it.`);
-  };
-
-  const scan = async () => {
-    setScanning(true);
-    setStatus("Looking for phones that are sharing…");
+  const run = async (label: string, fn: () => Promise<void>) => {
+    setBusy(label);
+    setStatus("");
     try {
-      const peers = await llama!.discover(4000);
-      setFound(peers);
-      setStatus(peers.length ? "" : "No sharing phones found. Add one by its address below.");
+      await fn();
     } catch (err) {
       setStatus(err instanceof Error ? err.message : String(err));
     } finally {
-      setScanning(false);
+      setBusy(null);
     }
   };
 
+  const hostNetwork = () =>
+    run("host", async () => {
+      if (!(await ensureNearbyPermission())) throw new Error("Crewbit needs the Nearby devices permission to link phones directly.");
+      setNet(await llama!.hostPrivateNetwork());
+      if (settingsRef.current && !settingsRef.current.enabled) await update({ ...settingsRef.current, enabled: true });
+    });
+
+  const stopNetwork = () =>
+    run("stop", async () => {
+      await llama!.leavePrivateNetwork();
+      // Helpers on the private network are gone with it.
+      const cur = settingsRef.current;
+      if (cur) await update({ ...cur, workers: cur.workers.filter((w) => !isPrivateNetAddress(w.host)) });
+      setNet(llama!.privateNetworkStatus());
+    });
+
+  const join = (info: PairingInfo) =>
+    run("join", async () => {
+      setScanning(false);
+      if (!(await ensureNearbyPermission())) throw new Error("Crewbit needs the Nearby devices permission to link phones directly.");
+      if (!worker?.batteryUnrestricted) llama!.requestBatteryUnrestricted();
+      llama!.startWorker();
+      setStatus("Joining the main phone's network…");
+      setNet(await llama!.joinPrivateNetwork(info.name, info.passphrase, info.host ?? null));
+      setStatus("✓ Joined. The main phone adds this phone automatically.");
+    });
+
+  const stopHelping = () =>
+    run("stop", async () => {
+      llama!.stopWorker();
+      if (net?.role === "helper") await llama!.leavePrivateNetwork();
+      setNet(llama!.privateNetworkStatus());
+    });
+
+  const addWorker = async (w: ClusterWorker) => {
+    const cur = settingsRef.current;
+    if (!cur) return;
+    if (cur.workers.some((x) => endpointOf(x) === endpointOf(w) || (w.id && x.id === w.id))) {
+      setStatus(`${w.name} is already added.`);
+      return;
+    }
+    if (!(await llama!.probe(endpointOf(w)))) {
+      setStatus(`Can't reach ${endpointOf(w)}. Is that phone sharing, on the same Wi-Fi?`);
+      return;
+    }
+    await update({ enabled: true, workers: [...cur.workers, w] });
+    setStatus(`✓ Added ${w.name}.`);
+  };
+
   if (!settings) return null;
+  const lat = settings.workers.map((w) => latency[endpointOf(w)]);
+  const overhead = tokenOverheadMs(lat);
+  const toneColor = (tone: "good" | "ok" | "bad") => (tone === "good" ? "#10b981" : tone === "ok" ? t.accent : t.danger);
+
   return (
     <Section title="Phone cluster">
-      <Note>
-        Spread one model across several phones on the same Wi-Fi: this phone runs it, and helper phones hold part of it.
-        Works with other Crewbit phones and with PrivateLM. Speed depends on your Wi-Fi.
-      </Note>
+      <Note>Link phones to run a model too big for one. The main phone runs the model; helpers each hold part of it.</Note>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {(
+          [
+            ["main", "📱 This phone runs it"],
+            ["helper", "🤝 Help another phone"],
+          ] as const
+        ).map(([id, label]) => (
+          <Pressable
+            key={id}
+            onPress={() => setRole(id)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: role === id }}
+            style={{
+              flex: 1,
+              padding: 12,
+              borderRadius: 10,
+              borderWidth: 2,
+              alignItems: "center",
+              borderColor: role === id ? t.accent : t.border,
+              backgroundColor: role === id ? "#f9731619" : t.panel2,
+            }}
+          >
+            <Text style={{ color: t.text, fontWeight: "700", fontSize: 13 }}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
 
-      <Text style={{ color: t.text, fontWeight: "700" }}>Help another phone (worker)</Text>
-      {sharing ? (
+      {role === "main" ? (
         <>
-          <Note color="#10b981">
-            {worker?.state === "starting"
-              ? "Starting…"
-              : worker?.peer
-                ? `Sharing with ${worker.peer} · holding ${(worker.heldMb / 1024).toFixed(1)} GB`
-                : `Ready · waiting for a phone to connect`}
-          </Note>
-          <Note>
-            Address for the other phone: {ip ? `${ip}:${worker?.port}` : "connect to Wi-Fi"} · {Math.round(worker?.ramMb ?? 0)} MB
-            free. Keep Crewbit open on this phone for full speed.
-          </Note>
-          {worker?.throttled && <Note color={t.accent}>Android is slowing this phone down. Allow unrestricted battery for Crewbit.</Note>}
-          <Button title="Stop sharing" kind="danger" onPress={() => llama!.stopWorker()} />
+          {net?.role === "host" ? (
+            <View style={{ alignItems: "center", gap: 8, padding: 12, borderRadius: 12, backgroundColor: t.panel2 }}>
+              <Text style={{ color: "#10b981", fontWeight: "700" }}>
+                ✓ Private network on{net.band ? ` (${net.band})` : ""}
+              </Text>
+              <QrCode value={encodePairing({ name: net.networkName ?? "", passphrase: net.passphrase ?? "", host: net.hostIp ?? undefined })} />
+              <Text style={{ color: t.text, textAlign: "center" }}>
+                On each helper phone: Local AI → Help another phone → <Text style={{ fontWeight: "700" }}>Scan code</Text>
+              </Text>
+              {net.code && (
+                <Text style={{ color: t.muted, fontSize: 13 }} selectable>
+                  Or type: <Text style={{ color: t.text, fontWeight: "700", letterSpacing: 1 }}>{net.code}</Text>
+                </Text>
+              )}
+              <Button title="Stop private network" kind="danger" disabled={!!busy} onPress={() => void stopNetwork()} />
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => void hostNetwork()}
+              disabled={!!busy}
+              style={{ padding: 14, borderRadius: 12, borderWidth: 2, borderColor: t.accent, backgroundColor: "#f9731614", gap: 4 }}
+            >
+              <Text style={{ color: t.text, fontWeight: "700", fontSize: 16 }}>
+                {busy === "host" ? "Starting…" : "📡 Start a private network (recommended)"}
+              </Text>
+              <Text style={{ color: t.muted, fontSize: 13 }}>
+                This phone makes its own fast Wi-Fi link. No router needed: helpers scan a code and join. Phones keep their internet.
+              </Text>
+            </Pressable>
+          )}
+
+          <Text style={{ color: t.text, fontWeight: "700", marginTop: 4 }}>
+            Helpers {settings.workers.length ? `(${settings.workers.length})` : ""}
+          </Text>
+          {settings.workers.length === 0 && <Note>None yet. Helpers appear here as they join.</Note>}
+          {settings.workers.map((w) => {
+            const ms = latency[endpointOf(w)];
+            const r = latencyRating(ms);
+            return (
+              <View key={endpointOf(w)} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: t.text }} numberOfLines={1}>
+                    {w.name}
+                  </Text>
+                  <Text style={{ color: t.muted, fontSize: 12 }}>
+                    {endpointOf(w)}
+                    {w.ramMb ? ` · ${Math.round(w.ramMb / 1024)} GB free` : ""}
+                  </Text>
+                </View>
+                {endpointOf(w) in latency && (
+                  <Text style={{ color: toneColor(r.tone), fontSize: 12, fontWeight: "600" }}>
+                    {ms != null ? `${Math.round(ms)} ms · ` : ""}
+                    {r.label}
+                  </Text>
+                )}
+                <Pressable hitSlop={10} onPress={() => void update({ ...settings, workers: settings.workers.filter((x) => x !== w) })}>
+                  <Text style={{ color: t.danger, fontSize: 18 }}>×</Text>
+                </Pressable>
+              </View>
+            );
+          })}
+          {settings.workers.length > 0 && (
+            <>
+              <Note>
+                The network adds about {Math.round(overhead)} ms to each word. Under 40 ms feels smooth.{" "}
+                {overhead > 80 ? "Move the phones closer together, or use the private network." : ""}
+              </Note>
+              <Row>
+                <Chip label="Re-check speed" onPress={() => void measure()} />
+                <Chip label="Cluster off" selected={!settings.enabled} onPress={() => void update({ ...settings, enabled: false })} />
+                <Chip label="Cluster on" selected={settings.enabled} onPress={() => void update({ ...settings, enabled: true })} />
+              </Row>
+            </>
+          )}
+
+          <Pressable onPress={() => setShowRouter((v) => !v)} hitSlop={8}>
+            <Text style={{ color: t.muted, fontSize: 13 }}>{showRouter ? "▾" : "▸"} Or use your Wi-Fi router</Text>
+          </Pressable>
+          {showRouter && (
+            <>
+              <Button
+                title={busy === "scan" ? "Searching…" : "Find sharing phones on this Wi-Fi"}
+                disabled={!!busy}
+                onPress={() =>
+                  void run("scan", async () => {
+                    const peers = await llama!.discover(4000);
+                    setFound(peers);
+                    if (!peers.length) setStatus("No sharing phones found. Add one by the address it shows.");
+                  })
+                }
+              />
+              {found?.map((p) => (
+                <View key={`${p.host}:${p.port}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Text style={{ color: t.text, flex: 1 }} numberOfLines={1}>
+                    {p.model || p.name}{" "}
+                    <Text style={{ color: t.muted, fontSize: 12 }}>
+                      {p.host} · {Math.round((p.ramMb ?? 0) / 1024)} GB free
+                    </Text>
+                  </Text>
+                  <Chip label="Add" onPress={() => void addWorker(fromPeer(p))} />
+                </View>
+              ))}
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <Input value={manual} onChangeText={setManual} placeholder="192.168.1.20:50052" autoCapitalize="none" keyboardType="numbers-and-punctuation" />
+                </View>
+                <Button
+                  title="Add"
+                  onPress={() => {
+                    const w = parseManual(manual);
+                    if (!w) setStatus("Enter an address like 192.168.1.20 or 192.168.1.20:50052.");
+                    else void addWorker(w).then(() => setManual(""));
+                  }}
+                />
+              </View>
+            </>
+          )}
         </>
       ) : (
         <>
-          {worker?.state === "error" && worker.error ? <Note color={t.danger}>Last run stopped: {worker.error}</Note> : null}
-          <Button
-            title="Share this phone"
-            onPress={() => {
-              if (!worker?.batteryUnrestricted) llama!.requestBatteryUnrestricted();
-              llama!.startWorker();
-            }}
-          />
+          {sharing || net?.role === "helper" ? (
+            <View style={{ gap: 6, padding: 12, borderRadius: 12, backgroundColor: t.panel2 }}>
+              <Text style={{ color: "#10b981", fontWeight: "700" }}>
+                {worker?.peer
+                  ? `✓ Helping ${worker.peer} · holding ${((worker.heldMb ?? 0) / 1024).toFixed(1)} GB`
+                  : net?.role === "helper"
+                    ? net.connected
+                      ? "✓ Linked to the main phone. Waiting for it to load a model."
+                      : "Linking to the main phone…"
+                    : "✓ Sharing on this Wi-Fi. Waiting for the main phone."}
+              </Text>
+              {net?.role !== "helper" && <Note>Address for the main phone: {ip ? `${ip}:${worker?.port}` : "connect to Wi-Fi"}</Note>}
+              <Note>Keep Crewbit open on this phone for full speed. It keeps a cached copy, so the next load is quicker.</Note>
+              {worker?.throttled && <Note color={t.accent}>Android is slowing this phone down. Allow unrestricted battery for Crewbit.</Note>}
+              <Button title="Stop helping" kind="danger" disabled={!!busy} onPress={() => void stopHelping()} />
+            </View>
+          ) : (
+            <>
+              <Pressable
+                onPress={() => setScanning(true)}
+                disabled={!!busy}
+                style={{ padding: 14, borderRadius: 12, borderWidth: 2, borderColor: t.accent, backgroundColor: "#f9731614", gap: 4 }}
+              >
+                <Text style={{ color: t.text, fontWeight: "700", fontSize: 16 }}>{busy === "join" ? "Joining…" : "📷 Scan the main phone's code"}</Text>
+                <Text style={{ color: t.muted, fontSize: 13 }}>On the main phone, tap "Start a private network" to show it.</Text>
+              </Pressable>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <Input value={code} onChangeText={setCode} placeholder="Or type the code: ABCD-xxxxxxxxxx" autoCapitalize="none" autoCorrect={false} />
+                </View>
+                <Button
+                  title="Join"
+                  disabled={!code.trim() || !!busy}
+                  onPress={() => {
+                    const info = decodePairing(code);
+                    if (!info) setStatus("That code doesn't look right. It's 4 letters, a dash, then 10 characters.");
+                    else void join(info);
+                  }}
+                />
+              </View>
+              <Pressable onPress={() => setShowRouter((v) => !v)} hitSlop={8}>
+                <Text style={{ color: t.muted, fontSize: 13 }}>{showRouter ? "▾" : "▸"} Or share over your Wi-Fi router</Text>
+              </Pressable>
+              {showRouter && (
+                <Button
+                  title="Share this phone on this Wi-Fi"
+                  onPress={() => {
+                    if (!worker?.batteryUnrestricted) llama!.requestBatteryUnrestricted();
+                    llama!.startWorker();
+                  }}
+                />
+              )}
+              {worker?.state === "error" && worker.error ? <Note color={t.danger}>Last run stopped: {worker.error}</Note> : null}
+            </>
+          )}
+          <QrScanner visible={scanning} onClose={() => setScanning(false)} onPaired={(info) => void join(info)} />
         </>
-      )}
-
-      <Text style={{ color: t.text, fontWeight: "700", marginTop: 6 }}>Use helper phones (this phone runs the model)</Text>
-      <Row>
-        <Chip label="Cluster off" selected={!settings.enabled} onPress={() => void update({ ...settings, enabled: false })} />
-        <Chip
-          label={`Use ${settings.workers.length} helper${settings.workers.length === 1 ? "" : "s"}`}
-          selected={settings.enabled}
-          onPress={() => void update({ ...settings, enabled: true })}
-        />
-      </Row>
-      {settings.workers.map((w) => (
-        <View key={endpointOf(w)} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 }}>
-          <Text style={{ color: t.text, flex: 1 }} numberOfLines={1}>
-            {w.name} <Text style={{ color: t.muted, fontSize: 12 }}>{endpointOf(w)}{w.ramMb ? ` · ${Math.round(w.ramMb / 1024)} GB free` : ""}</Text>
-          </Text>
-          <Pressable hitSlop={10} onPress={() => void update({ ...settings, workers: settings.workers.filter((x) => x !== w) })}>
-            <Text style={{ color: t.danger, fontSize: 18 }}>×</Text>
-          </Pressable>
-        </View>
-      ))}
-      <Button title={scanning ? "Searching…" : "Find sharing phones"} disabled={scanning} onPress={() => void scan()} />
-      {found?.map((p) => (
-        <View key={`${p.host}:${p.port}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={{ color: t.text, flex: 1 }} numberOfLines={1}>
-            {p.model || p.name} <Text style={{ color: t.muted, fontSize: 12 }}>{p.host} · {Math.round((p.ramMb ?? 0) / 1024)} GB free</Text>
-          </Text>
-          <Chip label="Add" onPress={() => void addWorker(fromPeer(p))} />
-        </View>
-      ))}
-      <Field label="Or add by address (shown on the helper phone)">
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <Input value={manual} onChangeText={setManual} placeholder="192.168.1.20:50052" autoCapitalize="none" keyboardType="numbers-and-punctuation" />
-          </View>
-          <Button
-            title="Add"
-            onPress={() => {
-              const w = parseManual(manual);
-              if (!w) setStatus("Enter an address like 192.168.1.20 or 192.168.1.20:50052.");
-              else void addWorker(w).then(() => setManual(""));
-            }}
-          />
-        </View>
-      </Field>
-      {settings.enabled && settings.workers.length > 0 && (
-        <Note>The next time an on-device model loads, its layers are split across this phone and the helpers by their free memory. Use "Load now" above to load it and see the split.</Note>
       )}
       {status ? <Note color={/^✓/.test(status) ? "#10b981" : t.accent}>{status}</Note> : null}
     </Section>

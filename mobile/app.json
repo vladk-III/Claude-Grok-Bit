@@ -17,6 +17,7 @@
         "android.permission.READ_CALENDAR"
       ],
       "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
         "android.permission.WRITE_CALENDAR"
       ],
       "adaptiveIcon": {
@@ -32,6 +33,14 @@
         "expo-calendar",
         {
           "calendarPermission": "Agents you allow can read your calendar to answer questions about your schedule."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Crewbit uses the camera only to scan the pairing code shown on your other phone.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       [

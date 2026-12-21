@@ -7,3 +7,4 @@ export { runCrew, listModels, type RunOptions } from "./engine/run";
 export { thinkSplitter, type LocalRuntime, type LocalMessage } from "./engine/local";
 export * from "./connectors";
 export * from "./wizard";
+export * from "./pairing";
