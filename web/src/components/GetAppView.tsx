@@ -88,8 +88,9 @@ function Android({ installed }: { installed: boolean }) {
       <section className="section">
         <h3>Option 2 · Download the Android app (APK)</h3>
         <p className="muted small">
-          The native app adds the <strong>text messages</strong> connector and reads the calendars on your phone.
-          On-device models are in the web app only for now.
+          The native app adds the <strong>text messages</strong> connector, reads the calendars on your phone, and
+          runs <strong>GGUF models from Hugging Face natively</strong> (faster than in the browser, no GPU needed). It can
+          also join several phones into a <strong>phone cluster</strong> to run models too big for one phone.
         </p>
         {rel === "missing" ? (
           <p className="note warn">The first APK build hasn't been published yet. Check back after the next build.</p>
@@ -154,7 +155,8 @@ function Desktop({ installed }: { installed: boolean }) {
 function Compare() {
   const rows: [string, string, string, string][] = [
     ["Chat, crews, cloud AI providers", "✓", "✓", "✓"],
-    ["On-device Hugging Face models", "✓", "–", "✓ (iOS 26+)"],
+    ["On-device Hugging Face models", "✓", "✓ (native, faster)", "✓ (iOS 26+)"],
+    ["Phone cluster (bigger models)", "–", "✓", "–"],
     ["Gmail + Google Calendar", "✓", "Phone calendar", "✓"],
     ["Files", "✓", "✓", "✓"],
     ["Text messages", "–", "✓", "Not possible"],

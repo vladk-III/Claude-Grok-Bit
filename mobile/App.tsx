@@ -9,19 +9,25 @@ import { useCrewbit, type KeyValueStorage } from "@crewbit/shared/react";
 import { AgentsScreen } from "./src/screens/AgentsScreen";
 import { ChatScreen } from "./src/screens/ChatScreen";
 import { CrewsScreen } from "./src/screens/CrewsScreen";
+import { LocalScreen } from "./src/screens/LocalScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
+import { llamaSupported } from "./modules/llama-cluster";
+import { createNativeLocalRuntime } from "./src/local/gguf";
 import { createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
 import { useTheme } from "./src/ui";
 
-type Tab = "chat" | "agents" | "crews" | "settings";
+type Tab = "chat" | "agents" | "crews" | "local" | "settings";
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "chat", label: "Chat", icon: "💬" },
   { id: "agents", label: "Agents", icon: "🤖" },
   { id: "crews", label: "Crews", icon: "👥" },
+  { id: "local", label: "Local AI", icon: "📱" },
   { id: "settings", label: "Settings", icon: "⚙️" },
 ];
 
 const storage: KeyValueStorage = AsyncStorage;
+// On-device GGUF models (Android app only; null elsewhere).
+const localRuntime = llamaSupported() ? createNativeLocalRuntime() : undefined;
 // expo/fetch supports streaming response bodies, which the chat stream needs.
 const streamingFetch = ((url, init) => expoFetch(url, init)) as FetchLike;
 
@@ -41,7 +47,7 @@ function Main() {
   useEffect(() => {
     void refreshConnectors();
   }, [refreshConnectors]);
-  const runOptions = useMemo(() => ({ tools: createNativeToolHost(connectorState.current) }), [connectorView]);
+  const runOptions = useMemo(() => ({ tools: createNativeToolHost(connectorState.current), local: localRuntime }), [connectorView]);
   const connectors: ConnectorsHandle = { state: connectorView, refresh: refreshConnectors };
 
   const app = useCrewbit({
@@ -71,6 +77,7 @@ function Main() {
         {tab === "chat" && <ChatScreen app={app} onOpenSettings={() => setTab("settings")} />}
         {tab === "agents" && <AgentsScreen app={app} />}
         {tab === "crews" && <CrewsScreen app={app} />}
+        {tab === "local" && <LocalScreen app={app} />}
         {tab === "settings" && <SettingsScreen app={app} connectors={connectors} />}
       </View>
       <SafeAreaView

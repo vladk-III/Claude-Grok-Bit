@@ -109,7 +109,8 @@ Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-ap
 | | Android web app | Android APK | iPhone |
 |---|---|---|---|
 | Chat, crews, cloud providers | ✓ | ✓ | ✓ |
-| On-device models | ✓ | – | ✓ (iOS 26+) |
+| On-device models | ✓ (browser) | ✓ (native GGUF, faster) | ✓ (iOS 26+) |
+| Phone cluster | – | ✓ | – |
 | Gmail + Google Calendar | ✓ | phone calendar | ✓ |
 | Files | ✓ | ✓ (text files) | ✓ |
 | Text messages | – | ✓ | not possible |
@@ -150,23 +151,32 @@ well; they're much weaker than cloud models but private and free. Without a usab
 run on the CPU, which is slower and only works for some models (Qwen3 0.6B does). A Hugging Face
 token is only needed for gated models.
 
-### Phone cluster (PrivateLM)
+### In the Android app (native, faster)
 
-[PrivateLM](https://github.com/orailnoor/cross-platform-llm-client/releases) (open source, MIT)
-can spread one GGUF model across several phones on the same Wi-Fi using llama.cpp's RPC
-backend: one "master" phone runs the model and the "worker" phones hold part of its layers, so
-together they run models too big for any one phone. Crewbit uses it as a provider:
+The Android app has its own **Local AI** tab that runs GGUF models with
+[llama.cpp](https://github.com/ggml-org/llama.cpp) directly on the phone's CPU: pick a suggested
+model (Llama 3.2, Gemma 3, Qwen3) or search Hugging Face, tap **Download**, then **New agent**.
+Small models (1–2 GB) run well on most phones; 3–4 GB models need a phone with 8 GB+ of memory.
 
-1. Install PrivateLM (Android) on your phones. On the workers choose **Worker**; on the master,
-   pair the workers (QR code) and load a GGUF model.
-2. On the master open **Server**, turn it on, enable **Allow network**, and set an API key.
-3. In Crewbit: Settings → AI providers → Add **PrivateLM (phone cluster)**, enter
-   `http://<master-phone-ip>:8080/v1` and the key, tap **Test**, then pick the loaded model
-   for an agent.
+### Phone cluster
 
-Use the Crewbit **Android app** for this: browsers block plain-http addresses from the website.
-If PrivateLM runs on the same phone as the web app, `http://127.0.0.1:8080/v1` works. Connectors
-aren't available for PrivateLM agents, because its server doesn't support tool calls.
+The Local AI tab can also spread one model across several phones on the same Wi-Fi, using
+llama.cpp's RPC backend, so together they run models too big for any one phone (the suggested
+list marks those "cluster"):
+
+1. On each helper phone: Local AI → **Share this phone**. Allow unrestricted battery when asked
+   and keep Crewbit open on screen.
+2. On the phone you chat on: **Find sharing phones** (or add a helper by the address it shows),
+   then choose **Use N helpers**.
+3. Download a big model, tap **Load now** to see how its layers were split, and chat with it.
+
+Speed depends on your Wi-Fi: 5 GHz and phones close to the router help. The engine and cluster
+protocol come from [PrivateLM](https://github.com/orailnoor/cross-platform-llm-client)
+(MIT, see `mobile/modules/llama-cluster/LICENSE-llama_flutter_android`), so Crewbit and PrivateLM
+phones can help each other. Connectors aren't available for on-device agents.
+
+You can also use a PrivateLM phone as a provider over its OpenAI-compatible server: Settings → AI
+providers → Add **PrivateLM (phone cluster)**, enter `http://<phone-ip>:8080/v1` and its API key.
 
 ## Developing the mobile app
 

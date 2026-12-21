@@ -38,10 +38,13 @@
         "expo-build-properties",
         {
           "android": {
-            "usesCleartextTraffic": true
+            "usesCleartextTraffic": true,
+            "minSdkVersion": 28,
+            "useLegacyPackaging": true
           }
         }
-      ]
+      ],
+      "./plugins/with-llama-packaging"
     ],
     "icon": "./assets/icon.png"
   }

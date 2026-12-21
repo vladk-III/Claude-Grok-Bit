@@ -79,7 +79,7 @@ function Providers({ app }: { app: CrewbitState }) {
           style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, borderTopWidth: 1, borderColor: t.border }}
         >
           <Text style={{ color: t.text, flex: 1 }}>{p.name}</Text>
-          <Text style={{ color: p.apiKey ? "#10b981" : t.accent, fontSize: 13 }}>{p.apiKey ? "✓ key set" : "no key"}</Text>
+          <Text style={{ color: p.apiKey || p.kind === "local" ? "#10b981" : t.accent, fontSize: 13 }}>{p.kind === "local" ? "on this phone" : p.apiKey ? "✓ key set" : "no key"}</Text>
         </Pressable>
       ))}
       {adding ? (

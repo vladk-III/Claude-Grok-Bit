@@ -17,7 +17,7 @@ const agent = z.object({
 const provider = z.object({
   id: z.string().min(1).max(100),
   name: z.string().max(100),
-  kind: z.enum(["anthropic", "openai-compatible"]),
+  kind: z.enum(["anthropic", "openai-compatible", "local"]),
   baseUrl: z.string().max(500),
   apiKey: z.string().max(500),
   supportsTools: z.boolean().optional(),

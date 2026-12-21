@@ -30,7 +30,7 @@ export function ChatScreen({ app, onOpenSettings }: { app: CrewbitState; onOpenS
   const missingKeys =
     app.runMode === "direct"
       ? app.providers.filter(
-          (p) => !p.apiKey && !p.baseUrl.includes("localhost") && app.agents.some((a) => crewAgentIds.has(a.id) && a.provider === p.id),
+          (p) => p.kind !== "local" && !p.apiKey && !p.baseUrl.includes("localhost") && app.agents.some((a) => crewAgentIds.has(a.id) && a.provider === p.id),
         )
       : [];
 

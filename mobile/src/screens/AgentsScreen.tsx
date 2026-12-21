@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { CLAUDE_MODELS, CONNECTORS, blankAgent, listModels, newId, type Agent, type Effort } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
+import { downloadedGguf, type GgufModel } from "../local/gguf";
 import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
@@ -80,6 +81,11 @@ function AgentEditor({
   const claude = provider?.kind === "anthropic";
   const [models, setModels] = useState<string[]>([]);
   const [modelsStatus, setModelsStatus] = useState("");
+  const local = provider?.kind === "local";
+  const [ggufs, setGgufs] = useState<GgufModel[]>([]);
+  useEffect(() => {
+    if (local) void downloadedGguf().then(setGgufs);
+  }, [local]);
   const loadModels = async () => {
     if (!provider) return;
     setModelsStatus("Loading…");
@@ -161,6 +167,18 @@ function AgentEditor({
             </Field>
           )}
         </>
+      ) : local ? (
+        <Field label="On-device model">
+          {ggufs.length ? (
+            <Row>
+              {ggufs.map((m) => (
+                <Chip key={m.file} label={m.file.replace(/\.gguf$/i, "")} selected={a.model === m.file} onPress={() => set("model", m.file)} />
+              ))}
+            </Row>
+          ) : (
+            <Text style={{ color: t.muted, fontSize: 13 }}>Download a model in the Local AI tab first.</Text>
+          )}
+        </Field>
       ) : (
         <Field label="Model">
           <View style={{ flexDirection: "row", gap: 8 }}>

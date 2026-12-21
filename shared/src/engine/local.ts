@@ -33,3 +33,33 @@ export async function localTurn(input: TurnInput, runtime: LocalRuntime | undefi
   });
   return { stopReason: "end_turn", ...usage };
 }
+
+/**
+ * Splits `<think>…</think>` reasoning (Qwen3 and similar) out of the reply so
+ * it shows as the collapsible "Thinking" section.
+ */
+export function thinkSplitter(onText: (t: string) => void, onThinking: (t: string) => void) {
+  let buf = "";
+  let thinking = false;
+  return (chunk: string) => {
+    buf += chunk;
+    for (;;) {
+      const tag = thinking ? "</think>" : "<think>";
+      const i = buf.indexOf(tag);
+      if (i === -1) {
+        // Hold back a possible partial tag at the end.
+        const keep = Math.min(buf.length, tag.length - 1);
+        let safe = buf.length - keep;
+        while (safe < buf.length && !tag.startsWith(buf.slice(safe))) safe++;
+        const out = buf.slice(0, safe);
+        buf = buf.slice(safe);
+        if (out) (thinking ? onThinking : onText)(out);
+        return;
+      }
+      const out = buf.slice(0, i);
+      if (out) (thinking ? onThinking : onText)(out);
+      buf = buf.slice(i + tag.length);
+      thinking = !thinking;
+    }
+  };
+}

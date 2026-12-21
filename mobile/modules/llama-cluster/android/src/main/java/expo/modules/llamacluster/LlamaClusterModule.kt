@@ -1,0 +1,378 @@
+package expo.modules.llamacluster
+
+import android.app.ActivityManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.net.Uri
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.provider.Settings
+import android.util.Log
+import android.view.WindowManager
+import androidx.core.content.ContextCompat
+import com.write4me.llama_flutter_android.ChatTemplateManager
+import com.write4me.llama_flutter_android.ClusterNative
+import com.write4me.llama_flutter_android.ClusterWorkerService
+import com.write4me.llama_flutter_android.LlamaFlutterAndroidPlugin as Native
+import com.write4me.llama_flutter_android.TemplateChatMessage
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Crewbit's on-device GGUF models and phone cluster, on PrivateLM's llama.cpp
+ * engine. Runs a model on this phone (optionally spreading its layers over
+ * worker phones on the same Wi-Fi), or serves this phone as a worker.
+ *
+ * Long native calls (load, generate) run on their own threads so stop() and
+ * status calls stay responsive.
+ */
+class LlamaClusterModule : Module() {
+    private val context: Context
+        get() = requireNotNull(appContext.reactContext) { "React context is null" }
+
+    private var nativeReady: Boolean? = null
+    private var nativeError: String? = null
+    private val generating = AtomicBoolean(false)
+    @Volatile private var loadedPath: String? = null
+    @Volatile private var generationThread: Thread? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+
+    /** Binding the worker with BIND_IMPORTANT gives it this app's priority (full speed while on screen). */
+    private val workerPriority = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {}
+        override fun onServiceDisconnected(name: ComponentName?) {}
+    }
+
+    private fun ensureNative(): Boolean {
+        nativeReady?.let { return it }
+        return try {
+            Native.nativeInitBackends(context.applicationInfo.nativeLibraryDir, false)
+            nativeReady = true
+            true
+        } catch (t: Throwable) {
+            Log.e(TAG, "Native engine failed to load", t)
+            nativeError = t.message ?: t.javaClass.simpleName
+            nativeReady = false
+            false
+        }
+    }
+
+    override fun definition() = ModuleDefinition {
+        Name("LlamaCluster")
+        Events("onToken", "onLoadProgress")
+
+        OnCreate {
+            runCatching {
+                context.bindService(Intent(context, ClusterWorkerService::class.java), workerPriority, Context.BIND_IMPORTANT)
+            }
+        }
+        OnDestroy {
+            runCatching { context.unbindService(workerPriority) }
+            setLowLatencyWifi(false)
+        }
+
+        Function("isSupported") {
+            Build.SUPPORTED_ABIS.contains("arm64-v8a") && ensureNative()
+        }
+        Function("nativeError") { nativeError }
+        Function("loadedModel") { loadedPath }
+        Function("localFreeRamMb") { ClusterWorkerService.availableRamMb(context).toDouble() }
+        Function("totalRamMb") {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val info = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+            (info.totalMem / (1024 * 1024)).toDouble()
+        }
+        Function("deviceName") { Build.MODEL }
+
+        // ── Model ─────────────────────────────────────────────────────────
+
+        AsyncFunction("loadModel") { path: String, contextSize: Int, promise: Promise ->
+            if (!ensureNative()) {
+                promise.reject("ENGINE_UNAVAILABLE", "On-device engine didn't load: $nativeError", null)
+                return@AsyncFunction
+            }
+            Thread({
+                try {
+                    if (loadedPath != null) {
+                        Native.nativeStop()
+                        Native.nativeFreeModel()
+                        loadedPath = null
+                    }
+                    Native.nativeLoadModel(path, ClusterNative.fastCoreCount().toLong(), contextSize.toLong(), 0L) { p ->
+                        sendEvent("onLoadProgress", mapOf("progress" to p))
+                    }
+                    loadedPath = path
+                    promise.resolve(null)
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Load failed", t)
+                    promise.reject("LOAD_FAILED", t.message ?: "Failed to load the model", t)
+                }
+            }, "llama-load").start()
+        }
+
+        AsyncFunction("unloadModel") {
+            if (loadedPath != null) {
+                Native.nativeStop()
+                generationThread?.join(5000)
+                Native.nativeFreeModel()
+                loadedPath = null
+            }
+        }
+
+        /**
+         * Streams a reply: each token arrives as an "onToken" event tagged with
+         * [requestId]; the promise resolves when generation ends.
+         */
+        AsyncFunction("generate") { requestId: String, messages: List<Map<String, String>>, maxTokens: Int, temperature: Double, promise: Promise ->
+            val path = loadedPath
+            if (path == null) {
+                promise.reject("NOT_LOADED", "No model is loaded", null)
+                return@AsyncFunction
+            }
+            if (!generating.compareAndSet(false, true)) {
+                promise.reject("BUSY", "The on-device model is already answering", null)
+                return@AsyncFunction
+            }
+            val prompt = ChatTemplateManager.formatMessages(
+                messages.map { TemplateChatMessage(it["role"] ?: "user", it["content"] ?: "") },
+                null,
+                path,
+            )
+            generationThread = Thread({
+                try {
+                    // Each request is a fresh conversation (Crewbit resends history).
+                    Native.nativeClearContext()
+                    Native.nativeGenerate(
+                        prompt, null, maxTokens.toLong(), temperature,
+                        0.9, 40L, 0.05, 1.0, 1.1, 0.0, 0.0, 64L, 0L, 5.0, 0.1, -1L, false
+                    ) { token -> sendEvent("onToken", mapOf("id" to requestId, "text" to token)) }
+                    promise.resolve(
+                        mapOf("inputTokens" to 0, "outputTokens" to Native.nativeGetTokensUsed())
+                    )
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Generate failed", t)
+                    promise.reject("GENERATE_FAILED", t.message ?: "Generation failed", t)
+                } finally {
+                    generating.set(false)
+                }
+            }, "llama-generate").also { it.start() }
+        }
+
+        Function("stop") {
+            if (generating.get()) Native.nativeStop()
+        }
+
+        // ── Cluster: master ───────────────────────────────────────────────
+
+        /** Discovers worker phones (Crewbit or PrivateLM) advertising on the local network. */
+        AsyncFunction("discover") { timeoutMs: Int, promise: Promise ->
+            Thread({
+                try {
+                    promise.resolve(discover(timeoutMs.toLong()))
+                } catch (t: Throwable) {
+                    promise.reject("DISCOVERY_FAILED", t.message, t)
+                }
+            }, "cluster-discover").start()
+        }
+
+        AsyncFunction("probe") { endpoint: String, promise: Promise ->
+            Thread({ promise.resolve(probe(endpoint, 2000)) }, "cluster-probe").start()
+        }
+
+        /**
+         * Workers the next loadModel() spreads layers across (empty list: this
+         * phone only). llama.cpp aborts the app on an unreachable worker, so
+         * every endpoint is checked first.
+         */
+        AsyncFunction("setCluster") { endpoints: List<String>, weights: List<Double>, localWeight: Double, promise: Promise ->
+            Thread({
+                val unreachable = endpoints.filterNot { probe(it, 2000) }
+                if (unreachable.isNotEmpty()) {
+                    promise.reject("UNREACHABLE", "Can't reach ${unreachable.joinToString()}", null)
+                    return@Thread
+                }
+                ClusterNative.nativeSetCluster(
+                    endpoints.toTypedArray(),
+                    FloatArray(endpoints.size) { weights.getOrNull(it)?.toFloat() ?: 1f },
+                    localWeight.toFloat(),
+                )
+                setLowLatencyWifi(endpoints.isNotEmpty())
+                promise.resolve(null)
+            }, "cluster-set").start()
+        }
+
+        /** Where the last load put the model: [{name, mb}]. */
+        Function("lastLoadBuffers") {
+            ClusterNative.nativeLastLoadBuffers().lines().mapNotNull { line ->
+                val name = line.substringBefore('\t', "").trim()
+                val mb = line.substringAfter('\t', "").trim().toDoubleOrNull()
+                if (name.isEmpty() || mb == null) null else mapOf("name" to name, "mb" to mb)
+            }
+        }
+
+        AsyncFunction("memBandwidth") { promise: Promise ->
+            Thread({ promise.resolve(ClusterNative.nativeMemBandwidth(ClusterNative.fastCoreCount())) }, "cluster-bench").start()
+        }
+
+        // ── Cluster: worker ───────────────────────────────────────────────
+
+        Function("startWorker") {
+            val intent = Intent(context, ClusterWorkerService::class.java)
+                .putExtra(ClusterWorkerService.EXTRA_PORT, ClusterWorkerService.DEFAULT_PORT)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        Function("stopWorker") {
+            if (isWorkerRunning()) {
+                context.startService(Intent(context, ClusterWorkerService::class.java).setAction(ClusterWorkerService.ACTION_STOP))
+            }
+        }
+
+        Function("workerStatus") {
+            val status = ClusterWorkerService.readStatus(context)
+            val alive = isWorkerRunning()
+            val state = status.optString("state", "stopped").let { if (!alive && it != "error") "stopped" else it }
+            mapOf(
+                "state" to state,
+                "error" to status.optString("error").takeIf { it.isNotEmpty() },
+                "peer" to status.optString("peer").takeIf { alive && it.isNotEmpty() },
+                "heldMb" to status.optLong("heldMb").toDouble(),
+                "ramMb" to status.optLong("ramMb").toDouble(),
+                "bandwidth" to status.optDouble("bandwidth", 0.0),
+                "throttled" to (alive && status.optBoolean("throttled")),
+                "port" to ClusterWorkerService.DEFAULT_PORT,
+                "id" to ClusterWorkerService.workerId(context),
+                "batteryUnrestricted" to isBatteryUnrestricted(),
+            )
+        }
+
+        Function("wifiAddress") {
+            NetworkInterface.getNetworkInterfaces()?.toList()
+                ?.filter { it.isUp && !it.isLoopback && it.name.startsWith("wlan") }
+                ?.flatMap { it.inetAddresses.toList() }
+                ?.firstOrNull { it is Inet4Address }?.hostAddress
+        }
+
+        Function("requestBatteryUnrestricted") {
+            if (!isBatteryUnrestricted()) {
+                @Suppress("BatteryLife")
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(intent) }
+            }
+        }
+
+        /** A worker runs at full speed only while the app is on screen. */
+        Function("setKeepScreenOn") { on: Boolean ->
+            val activity = appContext.currentActivity ?: return@Function
+            activity.runOnUiThread {
+                if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+    }
+
+    private fun isBatteryUnrestricted(): Boolean {
+        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return power.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    private fun isWorkerRunning(): Boolean {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val name = context.packageName + ClusterWorkerService.PROCESS_SUFFIX
+        return am.runningAppProcesses?.any { it.processName == name } == true
+    }
+
+    private fun probe(endpoint: String, timeoutMs: Int): Boolean {
+        val host = endpoint.substringBeforeLast(':')
+        val port = endpoint.substringAfterLast(':').toIntOrNull() ?: return false
+        return try {
+            Socket().use { it.connect(InetSocketAddress(host, port), timeoutMs) }
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Master: keep Wi-Fi out of power save while a cluster model is in use. */
+    private fun setLowLatencyWifi(on: Boolean) {
+        if (on && wifiLock == null) {
+            val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            wifiLock = wifi.createWifiLock(mode, "Crewbit:ClusterMaster").apply { acquire() }
+        } else if (!on) {
+            wifiLock?.takeIf { it.isHeld }?.release()
+            wifiLock = null
+        }
+    }
+
+    /** Browses for workers for [timeoutMs], then resolves each in turn. */
+    private fun discover(timeoutMs: Long): List<Map<String, Any?>> {
+        val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
+        val seen = mutableMapOf<String, NsdServiceInfo>()
+        val listener = object : NsdManager.DiscoveryListener {
+            override fun onServiceFound(info: NsdServiceInfo) { synchronized(seen) { seen[info.serviceName] = info } }
+            override fun onServiceLost(info: NsdServiceInfo) { synchronized(seen) { seen.remove(info.serviceName) } }
+            override fun onDiscoveryStarted(serviceType: String) {}
+            override fun onDiscoveryStopped(serviceType: String) {}
+            override fun onStartDiscoveryFailed(serviceType: String, code: Int) { Log.e(TAG, "Discovery failed ($code)") }
+            override fun onStopDiscoveryFailed(serviceType: String, code: Int) {}
+        }
+        nsd.discoverServices(ClusterWorkerService.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+        try {
+            Thread.sleep(timeoutMs)
+        } finally {
+            try { nsd.stopServiceDiscovery(listener) } catch (e: IllegalArgumentException) {}
+        }
+        val candidates = synchronized(seen) { seen.values.toList() }
+        val myId = ClusterWorkerService.workerId(context)
+        return candidates.mapNotNull { resolve(nsd, it) }.mapNotNull { info ->
+            val attrs = info.attributes.mapValues { (_, v) -> v?.let { String(it) } }
+            val host = info.host?.hostAddress ?: return@mapNotNull null
+            if (attrs["id"] == myId) return@mapNotNull null // this phone's own worker
+            mapOf(
+                "name" to info.serviceName,
+                "host" to host,
+                "port" to info.port,
+                "ramMb" to attrs["ram"]?.toDoubleOrNull(),
+                "bandwidth" to attrs["bw"]?.toDoubleOrNull(),
+                "model" to attrs["model"],
+                "id" to attrs["id"],
+                "version" to attrs["v"],
+            )
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resolve(nsd: NsdManager, info: NsdServiceInfo): NsdServiceInfo? {
+        val latch = CountDownLatch(1)
+        var result: NsdServiceInfo? = null
+        nsd.resolveService(info, object : NsdManager.ResolveListener {
+            override fun onServiceResolved(resolved: NsdServiceInfo) { result = resolved; latch.countDown() }
+            override fun onResolveFailed(failed: NsdServiceInfo, code: Int) { latch.countDown() }
+        })
+        latch.await(3, TimeUnit.SECONDS)
+        return result
+    }
+
+    companion object {
+        private const val TAG = "LlamaCluster"
+    }
+}
