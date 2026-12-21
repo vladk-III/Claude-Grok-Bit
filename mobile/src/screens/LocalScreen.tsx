@@ -342,7 +342,9 @@ function Cluster() {
   const [showRouter, setShowRouter] = useState(false);
   const [status, setStatus] = useState("");
   const ip = helper?.wifiAddress() ?? null;
-  const pairCode = net?.pairToken && ip ? { host: ip, token: net.pairToken } : null;
+  // Hiding the code only hides it: paired helpers keep reporting in.
+  const [codeShown, setCodeShown] = useState(false);
+  const pairCode = codeShown && net?.pairToken && ip ? { host: ip, token: net.pairToken } : null;
 
   const update = useCallback(async (next: ClusterSettings) => {
     settingsRef.current = next;
@@ -424,12 +426,7 @@ function Cluster() {
     run("pair", async () => {
       if (!ip) throw new Error("Connect this phone to Wi-Fi first.");
       setNet(await llama!.startWifiPairing());
-    });
-
-  const hideWifiCode = () =>
-    run("pair", async () => {
-      await llama!.leavePrivateNetwork();
-      setNet(llama!.privateNetworkStatus());
+      setCodeShown(true);
     });
 
   const share = () => {
@@ -612,7 +609,7 @@ function Cluster() {
                   <Text style={{ color: t.muted, fontSize: 13 }} selectable>
                     Or type: <Text style={{ color: t.text, fontWeight: "700" }}>{typedWifiPairing(pairCode)}</Text>
                   </Text>
-                  <Button title="Hide code" disabled={!!busy} onPress={() => void hideWifiCode()} />
+                  <Button title="Hide code" onPress={() => setCodeShown(false)} />
                 </View>
               ) : (
                 net?.role !== "host" && (
