@@ -58,29 +58,14 @@ jobs:
           mkdir -p dist
           cp "${{ matrix.exe }}" "dist/${{ matrix.asset }}"
           chmod +x "dist/${{ matrix.asset }}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.asset }}
-          path: dist/${{ matrix.asset }}
-
-  publish:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
+      # Each system publishes its own file, so one slow runner doesn't hold up the others.
       - name: Publish to the helper-latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -l dist
           notes="Crewbit Helper build ${{ github.run_number }} from ${GITHUB_SHA::7}, $(date -u +%F). Lets a Windows PC, Mac or Linux computer lend its memory to a Crewbit phone cluster on the same Wi-Fi. See the Get the app page for how to run it."
           if ! gh release view helper-latest >/dev/null 2>&1; then
-            gh release create helper-latest --title "Crewbit Helper for computers (latest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA"
-          else
-            gh release edit helper-latest --notes "$notes"
+            gh release create helper-latest --title "Crewbit Helper for computers (latest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA" || true
           fi
-          gh release upload helper-latest dist/* --clobber
+          gh release edit helper-latest --notes "$notes" || true
+          gh release upload helper-latest "dist/${{ matrix.asset }}" --clobber
