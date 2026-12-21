@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
 import { fetch as expoFetch } from "expo/fetch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { AppState, Dimensions, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { FetchLike } from "@crewbit/shared";
 import { useCrewbit, type KeyValueStorage } from "@crewbit/shared/react";
@@ -86,7 +86,7 @@ function Main() {
   const t = useTheme();
   const { syncNow, github } = app;
   const rootRef = useRef<View>(null);
-  const keyboard = useKeyboardInset(rootRef);
+  const { inset: keyboard, onLayout: onRootLayout } = useKeyboardInset(rootRef);
 
   // Pick up changes made on other devices when the app comes back to the foreground.
   useEffect(() => {
@@ -101,7 +101,7 @@ function Main() {
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={["top", "left", "right"]}>
       <StatusBar style="auto" />
       {/* Measured for the keyboard: always reaches the bottom of the screen, tab bar or not. */}
-      <View ref={rootRef} collapsable={false} style={{ flex: 1 }}>
+      <View ref={rootRef} collapsable={false} style={{ flex: 1 }} onLayout={onRootLayout}>
         <View style={{ flex: 1, paddingBottom: keyboard }}>
           {tab === "chat" && <ChatScreen app={app} nav={nav} onOpenSettings={() => setTab("settings")} />}
           {tab === "agents" && <AgentsScreen app={app} nav={nav} />}
@@ -147,33 +147,55 @@ function Main() {
 /**
  * How much of the screen content the on-screen keyboard covers, in points.
  *
- * Android apps now draw edge to edge, so the window no longer shrinks when the
- * keyboard opens and anything at the bottom (the message box) ends up behind
- * it. We measure where the content ends and pad it by the overlap; measuring
- * (instead of using the keyboard height as-is) stays right on devices that do
- * still resize the window, and on iOS.
+ * Android apps now draw edge to edge, so the window often no longer shrinks when
+ * the keyboard opens and the message box ends up behind it. We measure where the
+ * content ends and pad it by the overlap. Some phones still shrink the window, a
+ * moment after the keyboard event; the root's onLayout re-measures then, so the
+ * padding drops back to 0 instead of squeezing the screen twice. The padding is
+ * never more than the keyboard itself and always leaves room for the message box.
  */
-function useKeyboardInset(rootRef: React.RefObject<View | null>): number {
+const MIN_CONTENT = 180;
+
+function useKeyboardInset(rootRef: React.RefObject<View | null>): { inset: number; onLayout: () => void } {
   const [inset, setInset] = useState(0);
+  const kb = useRef<{ top: number; height: number } | null>(null);
+
+  const measure = useCallback(() => {
+    const k = kb.current;
+    const root = rootRef.current;
+    if (!k || !root) return setInset(0);
+    root.measureInWindow((_x, y, _w, h) => {
+      if (!kb.current || !h) return;
+      const overlap = Math.round(y + h - k.top);
+      setInset(Math.max(0, Math.min(overlap, k.height, h - MIN_CONTENT)));
+    });
+  }, [rootRef]);
+
   useEffect(() => {
     const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
     const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const timers: ReturnType<typeof setTimeout>[] = [];
     const show = Keyboard.addListener(showEvent, (e) => {
-      const keyboardTop = e.endCoordinates.screenY;
-      const root = rootRef.current;
-      if (!root) return setInset(e.endCoordinates.height);
-      root.measureInWindow((_x, y, _w, h) => {
-        const overlap = Math.max(0, Math.round(y + h - keyboardTop));
-        setInset(overlap > 0 ? overlap : 0);
-      });
+      const { height, screenY } = e.endCoordinates;
+      const screen = Dimensions.get("screen").height;
+      // Some versions report screenY as 0; work it out from the height then.
+      kb.current = { height, top: screenY > 0 && screenY < screen ? screenY : screen - height };
+      measure();
+      // Catch a window resize that lands after the event.
+      timers.push(setTimeout(measure, 150), setTimeout(measure, 400));
     });
-    const hide = Keyboard.addListener(hideEvent, () => setInset(0));
+    const hide = Keyboard.addListener(hideEvent, () => {
+      kb.current = null;
+      setInset(0);
+    });
     return () => {
       show.remove();
       hide.remove();
+      timers.forEach(clearTimeout);
     };
-  }, [rootRef]);
-  return inset;
+  }, [measure]);
+
+  return { inset, onLayout: measure };
 }
 
 export default function App() {
