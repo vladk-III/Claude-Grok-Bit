@@ -160,17 +160,20 @@ Small models (1–2 GB) run well on most phones; 3–4 GB models need a phone wi
 
 ### Phone cluster
 
-The Local AI tab can also spread one model across several phones on the same Wi-Fi, using
-llama.cpp's RPC backend, so together they run models too big for any one phone (the suggested
-list marks those "cluster"):
+The Local AI tab can also spread one model across several phones, using llama.cpp's RPC backend,
+so together they run models too big for any one phone (the suggested list marks those "cluster").
+No router is needed: the main phone can make its own private Wi-Fi network.
 
-1. On each helper phone: Local AI → **Share this phone**. Allow unrestricted battery when asked
-   and keep Crewbit open on screen.
-2. On the phone you chat on: **Find sharing phones** (or add a helper by the address it shows),
-   then choose **Use N helpers**.
+1. On the phone you chat on: Local AI → Phone cluster → **This phone runs it** →
+   **Start a private network**. It shows a QR code.
+2. On each helper phone: **Help another phone** → **Scan the main phone's code** (Android 10+).
+   Allow unrestricted battery when asked and keep Crewbit open on screen. Helpers appear on the
+   main phone by themselves, with how fast each one answers.
 3. Download a big model, tap **Load now** to see how its layers were split, and chat with it.
 
-Speed depends on your Wi-Fi: 5 GHz and phones close to the router help. The engine and cluster
+You can still use your home Wi-Fi instead (*Or use your Wi-Fi router* on both screens).
+[Watch the 2-minute explainer](https://vladk-iii.github.io/Claude-Grok-Bit/cluster-explainer.mp4), or read
+[docs/phone-cluster.md](docs/phone-cluster.md) for how it works (latency, why not Bluetooth/NFC, security). The engine and cluster
 protocol come from [PrivateLM](https://github.com/orailnoor/cross-platform-llm-client)
 (MIT, see `mobile/modules/llama-cluster/LICENSE-llama_flutter_android`), so Crewbit and PrivateLM
 phones can help each other. Connectors aren't available for on-device agents.

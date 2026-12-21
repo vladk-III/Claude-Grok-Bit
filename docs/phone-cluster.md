@@ -1,0 +1,156 @@
+# Phone cluster: how the networking works
+
+This is the technical companion to the 2-minute explainer video:
+**[watch it](https://vladk-iii.github.io/Claude-Grok-Bit/cluster-explainer.mp4)** (file:
+[`web/public/cluster-explainer.mp4`](../web/public/cluster-explainer.mp4)). Timestamps like **▶ 0:37**
+point to the matching part of the video.
+
+## 1. What the cluster does (▶ 0:00 – 0:26)
+
+The Android app's Local AI tab runs GGUF models with llama.cpp. When a model doesn't fit in one
+phone's memory, the main phone (the one you chat on) uses llama.cpp's **RPC backend** (`ggml-rpc`) to
+place some of the model's layers on helper phones:
+
+* Each helper runs `ClusterWorkerService` (process `:cluster`), an `rpc-server` on TCP **50052**,
+  advertised over NSD/mDNS as `_privatelm._tcp` (shared with PrivateLM) so the main phone can find it.
+* When a model loads, the main phone measures every helper's free memory and splits the layers in
+  proportion (▶ 0:16). Layer weights are uploaded to each helper once, at load time.
+* While generating, each token's hidden state goes main → helper 1 → helper 2 → back. The payload
+  per hop is small (a few KB to a few hundred KB), but it happens **for every token**.
+
+## 2. What we learned from WiCi (▶ 0:37)
+
+[WiCi](https://wici.ai/) builds a box that makes a GPU across the room behave like a local one over
+Wi-Fi 7. Their write-up, [Making a Nearby GPU Feel Local](https://wici.ai/article/nearby-gpu-feel-local),
+makes one point that applies directly here: on a local wireless link the limit is **round trips**, not
+bandwidth. They model a remote operation as
+
+```
+T = T_local + N · RTT + D / Rate
+```
+
+where `N` is the number of round trips, `RTT` the round-trip time (about 1.5 ms on good Wi-Fi), `D`
+the data moved and `Rate` the link speed. Their four-layer design follows from that:
+
+| WiCi layer | Idea | Crewbit equivalent |
+|---|---|---|
+| Compatibility | Apps keep using normal APIs | llama.cpp sees helpers as ordinary `ggml` RPC devices |
+| Semantic transport | Cache stable facts, deduplicate payloads, batch/pipeline calls | Helpers cache tensors over 10 MB by hash (`cluster_cache/`), so reloading a model mostly skips the upload (▶ 1:29) |
+| Residency | Keep state on the remote device instead of moving it each time | Weights stay on the helper for the whole session; only activations travel per token |
+| Network control | Tune the link itself for latency | Low-latency Wi-Fi lock on the main phone, radio keep-awake ping on helpers, and now a **private 5 GHz network** (§4) |
+
+Their [InferSSD article](https://wici.ai/article/running-800b-models-with-inferssd) (streaming
+mixture-of-experts weights from fast storage) is noted under future work. HackerNoon has a
+[plain-language overview of WiCi Infer](https://hackernoon.com/wici-infer-runs-800b-parameter-ai-models-on-a-laptop-by-streaming-them-from-the-ssd).
+
+For a phone cluster the formula gives a quick budget. With `h` helpers and about
+**2 round trips per token per helper** (`ROUND_TRIPS_PER_TOKEN` in `shared/src/pairing.ts`):
+
+```
+network overhead per token ≈ 2 · h · RTT
+```
+
+Two helpers at 5 ms RTT add ~20 ms per token. Under ~40 ms total still reads as smooth text; at
+50 ms+ RTT (busy 2.4 GHz router, phones in different rooms) a cluster can be slower than a smaller
+model on one phone. This is why the app now **measures and shows** latency (§5) instead of just
+listing helpers.
+
+## 3. Choosing a transport (▶ 1:09)
+
+Helpers need each layer slice (often 1–3 GB) once, then low-latency small messages forever.
+
+| Transport | Real throughput | Typical RTT | Verdict |
+|---|---|---|---|
+| Bluetooth Classic / BLE | ~0.2–2 Mbps | 10–50 ms | 2.5 GB ≈ 3 hours. Too slow for weights, too laggy per token. |
+| NFC | 106–424 kbps, phones touching | n/a | Only good for **pairing** (exchanging a short secret). |
+| Home router Wi-Fi | 50–500 Mbps | 2–30 ms (varies with load, band, distance) | Works (the original mode), but depends on the router. |
+| **Wi-Fi Direct (P2P group)** | ~100–300 Mbps | 2–8 ms | **Chosen.** One phone is the access point; no router needed. |
+| LocalOnlyHotspot | similar to Wi-Fi Direct | similar | Random SSID/password we can't choose, and the host loses its own Wi-Fi internet on many phones. |
+| Wi-Fi Aware (NAN) | good | good | Only on some phones; no gain over Wi-Fi Direct for a star. |
+| Multi-hop mesh | n/a | adds a hop of latency per relay | Not exposed to Android apps; and every relay hop adds RTT, which is exactly what we want to avoid. |
+
+So the answer to "can the host phone host the network?" is **yes**, via Wi-Fi Direct, with the main
+phone as group owner. It's a star, not a mesh, and for this workload a star is the better shape:
+every helper is one hop from the main phone.
+
+## 4. The private network (▶ 0:52)
+
+Implemented in `mobile/modules/llama-cluster/android/.../PrivateNetwork.kt` and exposed to JS from
+`LlamaClusterModule.kt`.
+
+**Host (main phone)**: Local AI → Phone cluster → *This phone runs it* → **Start a private network**.
+
+1. `removeGroup()` (clears any stale group), then `createGroup()` with a `WifiP2pConfig.Builder`
+   (Android 10+): network name `DIRECT-cb-Crewbit-XXXX` (random 4 chars) and a random 10-char WPA2
+   passphrase from `SecureRandom`. It asks for the **5 GHz** band first and falls back to auto.
+   Android 9 uses the legacy `createGroup()` (system-chosen name and passphrase, still shown).
+2. The group owner is always `192.168.49.1`. The phone keeps its normal Wi-Fi connection for
+   internet on most devices (concurrent STA + P2P). If they're on different channels the radio
+   time-slices (MCC), which adds some latency, so the screen shows the measured number rather than
+   a promise.
+3. A small **hello server** listens on TCP **50053** and accepts only peers from `192.168.49.0/24`.
+   Each helper sends one JSON line `{name, port, ramMb, id}` every 5 s; the host answers `ok`.
+   Peers seen in the last 20 s show in the helper list and are **added and enabled automatically**.
+4. The screen shows a **QR code** and a typed code (`XXXX-passphrase`). Stopping the network removes
+   all `192.168.49.x` helpers from the cluster.
+
+**Helper**: *Help another phone* → **Scan the main phone's code** (or type the code).
+
+1. The QR payload is `crewbit-net:1?n=<name>&p=<pass>&h=<hostIp>` (`encodePairing` /
+   `decodePairing` in `shared/src/pairing.ts`; the short typed form expands to the
+   `DIRECT-cb-Crewbit-` prefix).
+2. The app asks for the battery exemption, starts the RPC worker, then calls
+   `connect()` with a `WifiP2pConfig` built from the name and passphrase. No system dialog to pick
+   a peer is needed. It waits up to 30 s for the connection, then starts the hello loop.
+
+**Permissions**: `NEARBY_WIFI_DEVICES` (`neverForLocation`) on Android 13+, `ACCESS_FINE_LOCATION`
+on Android 12 and lower (Android requires it for Wi-Fi Direct there), `CHANGE_WIFI_STATE`, and
+`CAMERA` for the QR scanner (`expo-camera`; the microphone is explicitly blocked).
+
+### Security
+
+`ggml-rpc` has **no authentication or encryption**: anyone who can reach port 50052 can send tensors
+to the worker. On a shared home or office network that's a real exposure. The private network fixes
+this at the link layer: only phones that have the WPA2 passphrase (shown on the host's screen) can
+join, and the hello server ignores anything outside the group's subnet. The router path is still
+available under *Or use your Wi-Fi router* for compatibility with PrivateLM phones.
+
+## 5. Latency measurement and unreachable helpers (▶ 0:37)
+
+* `latency(endpoints)` (native) measures the **median TCP connect time** over several samples per
+  helper. TCP connect is one round trip, so it's a fair RTT proxy without a custom echo protocol.
+* `latencyRating()` maps it to *Excellent* (<8 ms), *Good* (<20), *Slow* (<50), *Very slow*, or
+  *Unreachable*, and the host screen shows "the network adds about X ms to each word" using
+  `tokenOverheadMs()`.
+* Before every model load, `applyClusterForLoad()` probes all helpers and **skips unreachable
+  ones**, so a helper that walked away doesn't make the load hang. The load message names the
+  skipped helpers.
+
+## 6. Limits (honest status)
+
+* Wi-Fi Direct and the cluster have been **built and type-checked but not yet tested on real
+  phones**. Device behaviour around concurrent Wi-Fi + P2P varies by manufacturer.
+* Joining a private network needs **Android 10+** (the API that connects with a known name and
+  passphrase). Hosting works on Android 9+.
+* Throughput per helper is shared: the group owner's radio serves every helper, so the first load of
+  a big model across 3+ helpers takes longer than the per-link figure suggests.
+* Per-token overhead grows linearly with helpers (~2 RTT each). Two helpers is the sweet spot.
+
+## 7. Future ideas
+
+* **NFC tap-to-pair**: send the same `crewbit-net:` payload over NFC (HCE/NDEF) instead of a QR.
+* **Pre-seed helper caches**: if the helper downloaded the same GGUF from Hugging Face itself, hash
+  its slices locally so the first load skips the upload too.
+* **MoE expert streaming** (like WiCi InferSSD): keep only the active experts in RAM and stream the
+  rest from flash, which could make big MoE models usable on fewer phones.
+* Pipeline the per-token hops (overlap helper N's compute with the next hop's send).
+
+## Sources
+
+* WiCi: <https://wici.ai/>
+* "Making a Nearby GPU Feel Local": <https://wici.ai/article/nearby-gpu-feel-local>
+* "Running 800B models with InferSSD": <https://wici.ai/article/running-800b-models-with-inferssd>
+* HackerNoon on WiCi Infer: <https://hackernoon.com/wici-infer-runs-800b-parameter-ai-models-on-a-laptop-by-streaming-them-from-the-ssd>
+* Android Wi-Fi Direct (`WifiP2pManager`, `WifiP2pConfig.Builder`):
+  <https://developer.android.com/develop/connectivity/wifi/wifip2p>
+* llama.cpp RPC backend: <https://github.com/ggml-org/llama.cpp/tree/master/tools/rpc>

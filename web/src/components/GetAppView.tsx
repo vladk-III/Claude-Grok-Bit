@@ -92,6 +92,16 @@ function Android({ installed }: { installed: boolean }) {
           runs <strong>GGUF models from Hugging Face natively</strong> (faster than in the browser, no GPU needed). It can
           also join several phones into a <strong>phone cluster</strong> to run models too big for one phone.
         </p>
+        <details className="video-details">
+          <summary>How the phone cluster works (2-minute video)</summary>
+          <video
+            className="explainer"
+            src={`${import.meta.env.BASE_URL}cluster-explainer.mp4`}
+            controls
+            preload="none"
+            playsInline
+          />
+        </details>
         {rel === "missing" ? (
           <p className="note warn">The first APK build hasn't been published yet. Check back after the next build.</p>
         ) : (
