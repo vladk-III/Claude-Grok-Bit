@@ -1,10 +1,9 @@
 import * as Clipboard from "expo-clipboard";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FlatList,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -24,6 +23,12 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
   const [historyOpen, setHistoryOpen] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const inputRef = useRef<TextInput>(null);
+  const [focused, setFocused] = useState(false);
+  // When the keyboard opens, bring the newest message into view above the box.
+  useEffect(() => {
+    const sub = Keyboard.addListener("keyboardDidShow", () => listRef.current?.scrollToEnd({ animated: true }));
+    return () => sub.remove();
+  }, []);
   const messages = app.active?.messages ?? [];
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
   const lastUserIndex = messages.map((m) => m.role).lastIndexOf("user");
@@ -48,7 +53,8 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    // App.tsx pads the screen above the keyboard, so no KeyboardAvoidingView here.
+    <View style={{ flex: 1 }}>
       <View style={{ flexDirection: "row", alignItems: "center", padding: 12, gap: 8 }}>
         <Pressable onPress={() => setHistoryOpen(true)} hitSlop={10}>
           <Text style={{ color: t.text, fontSize: 22 }}>☰</Text>
@@ -123,22 +129,43 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
         </Pressable>
       )}
 
-      <View style={{ flexDirection: "row", gap: 8, padding: 10, alignItems: "flex-end" }}>
+      {/* While typing, the message box is the main thing on screen: lift it above the chat. */}
+      <View
+        style={{
+          flexDirection: "row",
+          gap: 8,
+          padding: 10,
+          alignItems: "flex-end",
+          ...(focused && {
+            backgroundColor: t.panel,
+            borderTopWidth: 2,
+            borderColor: t.accent,
+            paddingVertical: 12,
+            elevation: 8,
+            shadowColor: "#000",
+            shadowOpacity: 0.2,
+            shadowRadius: 10,
+            shadowOffset: { width: 0, height: -4 },
+          }),
+        }}
+      >
         <TextInput
           ref={inputRef}
           value={draft}
           onChangeText={setDraft}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           placeholder={`Message ${app.activeCrew?.name ?? "Crewbit"}…`}
           placeholderTextColor={t.muted}
           multiline
           style={{
             flex: 1,
-            maxHeight: 140,
-            minHeight: 44,
+            maxHeight: focused ? 200 : 140,
+            minHeight: focused ? 52 : 44,
             color: t.text,
-            backgroundColor: t.panel,
-            borderColor: t.border,
-            borderWidth: 1,
+            backgroundColor: focused ? t.bg : t.panel,
+            borderColor: focused ? t.accent : t.border,
+            borderWidth: focused ? 2 : 1,
             borderRadius: 14,
             paddingHorizontal: 14,
             paddingTop: 11,
@@ -190,7 +217,7 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
           />
         </SafeAreaView>
       </Modal>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

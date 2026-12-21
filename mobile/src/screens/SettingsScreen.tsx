@@ -1,19 +1,24 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import {
   GitHubStore,
   PROVIDER_TEMPLATES,
+  SEARCH_SERVICES,
   fetchServerInfo,
   listModels,
   newId,
   type GitHubSettings,
   type Provider,
+  type ResearchConfig,
+  type SearchService,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";
 import {
   listFiles,
+  loadResearchConfig,
   pickAndAddFiles,
+  saveResearchConfig,
   removeFile,
   requestCalendar,
   requestTexts,
@@ -28,6 +33,7 @@ export function SettingsScreen({ app, connectors }: { app: CrewbitState; connect
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Settings</Text>
       <Providers app={app} />
+      <WebResearch />
       <Connectors connectors={connectors} />
       <GitHubSync app={app} />
       <RunMode app={app} />
@@ -354,6 +360,78 @@ function RunMode({ app }: { app: CrewbitState }) {
           {status ? <Note>{status}</Note> : null}
         </>
       )}
+    </Section>
+  );
+}
+
+const KEY_FIELD: Record<SearchService, "tavilyKey" | "serperKey" | "braveKey"> = {
+  tavily: "tavilyKey",
+  serper: "serperKey",
+  brave: "braveKey",
+};
+const KEY_LINK: Record<SearchService, string> = {
+  tavily: "https://app.tavily.com",
+  serper: "https://serper.dev",
+  brave: "https://api-dashboard.search.brave.com",
+};
+
+function WebResearch() {
+  const t = useTheme();
+  const [cfg, setCfg] = useState<ResearchConfig | null>(null);
+  useEffect(() => {
+    void loadResearchConfig().then(setCfg);
+  }, []);
+  if (!cfg) return null;
+  const update = (patch: Partial<ResearchConfig>) => {
+    const next = { ...cfg, ...patch };
+    setCfg(next);
+    void saveResearchConfig(next);
+  };
+  const service = SEARCH_SERVICES.find((s) => s.id === cfg.search)!;
+  const keyField = KEY_FIELD[cfg.search];
+  return (
+    <Section title="🌐 Web & research">
+      <Note>
+        Agents with "Search the web" on can search the internet and read pages. Agents with 📚 Research papers &
+        Wikipedia can search 250M+ scholarly papers and Wikipedia. Both work with no setup. Claude agents use
+        Claude's own web search; other agents use the service below.
+      </Note>
+      <Field label="Search service for non-Claude agents">
+        <Row>
+          {SEARCH_SERVICES.map((s) => (
+            <Chip key={s.id} label={s.name} selected={cfg.search === s.id} onPress={() => update({ search: s.id })} />
+          ))}
+        </Row>
+      </Field>
+      <Note>{service.note}</Note>
+      <Field label={`${service.name} API key${service.needsKey ? "" : " (optional)"}`}>
+        <Input
+          value={cfg[keyField] ?? ""}
+          onChangeText={(v) => update({ [keyField]: v.trim() || undefined })}
+          placeholder={service.needsKey ? "Required" : "Empty = free shared allowance"}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </Field>
+      <Pressable onPress={() => void Linking.openURL(KEY_LINK[cfg.search])}>
+        <Text style={{ color: t.accent, fontSize: 13 }}>Get a key at {KEY_LINK[cfg.search].replace("https://", "")} ›</Text>
+      </Pressable>
+      <Field label="OpenAlex key for paper search (optional)">
+        <Input
+          value={cfg.openalexKey ?? ""}
+          onChangeText={(v) => update({ openalexKey: v.trim() || undefined })}
+          placeholder="Empty = free shared allowance"
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </Field>
+      <Note>
+        Without a key, everyone on your network shares a small daily allowance; a free key from openalex.org gives you
+        your own. Keys stay on this phone and are never synced. Search queries and the links agents open are sent to
+        these services, and the phone opens web pages directly.
+      </Note>
     </Section>
   );
 }

@@ -241,15 +241,16 @@ function AgentEditor({
           )}
         </Field>
       )}
-      {claude ? (
+      {provider?.kind !== "local" && (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
-          <Text style={{ color: t.text, flex: 1 }}>Allow web search</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text }}>🌐 Search the web and read pages</Text>
+            <Text style={{ color: t.muted, fontSize: 12 }}>
+              {claude ? "Claude's built-in search" : "Uses the service in Settings → Web & research"}
+            </Text>
+          </View>
           <Switch value={a.webSearch} onValueChange={(v) => set("webSearch", v)} />
         </View>
-      ) : (
-        <Text style={{ color: t.muted, fontSize: 13, marginBottom: 20 }}>
-          Web search and thinking effort are available for Claude agents only.
-        </Text>
       )}
       {provider?.kind !== "local" && (
         <Field label="Connectors this agent may use (read-only)">

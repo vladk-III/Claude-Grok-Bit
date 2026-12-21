@@ -207,7 +207,15 @@ export function ChatView({
           rows={1}
           placeholder={`Message ${crew?.name ?? "Crewbit"}…`}
           onChange={(e) => setDraft(e.target.value)}
-          onFocus={() => onTypingChange?.(true)}
+          onFocus={() => {
+            onTypingChange?.(true);
+            // Once the keyboard is up, show the newest message just above the box.
+            setTimeout(() => {
+              const el = scrollRef.current;
+              if (el) el.scrollTop = el.scrollHeight;
+              inputRef.current?.scrollIntoView({ block: "nearest" });
+            }, 350);
+          }}
           onBlur={() => onTypingChange?.(false)}
           enterKeyHint={variant === "mobile" ? "send" : undefined}
           onKeyDown={(e) => {

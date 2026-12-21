@@ -44,10 +44,16 @@ export async function anthropicTurn(input: TurnInput): Promise<TurnResult> {
     eager_input_streaming: true,
   }));
   if (agent.webSearch) {
+    // Search plus fetch, so Claude can read the pages it finds (fetch only opens
+    // links already in the conversation).
+    const basic = BASIC_WEB_SEARCH_MODELS.has(agent.model);
     tools.push(
-      BASIC_WEB_SEARCH_MODELS.has(agent.model)
+      basic
         ? { type: "web_search_20250305", name: "web_search", max_uses: 5 }
         : { type: "web_search_20260318", name: "web_search", max_uses: 5 },
+      basic
+        ? { type: "web_fetch_20250910", name: "web_fetch", max_uses: 5, max_content_tokens: 30000 }
+        : { type: "web_fetch_20260318", name: "web_fetch", max_uses: 5, max_content_tokens: 30000 },
     );
   }
   const params: Anthropic.Beta.MessageCreateParamsNonStreaming = {
@@ -86,6 +92,15 @@ export async function anthropicTurn(input: TurnInput): Promise<TurnResult> {
         if (block.type === "server_tool_use" && block.name === "web_search") {
           const query = String((block.input as { query?: unknown }).query ?? "");
           if (query) input.onSearch(query);
+        } else if (block.type === "server_tool_use" && block.name === "web_fetch") {
+          const url = String((block.input as { url?: unknown }).url ?? "");
+          let host = url;
+          try {
+            host = new URL(url).hostname.replace(/^www\./, "");
+          } catch {
+            /* keep the raw text */
+          }
+          input.onServerTool?.(`Read ${host || "a web page"}`);
         }
       });
       for await (const event of stream) {

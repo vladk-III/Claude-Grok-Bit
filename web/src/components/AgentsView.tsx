@@ -106,7 +106,7 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
               <div className="muted small">{a.tagline || a.systemPrompt.slice(0, 80)}</div>
               <div className="muted small">
                 {app.providers.find((p) => p.id === a.provider)?.name ?? "Missing provider"} · {a.model}
-                {a.webSearch && isClaude(app.providers, a) ? " · web search" : ""}
+                {a.webSearch && !isLocal(app.providers, a) ? " · 🌐" : ""}
                 {a.connectors?.length ? ` · ${a.connectors.map((id) => CONNECTORS.find((c) => c.id === id)?.icon).join("")}` : ""}
               </div>
             </div>
@@ -117,8 +117,8 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
   );
 }
 
-function isClaude(providers: Provider[], a: Agent): boolean {
-  return providers.find((p) => p.id === a.provider)?.kind === "anthropic";
+function isLocal(providers: Provider[], a: Agent): boolean {
+  return providers.find((p) => p.id === a.provider)?.kind === "local";
 }
 
 function AgentEditor({
@@ -281,13 +281,16 @@ function AgentEditor({
           </select>
         </label>
       )}
-      {claude ? (
+      {provider?.kind !== "local" && (
         <label className="check">
           <input type="checkbox" checked={a.webSearch} onChange={(e) => set("webSearch", e.target.checked)} />
-          Allow web search (for current events and fact-checking)
+          <span>
+            🌐 Search the web and read pages{" "}
+            <span className="muted small">
+              {claude ? "Claude's built-in search" : "uses the service in Settings → Web & research"}
+            </span>
+          </span>
         </label>
-      ) : (
-        <p className="note">Web search and thinking effort are available for Claude agents only.</p>
       )}
       <fieldset className="field">
         <legend>Connectors this agent may use (read-only)</legend>

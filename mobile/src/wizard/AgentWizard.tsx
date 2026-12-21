@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, Switch, Text, View } from "react-native";
 import {
+  CONNECTORS,
   AGENT_COLORS,
   AGENT_EMOJIS,
   AGENT_ROLES,
@@ -164,10 +165,30 @@ export function AgentWizard({
         return (
           <>
             <PickCard wide onPress={() => setStep(1)} icon={a.emoji} iconBg={a.color} title={a.name} subtitle={`${a.tagline ? a.tagline + "\n" : ""}${provider?.name} · ${a.model}  (tap to edit)`} />
-            {claude && (
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                <Text style={{ color: t.text }}>Allow web search</Text>
-                <Switch value={a.webSearch} onValueChange={(v) => set("webSearch", v)} />
+            {provider?.kind === "local" ? (
+              <Text style={{ color: t.muted }}>On-device models answer from what they know: they can't use tools.</Text>
+            ) : (
+              <View style={{ gap: 4, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+                <Text style={{ color: t.text, fontWeight: "700", marginBottom: 4 }}>Tools</Text>
+                <ToolSwitch
+                  label="🌐 Search the web and read pages"
+                  hint={claude ? "Claude's built-in search" : "Settings → Web & research"}
+                  value={a.webSearch}
+                  onChange={(v) => set("webSearch", v)}
+                />
+                {CONNECTORS.filter((c) => c.platforms.includes("android")).map((c) => {
+                  const on = a.connectors?.includes(c.id) ?? false;
+                  return (
+                    <ToolSwitch
+                      key={c.id}
+                      label={`${c.icon} ${c.toggleLabel ?? `Can read your ${c.name.toLowerCase()}`}`}
+                      value={on}
+                      onChange={(v) =>
+                        set("connectors", v ? [...(a.connectors ?? []), c.id] : (a.connectors ?? []).filter((x) => x !== c.id))
+                      }
+                    />
+                  );
+                })}
               </View>
             )}
           </>
@@ -215,6 +236,19 @@ export function AgentCreated({ agent, onChat, onCrew, onDone }: { agent: Agent; 
         <Button title={`👥 Put ${agent.name} in a crew`} onPress={onCrew} />
         <Button title="Back to agents" onPress={onDone} />
       </View>
+    </View>
+  );
+}
+
+function ToolSwitch({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 4 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: t.text }}>{label}</Text>
+        {hint && <Text style={{ color: t.muted, fontSize: 12 }}>{hint}</Text>}
+      </View>
+      <Switch value={value} onValueChange={onChange} />
     </View>
   );
 }

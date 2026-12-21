@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
 import { ChatView } from "../components/ChatView";
@@ -37,10 +37,12 @@ export function MobileShell({ app }: { app: CrewbitState }) {
   // Hide the tab bar while typing, so the keyboard leaves room for the chat.
   const [typing, setTyping] = useState(false);
 
+  useKeyboardAwareHeight();
+
   const title = tab === "chat" ? app.active?.title ?? "New chat" : ALL_TABS.find((t) => t.id === tab)!.label;
 
   return (
-    <div className="m-app">
+    <div className={`m-app${typing ? " kb-open" : ""}`}>
       <header className="m-header">
         {tab === "chat" ? (
           <button className="m-icon" aria-label="Your chats" onClick={() => setChatsOpen(true)}>
@@ -127,4 +129,32 @@ export function MobileShell({ app }: { app: CrewbitState }) {
       )}
     </div>
   );
+}
+
+/**
+ * Keep the app exactly as tall as the part of the screen the keyboard leaves
+ * free, so the message box sits right above the keyboard. Browsers that honour
+ * `interactive-widget=resizes-content` (Chrome on Android) already shrink the
+ * page; this covers the rest (Safari, Samsung Internet, older Chrome), which
+ * only shrink the visual viewport and pan the page under the keyboard.
+ */
+function useKeyboardAwareHeight() {
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    const apply = () => {
+      root.style.setProperty("--app-h", `${Math.round(vv.height)}px`);
+      // Undo the browser panning the page up to reveal the focused field.
+      if (vv.offsetTop > 0 || window.scrollY > 0) window.scrollTo(0, 0);
+    };
+    apply();
+    vv.addEventListener("resize", apply);
+    vv.addEventListener("scroll", apply);
+    return () => {
+      vv.removeEventListener("resize", apply);
+      vv.removeEventListener("scroll", apply);
+      root.style.removeProperty("--app-h");
+    };
+  }, []);
 }

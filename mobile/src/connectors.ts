@@ -1,10 +1,23 @@
 // The Android/iOS app's connectors: files the user adds, the phone's own
 // calendars, and (Android only) text messages. All read-only.
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Calendar from "expo-calendar";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { PermissionsAndroid, Platform } from "react-native";
-import { formatLocal, resolveRange, type ConnectorId, type ToolHost } from "@crewbit/shared";
+import { fetch as expoFetch } from "expo/fetch";
+import {
+  RESEARCH_CONFIG_KEY,
+  createResearchTools,
+  formatLocal,
+  parseResearchConfig,
+  resolveRange,
+  withResearch,
+  type ConnectorId,
+  type FetchLike,
+  type ResearchConfig,
+  type ToolHost,
+} from "@crewbit/shared";
 import { searchTexts, smsAvailable } from "../modules/sms-reader";
 
 export interface StoredFile {
@@ -167,7 +180,36 @@ export interface NativeConnectorState {
   texts: boolean;
 }
 
+// ---- web & research (settings stay on this phone, never synced) ---------------
+
+let researchConfig: ResearchConfig = parseResearchConfig(null);
+let researchLoaded: Promise<ResearchConfig> | null = null;
+
+export function loadResearchConfig(): Promise<ResearchConfig> {
+  researchLoaded ??= AsyncStorage.getItem(RESEARCH_CONFIG_KEY)
+    .then((raw) => (researchConfig = parseResearchConfig(raw)))
+    .catch(() => researchConfig);
+  return researchLoaded;
+}
+
+export async function saveResearchConfig(cfg: ResearchConfig): Promise<void> {
+  researchConfig = cfg;
+  researchLoaded = Promise.resolve(cfg);
+  await AsyncStorage.setItem(RESEARCH_CONFIG_KEY, JSON.stringify(cfg));
+}
+
+const nativeResearch = createResearchTools({
+  fetch: ((url, init) => expoFetch(url, init)) as FetchLike,
+  config: loadResearchConfig,
+  // The app's web preview runs in a browser, with the browser's limits.
+  native: Platform.OS !== "web",
+});
+
 export function createNativeToolHost(state: NativeConnectorState): ToolHost {
+  return withResearch(personalHost(state), nativeResearch);
+}
+
+function personalHost(state: NativeConnectorState): ToolHost {
   return {
     available() {
       const ready: ConnectorId[] = [];

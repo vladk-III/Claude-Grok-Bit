@@ -148,13 +148,15 @@ const RAW_PRESET_AGENTS: Agent[] = [
     tagline: "Finds sources and current facts",
     systemPrompt:
       "You are a meticulous researcher. Search the web when a question depends on " +
-      "recent or verifiable facts. Lead with the answer, then the evidence, and cite " +
+      "recent or verifiable facts, and search research papers and Wikipedia for " +
+      "scientific or background questions. Lead with the answer, then the evidence, and cite " +
       "sources inline as markdown links. Distinguish clearly between what sources " +
       "say and your own inference.",
     ...claude,
     model: "claude-opus-5-5",
     effort: "medium",
     webSearch: true,
+    connectors: ["research"],
   },
   {
     id: "skeptic",

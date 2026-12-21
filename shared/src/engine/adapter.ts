@@ -24,6 +24,8 @@ export interface TurnInput {
   onText(text: string): void;
   onThinking(text: string): void;
   onSearch(query: string): void;
+  /** A server-side tool (other than search) ran, e.g. Claude fetching a page. */
+  onServerTool?(label: string): void;
   /** Connector tools this agent may call (empty for none). */
   tools: ToolSpec[];
   /** Validate and run tool calls; results come back in the same order. */

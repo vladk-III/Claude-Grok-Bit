@@ -8,7 +8,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   PROVIDER_TEMPLATES,
+  createResearchTools,
   runCrew,
+  withResearch,
   type FetchLike,
   type Provider,
   type ProviderKind,
@@ -18,6 +20,24 @@ import {
 import { runRequestSchema } from "./schema";
 
 const PORT = Number(process.env.PORT ?? 8787);
+
+// Web search, page reading, research papers and Wikipedia for agents run here.
+// Optional keys: TAVILY_API_KEY, SERPER_API_KEY, BRAVE_API_KEY, OPENALEX_API_KEY.
+const env = process.env;
+const researchTools = withResearch(
+  undefined,
+  createResearchTools({
+    fetch: fetch as unknown as FetchLike,
+    native: true,
+    config: () => ({
+      search: env.SERPER_API_KEY ? "serper" : env.BRAVE_API_KEY && !env.TAVILY_API_KEY ? "brave" : "tavily",
+      tavilyKey: env.TAVILY_API_KEY,
+      serperKey: env.SERPER_API_KEY,
+      braveKey: env.BRAVE_API_KEY,
+      openalexKey: env.OPENALEX_API_KEY,
+    }),
+  }),
+);
 const ACCESS_TOKEN = process.env.CREWBIT_ACCESS_TOKEN ?? "";
 
 /**
@@ -100,7 +120,7 @@ app.post("/api/run", async (req, res) => {
 
   try {
     const request = { ...parsed.data, providers: withServerKeys(parsed.data.providers) };
-    await runCrew(request, emit, abort.signal, fetch as unknown as FetchLike);
+    await runCrew(request, emit, abort.signal, fetch as unknown as FetchLike, { tools: researchTools });
   } catch (err) {
     emit({ type: "error", message: err instanceof Error ? err.message : String(err) });
   }

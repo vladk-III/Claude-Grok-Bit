@@ -11,11 +11,13 @@ import {
 import type { CrewbitState } from "@crewbit/shared/react";
 import { ConnectorsSection } from "./ConnectorsSection";
 import { LocalModelsSection } from "./LocalModelsSection";
+import { ResearchSection } from "./ResearchSection";
 
 export function SettingsView({ app }: { app: CrewbitState }) {
   return (
     <div className="page form">
       <ProvidersSection app={app} />
+      <ResearchSection />
       <ConnectorsSection />
       <LocalModelsSection app={app} />
       <GitHubSection app={app} />

@@ -94,8 +94,12 @@ async function agentTurn(
   emit({ type: "turn_start", turnId, agentId: agent.id, agentName: agent.name, model: agent.model });
 
   // Small on-device models don't use tools reliably, so local agents get none.
+  // "Search the web" is served by Claude's own search and fetch tools for Claude
+  // agents, and by the web_search/web_read tools for everyone else.
+  const connectorIds = [...(agent.connectors ?? []), ...(agent.webSearch && provider?.kind !== "anthropic" ? ["web"] : [])];
   const tools =
-    provider?.kind === "local" || provider?.supportsTools === false ? [] : toolsFor(agent.connectors, options.tools);
+    provider?.kind === "local" || provider?.supportsTools === false ? [] : toolsFor(connectorIds, options.tools);
+  const context = { conversation: view.map((m) => m.text).join("\n") };
   const system = tools.length > 0 ? `${baseSystem}\n\n## Tools\n${TOOL_SAFETY_PROMPT}` : baseSystem;
 
   const runTools = async (calls: ToolCall[]): Promise<ToolOutcome[]> =>
@@ -115,7 +119,7 @@ async function agentTurn(
         }
         const label = spec.label(parsed.data);
         try {
-          const out = await options.tools!.run(call.name, parsed.data);
+          const out = await options.tools!.run(call.name, parsed.data, context);
           emit({ type: "tool", turnId, label, ok: true });
           return { id: call.id, content: clip(out), isError: false };
         } catch (err) {
@@ -144,6 +148,7 @@ async function agentTurn(
         msg.searches = [...(msg.searches ?? []), query];
         emit({ type: "search", turnId, query });
       },
+      onServerTool: (label) => emit({ type: "tool", turnId, label, ok: true }),
       tools,
       runTools,
     };

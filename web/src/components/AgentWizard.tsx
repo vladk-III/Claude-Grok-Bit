@@ -283,30 +283,19 @@ export function AgentWizard({
                 Edit
               </button>
             </div>
-            <details className="extras">
-              <summary>Extras (optional)</summary>
-              {claude && (
-                <>
-                  <label className="check">
-                    <input type="checkbox" checked={a.webSearch} onChange={(e) => set("webSearch", e.target.checked)} />
-                    Allow web search
-                  </label>
-                  {a.model !== "claude-haiku-4-5" && (
-                    <label className="field">
-                      Effort (how hard it thinks)
-                      <select value={a.effort} onChange={(e) => set("effort", e.target.value as Effort)}>
-                        {EFFORTS.map((x) => (
-                          <option key={x} value={x}>
-                            {x}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </>
-              )}
-              {provider?.kind !== "local" &&
-                CONNECTORS.filter((c) => c.platforms.includes("web")).map((c) => (
+            {provider?.kind === "local" ? (
+              <p className="note">On-device models answer from what they know: they can't use tools.</p>
+            ) : (
+              <fieldset className="tools-box">
+                <legend>Tools</legend>
+                <label className="check">
+                  <input type="checkbox" checked={a.webSearch} onChange={(e) => set("webSearch", e.target.checked)} />
+                  <span>
+                    🌐 Search the web and read pages
+                    <span className="muted small"> {claude ? "Claude's built-in search" : "Settings → Web & research"}</span>
+                  </span>
+                </label>
+                {CONNECTORS.filter((c) => c.platforms.includes("web")).map((c) => (
                   <label key={c.id} className="check">
                     <input
                       type="checkbox"
@@ -316,11 +305,27 @@ export function AgentWizard({
                       }
                     />
                     <span>
-                      {c.icon} Can read your {c.name.toLowerCase()}
+                      {c.icon} {c.toggleLabel ?? `Can read your ${c.name.toLowerCase()}`}
                     </span>
                   </label>
                 ))}
-            </details>
+              </fieldset>
+            )}
+            {claude && a.model !== "claude-haiku-4-5" && (
+              <details className="extras">
+                <summary>Extras (optional)</summary>
+                <label className="field">
+                  Effort (how hard it thinks)
+                  <select value={a.effort} onChange={(e) => set("effort", e.target.value as Effort)}>
+                    {EFFORTS.map((x) => (
+                      <option key={x} value={x}>
+                        {x}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </details>
+            )}
           </>
         );
     }

@@ -11,6 +11,8 @@ can research, debate, fact-check and sum up together.
   OpenAI-compatible API. Mix them within one crew.
 - **On-device models.** Download open models from Hugging Face and run them on your phone or
   computer: private, free and offline.
+- **Web and research tools.** Any agent (not only Claude) can search the web and read pages,
+  and search 250M+ research papers (OpenAlex) and Wikipedia. Works with no setup.
 - **Connectors.** Let agents read your files, Google Calendar, Gmail and (on Android) text
   messages. Read-only, and switched on per agent.
 - **Web and mobile.** Install it from the website on any phone, or download the Android app (APK)
@@ -81,7 +83,7 @@ the change on the next sync. **Settings → Backup** downloads everything as one
 
 | Provider | Notes |
 |---|---|
-| Anthropic (Claude) | Web search and thinking effort work only with Claude agents. |
+| Anthropic (Claude) | Claude agents use Claude's own web search; thinking effort works only with Claude agents. |
 | DeepSeek (direct) | Very cheap, but DeepSeek's privacy policy says prompts are stored in China and may be used for training. |
 | Fireworks / DeepInfra / OpenRouter | Host open models such as DeepSeek V4 in the US, so your data doesn't go to DeepSeek. |
 | Ollama | Runs models on your own computer, so nothing leaves it. For the web app, start it with `OLLAMA_ORIGINS=*`. |
@@ -114,6 +116,22 @@ Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-ap
 | Gmail + Google Calendar | ✓ | phone calendar | ✓ |
 | Files | ✓ | ✓ (text files) | ✓ |
 | Text messages | – | ✓ | not possible |
+
+## Web search and research
+
+Turn on **Search the web** (and **Research papers & Wikipedia**) for an agent in its setup
+wizard's **Tools** box or under **Agents**. Settings → **Web & research** picks the service.
+
+| Tool | How it works |
+|---|---|
+| Web search, read a page | Claude agents: Claude's built-in search and fetch. Other agents: [Tavily](https://tavily.com) by default (works without a key on a small shared hourly allowance; a free key gives 1,000 searches a month), or Serper (Google results) or Brave (phone app only) with your own key. |
+| Research papers | [OpenAlex](https://openalex.org): search by topic, year and citations, read abstracts, find open-access PDFs. An optional free key gives you your own daily allowance. |
+| Wikipedia | Search and read articles in any language. |
+
+Agents can only open links that came from a search result or the conversation, never private
+or local addresses, and are told never to put your private data (texts, emails, files) into a
+search. Search keys stay on the device, like your AI keys. For the optional server, set
+`TAVILY_API_KEY`, `SERPER_API_KEY`, `BRAVE_API_KEY` or `OPENALEX_API_KEY` in `.env`.
 
 ## Connectors
 

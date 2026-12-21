@@ -22,7 +22,7 @@ export const AGENT_STEPS: WizardStep[] = [
 ];
 
 /** Starting points for the first step: tap one and the rest is filled in. */
-export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | "systemPrompt" | "webSearch"> & {
+export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | "systemPrompt" | "webSearch" | "connectors"> & {
   id: string;
 })[] = [
   {
@@ -32,7 +32,8 @@ export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | 
     color: "#3b82f6",
     tagline: "Friendly all-rounder",
     systemPrompt: "You are a friendly, capable assistant. Answer clearly and concisely, and ask a short question when a request is ambiguous.",
-    webSearch: false,
+    webSearch: true,
+    connectors: [],
   },
   {
     id: "researcher",
@@ -42,6 +43,7 @@ export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | 
     tagline: "Finds sources and current facts",
     systemPrompt: "You are a careful researcher. Search for current, reliable sources, cite them, and say plainly when something is uncertain or disputed.",
     webSearch: true,
+    connectors: ["research"],
   },
   {
     id: "critic",
@@ -50,7 +52,8 @@ export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | 
     color: "#a855f7",
     tagline: "Finds the holes in an argument",
     systemPrompt: "You are a constructive critic. Point out weak assumptions, missing evidence and risks in what was said, then suggest how to fix them. Be direct but fair.",
-    webSearch: false,
+    webSearch: true,
+    connectors: [],
   },
   {
     id: "writer",
@@ -60,6 +63,7 @@ export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | 
     tagline: "Drafts and polishes text",
     systemPrompt: "You are a skilled writer and editor. Write in plain, vivid language, match the requested tone, and keep it tight.",
     webSearch: false,
+    connectors: [],
   },
   {
     id: "coder",
@@ -68,7 +72,8 @@ export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | 
     color: "#64748b",
     tagline: "Writes and reviews code",
     systemPrompt: "You are a senior software engineer. Write correct, readable code with brief explanations, and point out edge cases and bugs.",
-    webSearch: false,
+    webSearch: true,
+    connectors: [],
   },
   {
     id: "coach",
@@ -78,6 +83,7 @@ export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | 
     tagline: "Plans, motivates, keeps you on track",
     systemPrompt: "You are an encouraging coach. Help the user set clear goals, break them into small next steps, and check in on progress.",
     webSearch: false,
+    connectors: [],
   },
 ];
 
@@ -128,7 +134,7 @@ export function firstIncompleteStep(steps: WizardStep[], issue: (step: string) =
 /** Applies a role template to an agent, keeping its id, provider and model. */
 export function applyRole(a: Agent, roleId: string | null): Agent {
   const role = AGENT_ROLES.find((r) => r.id === roleId);
-  if (!role) return { ...a, name: "", emoji: "🤖", color: "#64748b", tagline: "", systemPrompt: "", webSearch: false };
+  if (!role) return { ...a, name: "", emoji: "🤖", color: "#64748b", tagline: "", systemPrompt: "", webSearch: true, connectors: [] };
   const { id: _id, ...fields } = role;
   return { ...a, ...fields };
 }

@@ -1,7 +1,7 @@
 // Guided, one-question-at-a-time flow for the app. "Next" stays locked (and
 // says why) until the step has what it needs; finished steps stay tappable.
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import type { WizardStep } from "@crewbit/shared";
 import { Button, useTheme } from "../ui";
 
@@ -31,7 +31,8 @@ export function Wizard({
   const reachable = (i: number) => steps.slice(0, i).every((s) => issue(s.id) === null);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    // App.tsx pads the screen above the keyboard, so no KeyboardAvoidingView here.
+    <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Text style={{ color: t.text, fontSize: 22, fontWeight: "700" }}>{title}</Text>
@@ -98,7 +99,7 @@ export function Wizard({
           </View>
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

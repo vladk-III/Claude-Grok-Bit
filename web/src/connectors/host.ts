@@ -1,11 +1,16 @@
 // The web app's ToolHost: which connectors are ready, and how to run their tools.
-import type { ConnectorId, ToolHost } from "@crewbit/shared";
+import { withResearch, type ConnectorId, type ToolHost } from "@crewbit/shared";
 import { filesTool, listFiles } from "./files";
+import { webResearch } from "./research";
 import { GOOGLE_SCOPES, calendarEvents, getToken, gmailRead, gmailSearch, hasScope } from "./google";
 
 const [CALENDAR_SCOPE, GMAIL_SCOPE] = GOOGLE_SCOPES;
 
 export function createWebToolHost(state: { fileCount: number }): ToolHost {
+  return withResearch(personalHost(state), webResearch);
+}
+
+function personalHost(state: { fileCount: number }): ToolHost {
   return {
     available() {
       const ready: ConnectorId[] = [];
