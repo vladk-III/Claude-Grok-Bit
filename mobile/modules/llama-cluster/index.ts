@@ -57,6 +57,8 @@ interface LlamaClusterNative {
     messages: { role: string; content: string }[],
     maxTokens: number,
     temperature: number,
+    /** GBNF grammar the reply must match, or null for free text. */
+    grammar: string | null,
   ): Promise<{ inputTokens: number; outputTokens: number }>;
   stop(): void;
   discover(timeoutMs: number): Promise<ClusterPeer[]>;

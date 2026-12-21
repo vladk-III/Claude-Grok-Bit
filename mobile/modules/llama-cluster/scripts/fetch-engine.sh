@@ -8,8 +8,12 @@ SUBDIR=local_plugins/llama_flutter_android/android/src/main/cpp
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$HERE/android/src/main/cpp"
-if [ -f "$DEST/.rev" ] && [ "$(cat "$DEST/.rev")" = "$REV" ] && [ -f "$DEST/jni_wrapper.cpp" ]; then
-  echo "Engine already at $REV"
+PATCHES="$HERE/scripts/patches"
+# Crewbit's own changes (grammar-constrained replies) are applied on top; the
+# marker includes them so editing a patch triggers a fresh fetch.
+STAMP="$REV+$(cat "$PATCHES"/*.patch | cksum | cut -d' ' -f1)"
+if [ -f "$DEST/.rev" ] && [ "$(cat "$DEST/.rev")" = "$STAMP" ] && [ -f "$DEST/jni_wrapper.cpp" ]; then
+  echo "Engine already at $STAMP"
   exit 0
 fi
 
@@ -25,5 +29,8 @@ GIT_LFS_SKIP_SMUDGE=1 git -C "$TMP" checkout -q FETCH_HEAD
 rm -rf "$DEST"
 mkdir -p "$(dirname "$DEST")"
 cp -R "$TMP/$SUBDIR" "$DEST"
-echo "$REV" > "$DEST/.rev"
+for p in "$PATCHES"/*.patch; do
+  patch -d "$DEST" -p1 --forward --quiet < "$p"
+done
+echo "$STAMP" > "$DEST/.rev"
 echo "Fetched engine $REV into $DEST ($(du -sh "$DEST" | cut -f1))"

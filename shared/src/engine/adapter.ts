@@ -30,6 +30,10 @@ export interface TurnInput {
   tools: ToolSpec[];
   /** Validate and run tool calls; results come back in the same order. */
   runTools(calls: ToolCall[]): Promise<ToolOutcome[]>;
+  /** Longest reply in tokens (default: the provider's). */
+  maxTokens?: number;
+  /** Sampling temperature (default: the provider's). */
+  temperature?: number;
 }
 
 export interface ToolCall {

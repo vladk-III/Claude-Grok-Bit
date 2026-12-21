@@ -22,7 +22,7 @@ export const AGENT_STEPS: WizardStep[] = [
 ];
 
 /** Starting points for the first step: tap one and the rest is filled in. */
-export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | "systemPrompt" | "webSearch" | "connectors"> & {
+export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | "systemPrompt" | "webSearch" | "connectors" | "scout"> & {
   id: string;
 })[] = [
   {
@@ -44,6 +44,19 @@ export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | 
     systemPrompt: "You are a careful researcher. Search for current, reliable sources, cite them, and say plainly when something is uncertain or disputed.",
     webSearch: true,
     connectors: ["research"],
+  },
+  {
+    id: "scout",
+    name: "Scout",
+    emoji: "🔭",
+    color: "#0ea5e9",
+    tagline: "Looks things up for the whole crew",
+    systemPrompt:
+      "You are the crew's scout. Your job is to find facts, not to give opinions. Report what your sources say as short bullet points, " +
+      "cite each one like [1], include exact numbers, names and dates, and note when sources disagree or are missing. Leave analysis to the others.",
+    webSearch: true,
+    connectors: ["research"],
+    scout: true,
   },
   {
     id: "critic",
@@ -88,7 +101,7 @@ export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | 
 ];
 
 export const AGENT_COLORS = ["#f97316", "#3b82f6", "#a855f7", "#10b981", "#ec4899", "#eab308", "#ef4444", "#64748b"];
-export const AGENT_EMOJIS = ["🤖", "🙂", "🔎", "🧐", "✍️", "💻", "🧭", "🎨", "⚖️", "📚", "🧪", "💡"];
+export const AGENT_EMOJIS = ["🤖", "🙂", "🔎", "🔭", "🧐", "✍️", "💻", "🧭", "🎨", "⚖️", "📚", "🧪", "💡"];
 
 export const MIN_PROMPT_LENGTH = 15;
 
@@ -134,9 +147,9 @@ export function firstIncompleteStep(steps: WizardStep[], issue: (step: string) =
 /** Applies a role template to an agent, keeping its id, provider and model. */
 export function applyRole(a: Agent, roleId: string | null): Agent {
   const role = AGENT_ROLES.find((r) => r.id === roleId);
-  if (!role) return { ...a, name: "", emoji: "🤖", color: "#64748b", tagline: "", systemPrompt: "", webSearch: true, connectors: [] };
+  if (!role) return { ...a, name: "", emoji: "🤖", color: "#64748b", tagline: "", systemPrompt: "", webSearch: true, connectors: [], scout: false };
   const { id: _id, ...fields } = role;
-  return { ...a, ...fields };
+  return { ...a, scout: false, ...fields };
 }
 
 /** Whether a provider still needs an API key before its agents can answer. */

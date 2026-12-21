@@ -170,7 +170,9 @@ let loadedClusterKey = "";
 
 export function createNativeLocalRuntime(): LocalRuntime {
   return {
-    generate({ model, messages, signal, onText, onThinking }) {
+    contextTokens: CONTEXT_SIZE,
+    grammar: true,
+    generate({ model, messages, signal, onText, onThinking, maxTokens, temperature, grammar }) {
       const run = async () => {
         const engine = llama;
         if (!engine) throw new Error("On-device models need the Crewbit Android app.");
@@ -187,7 +189,7 @@ export function createNativeLocalRuntime(): LocalRuntime {
         const stop = () => engine.stop();
         signal.addEventListener("abort", stop);
         try {
-          return await engine.generate(id, messages, 1024, 0.7);
+          return await engine.generate(id, messages, maxTokens ?? 1024, temperature ?? 0.7, grammar ?? null);
         } finally {
           sub.remove();
           signal.removeEventListener("abort", stop);

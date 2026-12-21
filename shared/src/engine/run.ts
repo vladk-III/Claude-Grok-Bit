@@ -11,9 +11,12 @@ import {
   type TurnResult,
 } from "./adapter";
 import { anthropicTurn } from "./anthropic";
-import { localTurn, type LocalRuntime } from "./local";
+import { RESEARCH_TOOL_NAMES } from "../research";
+import { compactTurns, charsFor, SUMMARY_PROMPT } from "./compact";
+import { NO_RUNTIME, type LocalRuntime } from "./local";
+import { scoutTurn, sharedSourcesSince, type Generate } from "./scout";
 import { listOpenAIModels, openaiTurn } from "./openai";
-import { buildSystemPrompt, buildTranscript } from "./transcript";
+import { buildSystemPrompt, buildTranscript, type TranscriptTurn } from "./transcript";
 
 export type Emit = (event: RunEvent) => void;
 
@@ -58,13 +61,18 @@ export async function runCrew(
     );
   };
 
+  // Scouts research first, once per message; everyone else then sees their sources.
+  const scouts = members.filter((a) => a.scout);
+  const rest = members.filter((a) => !a.scout);
+  for (const agent of scouts) await runTurn(agent, history, "member");
+
   if (req.crew.mode === "parallel") {
     const snapshot = [...history];
-    await Promise.all(members.map((a) => runTurn(a, snapshot, "member")));
+    await Promise.all(rest.map((a) => runTurn(a, snapshot, "member")));
   } else {
     const rounds = req.crew.mode === "roundtable" ? req.crew.rounds : 1;
     for (let r = 0; r < rounds; r++) {
-      for (const agent of members) await runTurn(agent, history, "member");
+      for (const agent of rest) await runTurn(agent, history, "member");
     }
   }
   if (synthesizer) await runTurn(synthesizer, history, "synthesizer");
@@ -93,12 +101,16 @@ async function agentTurn(
   };
   emit({ type: "turn_start", turnId, agentId: agent.id, agentName: agent.name, model: agent.model });
 
-  // Small on-device models don't use tools reliably, so local agents get none.
   // "Search the web" is served by Claude's own search and fetch tools for Claude
   // agents, and by the web_search/web_read tools for everyone else.
   const connectorIds = [...(agent.connectors ?? []), ...(agent.webSearch && provider?.kind !== "anthropic" ? ["web"] : [])];
-  const tools =
-    provider?.kind === "local" || provider?.supportsTools === false ? [] : toolsFor(connectorIds, options.tools);
+  // Small on-device models (and servers without tool support) can't call tools
+  // reliably. They get no tool definitions; instead the app runs research for
+  // them step by step (see scout.ts).
+  const stepwise = provider?.kind === "local" || provider?.supportsTools === false;
+  const granted = toolsFor(connectorIds, options.tools);
+  const tools = stepwise ? [] : granted;
+  const researchTools = stepwise ? granted.filter((t) => (RESEARCH_TOOL_NAMES as readonly string[]).includes(t.name)) : [];
   const context = { conversation: view.map((m) => m.text).join("\n") };
   const system = tools.length > 0 ? `${baseSystem}\n\n## Tools\n${TOOL_SAFETY_PROMPT}` : baseSystem;
 
@@ -152,12 +164,13 @@ async function agentTurn(
       tools,
       runTools,
     };
-    result =
-      provider.kind === "anthropic"
+    result = stepwise
+      ? await stepwiseTurn(input, options, researchTools, !agent.scout && sharedSourcesSince(view), context, (label, ok) =>
+          emit({ type: "tool", turnId, label, ok }),
+        )
+      : provider.kind === "anthropic"
         ? await anthropicTurn(input)
-        : provider.kind === "local"
-          ? await localTurn(input, options.local)
-          : await openaiTurn(input);
+        : await openaiTurn(input);
     msg.text = msg.text.trimEnd();
     if (result.stopReason === "max_tokens") {
       emit({ type: "error", turnId, message: "Reply was cut off at the output limit." });
@@ -172,6 +185,119 @@ async function agentTurn(
   msg.outputTokens = result.outputTokens;
   emit({ type: "turn_end", turnId, ...result });
   return msg;
+}
+
+/** Context assumed for small models (prompt + reply), and the reply's share. */
+const SMALL_CONTEXT_TOKENS = 4096;
+const SMALL_ANSWER_TOKENS = 1024;
+
+/**
+ * A turn for models without tool calling: the chat is compacted to fit the
+ * model's context, and research (if the agent has it) runs step by step.
+ */
+async function stepwiseTurn(
+  input: TurnInput,
+  options: RunOptions,
+  researchTools: TurnInput["tools"],
+  othersShared: boolean,
+  context: { conversation: string },
+  onTool: (label: string, ok: boolean) => void,
+): Promise<TurnResult> {
+  const local = input.provider.kind === "local";
+  if (local && !options.local) throw new ProviderError(NO_RUNTIME);
+  const generate = makeGenerate(input, options.local);
+  const contextTokens = (local ? options.local?.contextTokens : undefined) ?? SMALL_CONTEXT_TOKENS;
+  const answerTokens = Math.min(SMALL_ANSWER_TOKENS, Math.floor(contextTokens / 4));
+  const budget = charsFor(contextTokens - answerTokens) - 200;
+  const research = researchTools.length > 0 && !othersShared;
+  let usage = { inputTokens: 0, outputTokens: 0 };
+
+  // Old turns become a short summary written by the same model (cached), so
+  // long chats keep working on a 4K-token context.
+  const summarize = async (text: string) => {
+    const r = await generate({
+      system: SUMMARY_PROMPT,
+      messages: [{ role: "user", content: text }],
+      maxTokens: 220,
+      temperature: 0,
+    });
+    usage = { inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
+    return r.text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+  };
+  const chatBudget = Math.floor((budget - input.system.length) * (research ? 0.5 : 1));
+  const { turns, compacted } = await compactTurns(input.messages, Math.max(1200, chatBudget), summarize);
+  if (compacted) input.onThinking("Summarized earlier messages to fit this model's memory.\n");
+
+  if (research) {
+    const r = await scoutTurn({
+      agent: input.agent,
+      system: input.system,
+      turns,
+      tools: researchTools,
+      runTool: async (name, args) => {
+        const spec = researchTools.find((t) => t.name === name);
+        const parsed = spec ? spec.schema.safeParse(args) : null;
+        if (!parsed?.success) throw new Error(`Bad input for ${name}`);
+        return clip(await options.tools!.run(name, parsed.data, context));
+      },
+      onTool,
+      generate,
+      onText: input.onText,
+      onThinking: input.onThinking,
+      signal: input.signal,
+      budget,
+      answerTokens,
+      alwaysSearch: !!input.agent.scout,
+      noThink: /qwen3/i.test(input.agent.model),
+    });
+    return { stopReason: r.stopReason, inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
+  }
+
+  const final = await generate({
+    system: input.system,
+    messages: turns,
+    maxTokens: answerTokens,
+    onText: input.onText,
+    onThinking: input.onThinking,
+  });
+  return { stopReason: "end_turn", inputTokens: usage.inputTokens + final.inputTokens, outputTokens: usage.outputTokens + final.outputTokens };
+}
+
+/** One generation on the agent's own model, with optional grammar and length. */
+function makeGenerate(base: TurnInput, runtime: LocalRuntime | undefined): Generate {
+  return async (req) => {
+    let text = "";
+    const onText = (t: string) => {
+      text += t;
+      req.onText?.(t);
+    };
+    const onThinking = req.onThinking ?? (() => {});
+    if (base.provider.kind === "local") {
+      if (!runtime) throw new ProviderError(NO_RUNTIME);
+      const u = await runtime.generate({
+        model: base.agent.model,
+        messages: [{ role: "system", content: req.system }, ...(req.messages as TranscriptTurn[])],
+        signal: base.signal,
+        onText,
+        onThinking,
+        maxTokens: req.maxTokens,
+        temperature: req.temperature,
+        grammar: req.grammar,
+      });
+      return { text, ...u };
+    }
+    const r = await openaiTurn({
+      ...base,
+      system: req.system,
+      messages: req.messages,
+      tools: [],
+      maxTokens: req.maxTokens,
+      temperature: req.temperature,
+      onText,
+      onThinking,
+    });
+    return { text, inputTokens: r.inputTokens, outputTokens: r.outputTokens };
+  };
 }
 
 /** Long tool output is cut with a visible note, so the model knows it's partial. */

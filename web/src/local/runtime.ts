@@ -252,7 +252,7 @@ export async function downloadModel(
 
 export function createLocalRuntime(): LocalRuntime {
   return {
-    async generate({ model, messages, signal, onText, onThinking }) {
+    async generate({ model, messages, signal, onText, onThinking, maxTokens }) {
       const entry = downloadedModels().find((m) => m.id === model);
       if (!entry) throw new Error(`${model} isn't downloaded on this device. Download it in Settings → On-device models.`);
       const { device } = await detectDevice();
@@ -267,7 +267,7 @@ export function createLocalRuntime(): LocalRuntime {
       signal.addEventListener("abort", stop);
       try {
         return await call(
-          { type: "generate", id, model, dtype: entry.dtype, device, messages, maxNewTokens: 2048, hfToken: hfToken() },
+          { type: "generate", id, model, dtype: entry.dtype, device, messages, maxNewTokens: maxTokens ?? 2048, hfToken: hfToken() },
           (m) => {
             if (m.type === "token") feed(m.text);
           },

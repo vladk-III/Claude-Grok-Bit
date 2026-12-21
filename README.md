@@ -128,6 +128,32 @@ wizard's **Tools** box or under **Agents**. Settings → **Web & research** pick
 | Research papers | [OpenAlex](https://openalex.org): search by topic, year and citations, read abstracts, find open-access PDFs. An optional free key gives you your own daily allowance. |
 | Wikipedia | Search and read articles in any language. |
 
+### On-device and phone-cluster agents
+
+Small models can't call tools reliably, so for them the app runs the research itself, step by
+step, and asks the model only tiny questions with fixed answers:
+
+1. **Plan:** "Should you look something up?" → `WEB: tesla q3 deliveries`, `PAPERS: …`, `WIKI: …` or `NONE`.
+2. **Next step** (up to 3 searches or page reads): `READ 2`, another search, or `ENOUGH`.
+3. **Answer** from compact notes: pages are cut down to the passages that match the question,
+   sources are numbered, and the app adds the real links under the reply (small models often
+   get URLs wrong).
+
+In the Android app the answers are locked to that format with a llama.cpp grammar, so the model
+can't get it wrong. The web app can't enforce one, so it reads the reply loosely and falls back
+to searching the words of your message. The same loop serves providers marked as having no tool
+support, such as PrivateLM.
+
+**Crew scout.** Mark one agent as a scout (or pick the **Scout** role in the wizard): it answers
+first on every message, always looks things up, and posts numbered sources. The rest of the
+crew reads those instead of each searching again, which matters when every search costs a
+small model several seconds.
+
+**Fitting a small context.** On-device models have about 4,096 tokens for prompt and reply.
+When a chat outgrows that, older messages are replaced by a short summary written by the same
+model (cached, and extended rather than redone as the chat grows), and the newest messages stay
+word for word.
+
 Agents can only open links that came from a search result or the conversation, never private
 or local addresses, and are told never to put your private data (texts, emails, files) into a
 search. Search keys stay on the device, like your AI keys. For the optional server, set

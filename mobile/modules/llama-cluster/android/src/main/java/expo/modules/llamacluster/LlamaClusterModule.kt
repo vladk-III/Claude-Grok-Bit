@@ -139,7 +139,7 @@ class LlamaClusterModule : Module() {
          * Streams a reply: each token arrives as an "onToken" event tagged with
          * [requestId]; the promise resolves when generation ends.
          */
-        AsyncFunction("generate") { requestId: String, messages: List<Map<String, String>>, maxTokens: Int, temperature: Double, promise: Promise ->
+        AsyncFunction("generate") { requestId: String, messages: List<Map<String, String>>, maxTokens: Int, temperature: Double, grammar: String?, promise: Promise ->
             val path = loadedPath
             if (path == null) {
                 promise.reject("NOT_LOADED", "No model is loaded", null)
@@ -158,6 +158,8 @@ class LlamaClusterModule : Module() {
                 try {
                     // Each request is a fresh conversation (Crewbit resends history).
                     Native.nativeClearContext()
+                    // Optional GBNF grammar: forces the reply into an exact format.
+                    Native.nativeSetGrammar(grammar)
                     Native.nativeGenerate(
                         prompt, null, maxTokens.toLong(), temperature,
                         0.9, 40L, 0.05, 1.0, 1.1, 0.0, 0.0, 64L, 0L, 5.0, 0.1, -1L, false

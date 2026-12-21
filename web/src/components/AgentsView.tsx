@@ -8,6 +8,11 @@ import {
   type Agent,
   type Effort,
   type Provider,
+  connectorsFor,
+  isStepwise,
+  SCOUT_HINT,
+  SCOUT_LABEL,
+  webSearchHint,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedModels } from "../local/runtime";
@@ -47,7 +52,14 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
         onChat={() => {
           const solo = app.crews.find((c) => c.agentIds.length === 1 && c.agentIds[0] === created.id);
           const crewId = solo?.id ?? newId("crew");
-          if (!solo) app.saveCrew({ id: crewId, name: `Just ${created.name}`, agentIds: [created.id], mode: "relay", rounds: 1 });
+          if (!solo)
+            app.saveCrew({
+              id: crewId,
+              name: `Just ${created.name}`,
+              agentIds: [created.id],
+              mode: "relay",
+              rounds: 1,
+            });
           app.newConversation(crewId);
           setCreated(null);
           nav.go("chat");
@@ -84,8 +96,7 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
     <div className="page">
       <div className="page-head">
         <p className="muted">
-          Agents are personas: a system prompt plus a model. Combine them into crews to have them work
-          together.
+          Agents are personas: a system prompt plus a model. Combine them into crews to have them work together.
         </p>
       </div>
       <div className="cards">
@@ -106,8 +117,11 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
               <div className="muted small">{a.tagline || a.systemPrompt.slice(0, 80)}</div>
               <div className="muted small">
                 {app.providers.find((p) => p.id === a.provider)?.name ?? "Missing provider"} · {a.model}
-                {a.webSearch && !isLocal(app.providers, a) ? " · 🌐" : ""}
-                {a.connectors?.length ? ` · ${a.connectors.map((id) => CONNECTORS.find((c) => c.id === id)?.icon).join("")}` : ""}
+                {a.webSearch ? " · 🌐" : ""}
+                {a.scout ? " · 🔭 scout" : ""}
+                {a.connectors?.length
+                  ? ` · ${a.connectors.map((id) => CONNECTORS.find((c) => c.id === id)?.icon).join("")}`
+                  : ""}
               </div>
             </div>
           </button>
@@ -115,10 +129,6 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
       </div>
     </div>
   );
-}
-
-function isLocal(providers: Provider[], a: Agent): boolean {
-  return providers.find((p) => p.id === a.provider)?.kind === "local";
 }
 
 function AgentEditor({
@@ -239,7 +249,9 @@ function AgentEditor({
           ) : provider?.kind === "local" ? (
             <select value={a.model} required onChange={(e) => set("model", e.target.value)}>
               {!downloadedModels().some((m) => m.id === a.model) && (
-                <option value={a.model}>{a.model ? `${a.model} (not downloaded here)` : "Download a model in Settings first"}</option>
+                <option value={a.model}>
+                  {a.model ? `${a.model} (not downloaded here)` : "Download a model in Settings first"}
+                </option>
               )}
               {downloadedModels().map((m) => (
                 <option key={m.id} value={m.id}>
@@ -281,56 +293,59 @@ function AgentEditor({
           </select>
         </label>
       )}
-      {provider?.kind !== "local" && (
+      <label className="check">
+        <input type="checkbox" checked={a.webSearch} onChange={(e) => set("webSearch", e.target.checked)} />
+        <span>
+          🌐 Search the web and read pages <span className="muted small">{webSearchHint(provider)}</span>
+        </span>
+      </label>
+      {(a.webSearch || a.connectors?.includes("research")) && (
         <label className="check">
-          <input type="checkbox" checked={a.webSearch} onChange={(e) => set("webSearch", e.target.checked)} />
+          <input type="checkbox" checked={!!a.scout} onChange={(e) => set("scout", e.target.checked)} />
           <span>
-            🌐 Search the web and read pages{" "}
-            <span className="muted small">
-              {claude ? "Claude's built-in search" : "uses the service in Settings → Web & research"}
-            </span>
+            {SCOUT_LABEL} <span className="muted small">{SCOUT_HINT}</span>
           </span>
         </label>
       )}
       <fieldset className="field">
         <legend>Connectors this agent may use (read-only)</legend>
-        {provider?.kind === "local" ? (
-          <p className="note">On-device models can't use connectors.</p>
-        ) : (
-          <>
-            {CONNECTORS.map((c) => {
-              const webOk = c.platforms.includes("web");
-              const on = a.connectors?.includes(c.id) ?? false;
-              return (
-                <label key={c.id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    onChange={(e) =>
-                      set(
-                        "connectors",
-                        e.target.checked
-                          ? [...(a.connectors ?? []), c.id]
-                          : (a.connectors ?? []).filter((x) => x !== c.id),
-                      )
-                    }
-                  />
-                  <span>
-                    {c.icon} {c.name}{" "}
-                    <span className="muted small">{webOk ? c.description : "Android app only"}</span>
-                  </span>
-                </label>
-              );
-            })}
-            {(a.connectors?.length ?? 0) > 0 && (
-              <p className={`note ${provider?.baseUrl.includes("deepseek.com") ? "warn" : ""}`}>
-                Data these connectors read (emails, events, texts, file contents) is sent to{" "}
-                <strong>{provider?.name ?? "this agent's provider"}</strong> so the agent can answer. Set them up
-                under Settings → Connectors.
-              </p>
-            )}
-          </>
-        )}
+        <>
+          {isStepwise(provider) && (
+            <p className="note">
+              This model can use research tools (run step by step), but not your files, calendar or email.
+            </p>
+          )}
+          {connectorsFor(provider).map((c) => {
+            const webOk = c.platforms.includes("web");
+            const on = a.connectors?.includes(c.id) ?? false;
+            return (
+              <label key={c.id} className="check">
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={(e) =>
+                    set(
+                      "connectors",
+                      e.target.checked
+                        ? [...(a.connectors ?? []), c.id]
+                        : (a.connectors ?? []).filter((x) => x !== c.id),
+                    )
+                  }
+                />
+                <span>
+                  {c.icon} {c.name} <span className="muted small">{webOk ? c.description : "Android app only"}</span>
+                </span>
+              </label>
+            );
+          })}
+          {(a.connectors?.length ?? 0) > 0 && !isStepwise(provider) && (
+            <p className={`note ${provider?.baseUrl.includes("deepseek.com") ? "warn" : ""}`}>
+              Data these connectors read (emails, events, texts, file contents) is sent to{" "}
+              <strong>{provider?.name ?? "this agent's provider"}</strong> so the agent can answer. Set them up under
+              Settings → Connectors.
+            </p>
+          )}
+        </>
       </fieldset>
       <div className="actions">
         <button type="submit" className="btn primary">
@@ -340,11 +355,7 @@ function AgentEditor({
           Cancel
         </button>
         {!isNew && (
-          <button
-            type="button"
-            className="btn danger push"
-            onClick={() => confirm(`Delete ${a.name}?`) && onDelete()}
-          >
+          <button type="button" className="btn danger push" onClick={() => confirm(`Delete ${a.name}?`) && onDelete()}>
             Delete
           </button>
         )}

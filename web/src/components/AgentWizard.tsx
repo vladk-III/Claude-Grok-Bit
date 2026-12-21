@@ -17,6 +17,11 @@ import {
   providerNeedsKey,
   type Agent,
   type Effort,
+  connectorsFor,
+  isStepwise,
+  SCOUT_HINT,
+  SCOUT_LABEL,
+  webSearchHint,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedModels } from "../local/runtime";
@@ -97,7 +102,11 @@ export function AgentWizard({
                 </span>
               </button>
             ))}
-            <button type="button" className={`pick-card dashed ${role === null ? "selected" : ""}`} onClick={() => pickRole(null)}>
+            <button
+              type="button"
+              className={`pick-card dashed ${role === null ? "selected" : ""}`}
+              onClick={() => pickRole(null)}
+            >
               <span className="avatar">✏️</span>
               <span>
                 <strong>From scratch</strong>
@@ -133,7 +142,13 @@ export function AgentWizard({
                     {e}
                   </button>
                 ))}
-                <input className="swatch-input" value={a.emoji} maxLength={4} aria-label="Custom emoji" onChange={(e) => set("emoji", e.target.value)} />
+                <input
+                  className="swatch-input"
+                  value={a.emoji}
+                  maxLength={4}
+                  aria-label="Custom emoji"
+                  onChange={(e) => set("emoji", e.target.value)}
+                />
               </div>
             </div>
             <div className="field">
@@ -153,7 +168,12 @@ export function AgentWizard({
             </div>
             <label className="field">
               One-line description <span className="muted small">(optional)</span>
-              <input value={a.tagline} maxLength={200} placeholder="Shown under its name" onChange={(e) => set("tagline", e.target.value)} />
+              <input
+                value={a.tagline}
+                maxLength={200}
+                placeholder="Shown under its name"
+                onChange={(e) => set("tagline", e.target.value)}
+              />
             </label>
           </>
         );
@@ -169,7 +189,9 @@ export function AgentWizard({
               onChange={(e) => set("systemPrompt", e.target.value)}
             />
             <span className={`small ${a.systemPrompt.trim().length >= MIN_PROMPT_LENGTH ? "ok" : "muted"}`}>
-              {a.systemPrompt.trim().length >= MIN_PROMPT_LENGTH ? "✓ Looks good" : `${a.systemPrompt.trim().length}/${MIN_PROMPT_LENGTH} characters`}
+              {a.systemPrompt.trim().length >= MIN_PROMPT_LENGTH
+                ? "✓ Looks good"
+                : `${a.systemPrompt.trim().length}/${MIN_PROMPT_LENGTH} characters`}
               {" · Tip: say who it is, what it focuses on, and how long its answers should be."}
             </span>
           </label>
@@ -246,11 +268,18 @@ export function AgentWizard({
                     ))}
                   </select>
                 ) : (
-                  <span className="note warn">No on-device models yet. Download one under Settings → On-device models.</span>
+                  <span className="note warn">
+                    No on-device models yet. Download one under Settings → On-device models.
+                  </span>
                 )
               ) : (
                 <span className="inline">
-                  <input list="wizard-models" value={a.model} placeholder="Model id" onChange={(e) => set("model", e.target.value)} />
+                  <input
+                    list="wizard-models"
+                    value={a.model}
+                    placeholder="Model id"
+                    onChange={(e) => set("model", e.target.value)}
+                  />
                   <button type="button" className="btn" onClick={() => void loadModels()}>
                     Load list
                   </button>
@@ -283,25 +312,29 @@ export function AgentWizard({
                 Edit
               </button>
             </div>
-            {provider?.kind === "local" ? (
-              <p className="note">On-device models answer from what they know: they can't use tools.</p>
-            ) : (
-              <fieldset className="tools-box">
-                <legend>Tools</legend>
-                <label className="check">
-                  <input type="checkbox" checked={a.webSearch} onChange={(e) => set("webSearch", e.target.checked)} />
-                  <span>
-                    🌐 Search the web and read pages
-                    <span className="muted small"> {claude ? "Claude's built-in search" : "Settings → Web & research"}</span>
-                  </span>
-                </label>
-                {CONNECTORS.filter((c) => c.platforms.includes("web")).map((c) => (
+            <fieldset className="tools-box">
+              <legend>Tools</legend>
+              <label className="check">
+                <input type="checkbox" checked={a.webSearch} onChange={(e) => set("webSearch", e.target.checked)} />
+                <span>
+                  🌐 Search the web and read pages
+                  <span className="muted small"> {webSearchHint(provider)}</span>
+                </span>
+              </label>
+              {connectorsFor(provider)
+                .filter((c) => c.platforms.includes("web"))
+                .map((c) => (
                   <label key={c.id} className="check">
                     <input
                       type="checkbox"
                       checked={a.connectors?.includes(c.id) ?? false}
                       onChange={(e) =>
-                        set("connectors", e.target.checked ? [...(a.connectors ?? []), c.id] : (a.connectors ?? []).filter((x) => x !== c.id))
+                        set(
+                          "connectors",
+                          e.target.checked
+                            ? [...(a.connectors ?? []), c.id]
+                            : (a.connectors ?? []).filter((x) => x !== c.id),
+                        )
                       }
                     />
                     <span>
@@ -309,8 +342,21 @@ export function AgentWizard({
                     </span>
                   </label>
                 ))}
-              </fieldset>
-            )}
+              {(a.webSearch || a.connectors?.includes("research")) && (
+                <label className="check">
+                  <input type="checkbox" checked={!!a.scout} onChange={(e) => set("scout", e.target.checked)} />
+                  <span>
+                    {SCOUT_LABEL}
+                    <span className="muted small"> {SCOUT_HINT}</span>
+                  </span>
+                </label>
+              )}
+              {isStepwise(provider) && (
+                <p className="note small">
+                  On-device models can't read your files, calendar or email; use a cloud model for those.
+                </p>
+              )}
+            </fieldset>
             {claude && a.model !== "claude-haiku-4-5" && (
               <details className="extras">
                 <summary>Extras (optional)</summary>

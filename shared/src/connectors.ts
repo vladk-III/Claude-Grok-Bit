@@ -301,3 +301,27 @@ export function formatLocal(d: Date): string {
   const day = d.toLocaleDateString("en-US", { weekday: "short" });
   return `${day} ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+/**
+ * Providers whose models can't call tools themselves (on-device models, servers
+ * without tool support). The app runs web search and research for them step by
+ * step instead; connectors that read personal data aren't offered.
+ */
+export function isStepwise(p: { kind: string; supportsTools?: boolean } | undefined): boolean {
+  return p?.kind === "local" || p?.supportsTools === false;
+}
+
+/** Connectors that can be switched on for an agent on this provider. */
+export function connectorsFor(p: { kind: string; supportsTools?: boolean } | undefined): ConnectorInfo[] {
+  return isStepwise(p) ? CONNECTORS.filter((c) => c.id === "research") : CONNECTORS;
+}
+
+/** One-line hint under "Search the web" for this provider. */
+export function webSearchHint(p: { kind: string; supportsTools?: boolean } | undefined): string {
+  if (p?.kind === "anthropic") return "Claude's built-in search";
+  if (isStepwise(p)) return "Step by step: the app searches and reads, your model picks what to open (slower)";
+  return "Uses the service in Settings → Web & research";
+}
+
+export const SCOUT_LABEL = "🔭 Crew scout";
+export const SCOUT_HINT = "In a crew, answers first, always looks things up, and shares numbered sources so the others don't have to search.";

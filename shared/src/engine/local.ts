@@ -7,23 +7,37 @@ export interface LocalMessage {
   content: string;
 }
 
-export interface LocalRuntime {
-  generate(options: {
-    model: string;
-    messages: LocalMessage[];
-    signal: AbortSignal;
-    onText(text: string): void;
-    onThinking(text: string): void;
-  }): Promise<{ inputTokens: number; outputTokens: number }>;
+export interface LocalGenerateOptions {
+  model: string;
+  messages: LocalMessage[];
+  signal: AbortSignal;
+  onText(text: string): void;
+  onThinking(text: string): void;
+  /** Longest reply, in tokens (default: the runtime's own). */
+  maxTokens?: number;
+  /** 0 for the most likely reply (used for short fixed-format answers). */
+  temperature?: number;
+  /**
+   * GBNF grammar the reply must match. Runtimes that can't enforce one (the
+   * web app) ignore it, so callers still parse the reply defensively.
+   */
+  grammar?: string;
 }
 
+export interface LocalRuntime {
+  generate(options: LocalGenerateOptions): Promise<{ inputTokens: number; outputTokens: number }>;
+  /** Context window in tokens (prompt + reply). Defaults to 4096. */
+  contextTokens?: number;
+  /** True when `grammar` is enforced. */
+  grammar?: boolean;
+}
+
+export const NO_RUNTIME =
+  "On-device models run in the web app (including when it's installed on your phone) and the Android app. " +
+  "Pick a cloud provider for this agent here.";
+
 export async function localTurn(input: TurnInput, runtime: LocalRuntime | undefined): Promise<TurnResult> {
-  if (!runtime) {
-    throw new ProviderError(
-      "On-device models run in the web app (including when it's installed on your phone). " +
-        "Pick a cloud provider for this agent here.",
-    );
-  }
+  if (!runtime) throw new ProviderError(NO_RUNTIME);
   const usage = await runtime.generate({
     model: input.agent.model,
     messages: [{ role: "system", content: input.system }, ...input.messages],

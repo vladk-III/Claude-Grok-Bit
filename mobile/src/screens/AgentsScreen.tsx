@@ -1,6 +1,18 @@
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
-import { CLAUDE_MODELS, CONNECTORS, blankAgent, listModels, newId, type Agent, type Effort } from "@crewbit/shared";
+import {
+  CLAUDE_MODELS,
+  SCOUT_HINT,
+  SCOUT_LABEL,
+  blankAgent,
+  connectorsFor,
+  isStepwise,
+  listModels,
+  newId,
+  webSearchHint,
+  type Agent,
+  type Effort,
+} from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedGguf, type GgufModel } from "../local/gguf";
 import type { Nav } from "../nav";
@@ -42,7 +54,14 @@ export function AgentsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
         onChat={() => {
           const solo = app.crews.find((c) => c.agentIds.length === 1 && c.agentIds[0] === created.id);
           const crewId = solo?.id ?? newId("crew");
-          if (!solo) app.saveCrew({ id: crewId, name: `Just ${created.name}`, agentIds: [created.id], mode: "relay", rounds: 1 });
+          if (!solo)
+            app.saveCrew({
+              id: crewId,
+              name: `Just ${created.name}`,
+              agentIds: [created.id],
+              mode: "relay",
+              rounds: 1,
+            });
           app.newConversation(crewId);
           setCreated(null);
           nav.go("chat");
@@ -78,17 +97,32 @@ export function AgentsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Agents</Text>
-      <Text style={{ color: t.muted }}>
-        Personas with their own prompt and model. Pair them up in Crews.
-      </Text>
+      <Text style={{ color: t.muted }}>Personas with their own prompt and model. Pair them up in Crews.</Text>
       <CreateCard title="New agent" subtitle="Guided setup, about 30 seconds" onPress={() => setWizard(true)} />
       {app.agents.map((a) => (
         <Pressable
           key={a.id}
           onPress={() => setEditing(a)}
-          style={{ flexDirection: "row", gap: 12, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}
+          style={{
+            flexDirection: "row",
+            gap: 12,
+            padding: 14,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: t.border,
+            backgroundColor: t.panel,
+          }}
         >
-          <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: a.color, alignItems: "center", justifyContent: "center" }}>
+          <View
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              backgroundColor: a.color,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
             <Text style={{ fontSize: 18 }}>{a.emoji}</Text>
           </View>
           <View style={{ flex: 1 }}>
@@ -166,7 +200,14 @@ function AgentEditor({
             <Pressable
               key={c}
               onPress={() => set("color", c)}
-              style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: c, borderWidth: a.color === c ? 3 : 0, borderColor: t.text }}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 15,
+                backgroundColor: c,
+                borderWidth: a.color === c ? 3 : 0,
+                borderColor: t.text,
+              }}
             />
           ))}
         </Row>
@@ -216,7 +257,12 @@ function AgentEditor({
           {ggufs.length ? (
             <Row>
               {ggufs.map((m) => (
-                <Chip key={m.file} label={m.file.replace(/\.gguf$/i, "")} selected={a.model === m.file} onPress={() => set("model", m.file)} />
+                <Chip
+                  key={m.file}
+                  label={m.file.replace(/\.gguf$/i, "")}
+                  selected={a.model === m.file}
+                  onPress={() => set("model", m.file)}
+                />
               ))}
             </Row>
           ) : (
@@ -227,7 +273,13 @@ function AgentEditor({
         <Field label="Model">
           <View style={{ flexDirection: "row", gap: 8 }}>
             <View style={{ flex: 1 }}>
-              <Input value={a.model} onChangeText={(v) => set("model", v)} autoCapitalize="none" autoCorrect={false} placeholder="Model id" />
+              <Input
+                value={a.model}
+                onChangeText={(v) => set("model", v)}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="Model id"
+              />
             </View>
             <Button title="Load list" onPress={() => void loadModels()} />
           </View>
@@ -241,42 +293,53 @@ function AgentEditor({
           )}
         </Field>
       )}
-      {provider?.kind !== "local" && (
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: t.text }}>🌐 Search the web and read pages</Text>
+          <Text style={{ color: t.muted, fontSize: 12 }}>{webSearchHint(provider)}</Text>
+        </View>
+        <Switch value={a.webSearch} onValueChange={(v) => set("webSearch", v)} />
+      </View>
+      {(a.webSearch || a.connectors?.includes("research")) && (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: t.text }}>🌐 Search the web and read pages</Text>
-            <Text style={{ color: t.muted, fontSize: 12 }}>
-              {claude ? "Claude's built-in search" : "Uses the service in Settings → Web & research"}
-            </Text>
+            <Text style={{ color: t.text }}>{SCOUT_LABEL}</Text>
+            <Text style={{ color: t.muted, fontSize: 12 }}>{SCOUT_HINT}</Text>
           </View>
-          <Switch value={a.webSearch} onValueChange={(v) => set("webSearch", v)} />
+          <Switch value={!!a.scout} onValueChange={(v) => set("scout", v)} />
         </View>
       )}
-      {provider?.kind !== "local" && (
-        <Field label="Connectors this agent may use (read-only)">
-          <Row>
-            {CONNECTORS.map((c) => {
-              const on = a.connectors?.includes(c.id) ?? false;
-              return (
-                <Chip
-                  key={c.id}
-                  label={`${c.icon} ${c.name}${c.platforms.includes("android") ? "" : " (web app)"}`}
-                  selected={on}
-                  onPress={() =>
-                    set("connectors", on ? (a.connectors ?? []).filter((x) => x !== c.id) : [...(a.connectors ?? []), c.id])
-                  }
-                />
-              );
-            })}
-          </Row>
-          {(a.connectors?.length ?? 0) > 0 && (
-            <Text style={{ color: provider?.baseUrl.includes("deepseek.com") ? t.accent : t.muted, fontSize: 12 }}>
-              What these connectors read is sent to {provider?.name ?? "this agent's provider"}. Set them up in Settings →
-              Connectors.
-            </Text>
-          )}
-        </Field>
-      )}
+      <Field label="Connectors this agent may use (read-only)">
+        {isStepwise(provider) && (
+          <Text style={{ color: t.muted, fontSize: 12 }}>
+            This model can use research tools (run step by step), but not your texts, calendar or files.
+          </Text>
+        )}
+        <Row>
+          {connectorsFor(provider).map((c) => {
+            const on = a.connectors?.includes(c.id) ?? false;
+            return (
+              <Chip
+                key={c.id}
+                label={`${c.icon} ${c.name}${c.platforms.includes("android") ? "" : " (web app)"}`}
+                selected={on}
+                onPress={() =>
+                  set(
+                    "connectors",
+                    on ? (a.connectors ?? []).filter((x) => x !== c.id) : [...(a.connectors ?? []), c.id],
+                  )
+                }
+              />
+            );
+          })}
+        </Row>
+        {(a.connectors?.length ?? 0) > 0 && !isStepwise(provider) && (
+          <Text style={{ color: provider?.baseUrl.includes("deepseek.com") ? t.accent : t.muted, fontSize: 12 }}>
+            What these connectors read is sent to {provider?.name ?? "this agent's provider"}. Set them up in Settings →
+            Connectors.
+          </Text>
+        )}
+      </Field>
       <View style={{ gap: 10 }}>
         <Button
           title="Save"

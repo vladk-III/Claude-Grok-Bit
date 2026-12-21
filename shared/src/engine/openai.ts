@@ -94,6 +94,8 @@ export async function openaiTurn(input: TurnInput): Promise<TurnResult> {
         stream: true,
         messages,
         ...(tools.length > 0 && { tools }),
+        ...(input.maxTokens && { max_tokens: input.maxTokens }),
+        ...(input.temperature !== undefined && { temperature: input.temperature }),
       }),
     });
     if (!res.body) throw new ProviderError(`${provider.name} returned no stream.`);

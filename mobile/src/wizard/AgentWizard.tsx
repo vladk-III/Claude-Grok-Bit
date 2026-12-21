@@ -16,6 +16,11 @@ import {
   newId,
   providerNeedsKey,
   type Agent,
+  SCOUT_HINT,
+  SCOUT_LABEL,
+  connectorsFor,
+  isStepwise,
+  webSearchHint,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedGguf } from "../local/gguf";
@@ -63,16 +68,37 @@ export function AgentWizard({
         return (
           <CardGrid>
             {AGENT_ROLES.map((r) => (
-              <PickCard key={r.id} selected={role === r.id} onPress={() => pickRole(r.id)} icon={r.emoji} iconBg={r.color} title={r.name} subtitle={r.tagline} />
+              <PickCard
+                key={r.id}
+                selected={role === r.id}
+                onPress={() => pickRole(r.id)}
+                icon={r.emoji}
+                iconBg={r.color}
+                title={r.name}
+                subtitle={r.tagline}
+              />
             ))}
-            <PickCard dashed selected={role === null} onPress={() => pickRole(null)} icon="✏️" title="From scratch" subtitle="Write your own" />
+            <PickCard
+              dashed
+              selected={role === null}
+              onPress={() => pickRole(null)}
+              icon="✏️"
+              title="From scratch"
+              subtitle="Write your own"
+            />
           </CardGrid>
         );
       case "identity":
         return (
           <>
             <Field label="Name">
-              <Input autoFocus value={a.name} maxLength={60} placeholder="e.g. Trip Planner" onChangeText={(v) => set("name", v)} />
+              <Input
+                autoFocus
+                value={a.name}
+                maxLength={60}
+                placeholder="e.g. Trip Planner"
+                onChangeText={(v) => set("name", v)}
+              />
             </Field>
             <Field label="Emoji">
               <Row>
@@ -89,22 +115,41 @@ export function AgentWizard({
                     accessibilityRole="button"
                     accessibilityLabel={`Colour ${c}`}
                     onPress={() => set("color", c)}
-                    style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c, borderWidth: a.color === c ? 3 : 0, borderColor: t.text }}
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 17,
+                      backgroundColor: c,
+                      borderWidth: a.color === c ? 3 : 0,
+                      borderColor: t.text,
+                    }}
                   />
                 ))}
               </View>
             </Field>
             <Field label="One-line description (optional)">
-              <Input value={a.tagline} maxLength={200} placeholder="Shown under its name" onChangeText={(v) => set("tagline", v)} />
+              <Input
+                value={a.tagline}
+                maxLength={200}
+                placeholder="Shown under its name"
+                onChangeText={(v) => set("tagline", v)}
+              />
             </Field>
           </>
         );
       case "prompt":
         return (
           <Field label={'Instructions (its "system prompt")'}>
-            <Input autoFocus multiline value={a.systemPrompt} placeholder="You are… You answer… You always…" onChangeText={(v) => set("systemPrompt", v)} />
+            <Input
+              autoFocus
+              multiline
+              value={a.systemPrompt}
+              placeholder="You are… You answer… You always…"
+              onChangeText={(v) => set("systemPrompt", v)}
+            />
             <Text style={{ color: promptLen >= MIN_PROMPT_LENGTH ? "#10b981" : t.muted, fontSize: 12 }}>
-              {promptLen >= MIN_PROMPT_LENGTH ? "✓ Looks good" : `${promptLen}/${MIN_PROMPT_LENGTH} characters`} · Say who it is, its focus, and how long answers should be.
+              {promptLen >= MIN_PROMPT_LENGTH ? "✓ Looks good" : `${promptLen}/${MIN_PROMPT_LENGTH} characters`} · Say
+              who it is, its focus, and how long answers should be.
             </Text>
           </Field>
         );
@@ -132,9 +177,21 @@ export function AgentWizard({
               <Field label={`${provider!.name} API key (stays on this phone)`}>
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <View style={{ flex: 1 }}>
-                    <Input value={keyDraft} onChangeText={setKeyDraft} placeholder="Paste your key" secureTextEntry autoCapitalize="none" autoCorrect={false} />
+                    <Input
+                      value={keyDraft}
+                      onChangeText={setKeyDraft}
+                      placeholder="Paste your key"
+                      secureTextEntry
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
                   </View>
-                  <Button title="Save" kind="primary" disabled={!keyDraft.trim()} onPress={() => app.saveProvider({ ...provider!, apiKey: keyDraft.trim() })} />
+                  <Button
+                    title="Save"
+                    kind="primary"
+                    disabled={!keyDraft.trim()}
+                    onPress={() => app.saveProvider({ ...provider!, apiKey: keyDraft.trim() })}
+                  />
                 </View>
               </Field>
             )}
@@ -149,14 +206,25 @@ export function AgentWizard({
                 localIds.length ? (
                   <Row>
                     {localIds.map((m) => (
-                      <Chip key={m} label={m.replace(/\.gguf$/i, "")} selected={a.model === m} onPress={() => set("model", m)} />
+                      <Chip
+                        key={m}
+                        label={m.replace(/\.gguf$/i, "")}
+                        selected={a.model === m}
+                        onPress={() => set("model", m)}
+                      />
                     ))}
                   </Row>
                 ) : (
                   <Text style={{ color: t.accent }}>No models yet. Download one in the Local AI tab.</Text>
                 )
               ) : (
-                <Input value={a.model} onChangeText={(v) => set("model", v)} placeholder="Model id" autoCapitalize="none" autoCorrect={false} />
+                <Input
+                  value={a.model}
+                  onChangeText={(v) => set("model", v)}
+                  placeholder="Model id"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
               )}
             </Field>
           </>
@@ -164,19 +232,34 @@ export function AgentWizard({
       default:
         return (
           <>
-            <PickCard wide onPress={() => setStep(1)} icon={a.emoji} iconBg={a.color} title={a.name} subtitle={`${a.tagline ? a.tagline + "\n" : ""}${provider?.name} · ${a.model}  (tap to edit)`} />
-            {provider?.kind === "local" ? (
-              <Text style={{ color: t.muted }}>On-device models answer from what they know: they can't use tools.</Text>
-            ) : (
-              <View style={{ gap: 4, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
-                <Text style={{ color: t.text, fontWeight: "700", marginBottom: 4 }}>Tools</Text>
-                <ToolSwitch
-                  label="🌐 Search the web and read pages"
-                  hint={claude ? "Claude's built-in search" : "Settings → Web & research"}
-                  value={a.webSearch}
-                  onChange={(v) => set("webSearch", v)}
-                />
-                {CONNECTORS.filter((c) => c.platforms.includes("android")).map((c) => {
+            <PickCard
+              wide
+              onPress={() => setStep(1)}
+              icon={a.emoji}
+              iconBg={a.color}
+              title={a.name}
+              subtitle={`${a.tagline ? a.tagline + "\n" : ""}${provider?.name} · ${a.model}  (tap to edit)`}
+            />
+            <View
+              style={{
+                gap: 4,
+                padding: 12,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: t.border,
+                backgroundColor: t.panel,
+              }}
+            >
+              <Text style={{ color: t.text, fontWeight: "700", marginBottom: 4 }}>Tools</Text>
+              <ToolSwitch
+                label="🌐 Search the web and read pages"
+                hint={webSearchHint(provider)}
+                value={a.webSearch}
+                onChange={(v) => set("webSearch", v)}
+              />
+              {connectorsFor(provider)
+                .filter((c) => c.platforms.includes("android"))
+                .map((c) => {
                   const on = a.connectors?.includes(c.id) ?? false;
                   return (
                     <ToolSwitch
@@ -184,13 +267,23 @@ export function AgentWizard({
                       label={`${c.icon} ${c.toggleLabel ?? `Can read your ${c.name.toLowerCase()}`}`}
                       value={on}
                       onChange={(v) =>
-                        set("connectors", v ? [...(a.connectors ?? []), c.id] : (a.connectors ?? []).filter((x) => x !== c.id))
+                        set(
+                          "connectors",
+                          v ? [...(a.connectors ?? []), c.id] : (a.connectors ?? []).filter((x) => x !== c.id),
+                        )
                       }
                     />
                   );
                 })}
-              </View>
-            )}
+              {(a.webSearch || a.connectors?.includes("research")) && (
+                <ToolSwitch label={SCOUT_LABEL} hint={SCOUT_HINT} value={!!a.scout} onChange={(v) => set("scout", v)} />
+              )}
+              {isStepwise(provider) && (
+                <Text style={{ color: t.muted, fontSize: 12 }}>
+                  On-device models can't read your texts, calendar or files; use a cloud model for those.
+                </Text>
+              )}
+            </View>
           </>
         );
     }
@@ -222,11 +315,30 @@ export function AgentWizard({
 }
 
 /** Right after creating an agent: the obvious next moves, one tap each. */
-export function AgentCreated({ agent, onChat, onCrew, onDone }: { agent: Agent; onChat: () => void; onCrew: () => void; onDone: () => void }) {
+export function AgentCreated({
+  agent,
+  onChat,
+  onCrew,
+  onDone,
+}: {
+  agent: Agent;
+  onChat: () => void;
+  onCrew: () => void;
+  onDone: () => void;
+}) {
   const t = useTheme();
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 }}>
-      <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: agent.color, alignItems: "center", justifyContent: "center" }}>
+      <View
+        style={{
+          width: 84,
+          height: 84,
+          borderRadius: 42,
+          backgroundColor: agent.color,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
         <Text style={{ fontSize: 40 }}>{agent.emoji}</Text>
       </View>
       <Text style={{ color: t.text, fontSize: 22, fontWeight: "700" }}>{agent.name} is ready</Text>
@@ -240,10 +352,28 @@ export function AgentCreated({ agent, onChat, onCrew, onDone }: { agent: Agent; 
   );
 }
 
-function ToolSwitch({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+function ToolSwitch({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 4 }}>
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+        paddingVertical: 4,
+      }}
+    >
       <View style={{ flex: 1 }}>
         <Text style={{ color: t.text }}>{label}</Text>
         {hint && <Text style={{ color: t.muted, fontSize: 12 }}>{hint}</Text>}

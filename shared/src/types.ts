@@ -40,10 +40,15 @@ export interface Agent {
   model: string;
   /** Thinking effort (Claude models only). */
   effort: Effort;
-  /** Let the agent search the web (Claude models only). */
+  /** Let the agent search the web and read pages. */
   webSearch: boolean;
   /** Connectors (see connectors.ts) whose read-only tools this agent may use. */
   connectors?: string[];
+  /**
+   * Crew researcher: answers first on each message, always searches, and shares
+   * numbered sources the rest of the crew can use (so they needn't search again).
+   */
+  scout?: boolean;
 }
 
 /**
