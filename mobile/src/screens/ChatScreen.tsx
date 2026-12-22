@@ -129,8 +129,11 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
         </Pressable>
       )}
 
-      {/* While typing, the message box is the main thing on screen: lift it above the chat. */}
+      {/* While typing, the message box is the main thing on screen: lift it above the chat.
+          collapsable={false} must stay: without it Android only creates this view once the
+          focused style applies, moving the text box into it, which closes the keyboard. */}
       <View
+        collapsable={false}
         style={{
           flexDirection: "row",
           gap: 8,

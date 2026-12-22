@@ -1,0 +1,71 @@
+# Opens the app in an Android emulator, taps the message box and checks that the
+# keyboard stays open, typing works and the box isn't hidden behind it.
+name: Check the Android keyboard
+
+on:
+  push:
+    paths:
+      - "mobile/App.tsx"
+      - "mobile/package.json"
+      - "mobile/src/screens/ChatScreen.tsx"
+      - "mobile/test/**"
+      - ".github/workflows/keyboard.yml"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit of the app to test (default: this one)"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  keyboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      # The check itself always comes from this commit, whichever app version it tests.
+      - uses: actions/checkout@v5
+        with:
+          path: check
+          sparse-checkout: mobile/test
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Generate the native Android project
+        working-directory: mobile
+        run: |
+          bash modules/llama-cluster/scripts/fetch-engine.sh
+          npx expo prebuild --platform android --no-install
+      - name: Build the app for the emulator
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Tap the message box and type
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          script: python3 check/mobile/test/keyboard_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyboard-screen
+          path: keyboard.png
+          if-no-files-found: ignore
