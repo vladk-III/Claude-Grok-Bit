@@ -1,13 +1,17 @@
 """Taps the message box in an Android emulator and checks the keyboard stays open.
 
 Usage: keyboard_check.py path/to/app.apk
-Writes keyboard.png, the screen with the keyboard up (or after it closed).
+Prints small screenshots into the log as base64 JPEGs.
 """
+import base64
+import io
 import re
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+
+from PIL import Image
 
 PKG = "com.crewbit.app"
 
@@ -34,19 +38,24 @@ def message_box():
     return None
 
 
-def keyboard_open():
-    return "mInputShown=true" in shell("dumpsys input_method")
-
-
 def keyboard_top():
-    """Top edge of the keyboard in pixels, from the window insets."""
-    m = re.search(r"type=ime[^\n]*?frame=\[\d+,(\d+)\]", shell("dumpsys window"))
-    return int(m.group(1)) if m else None
+    """Top edge in pixels of the keyboard on screen, or None when it isn't showing."""
+    for line in shell("dumpsys window | grep type=ime").splitlines():
+        m = re.search(r"frame=\[\d+,(\d+)\]", line)
+        if m and int(m.group(1)) > 0 and "visible=true" in line:
+            return int(m.group(1))
+    return None
+
+
+def screenshot(name):
+    img = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB")
+    out = io.BytesIO()
+    img.resize((360, img.height * 360 // img.width)).save(out, "JPEG", quality=50)
+    print(f"SHOT {name} {base64.b64encode(out.getvalue()).decode()}")
 
 
 def finish(problem=None):
-    with open("keyboard.png", "wb") as f:
-        f.write(adb("exec-out", "screencap", "-p", binary=True))
+    screenshot("end")
     if problem:
         print("FAIL:", problem)
         sys.exit(1)
@@ -71,14 +80,17 @@ for attempt in (1, 2):
     print(f"Tap {attempt}: box at {left},{top}-{right},{bottom}")
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
     start, seen = time.time(), []
-    while time.time() - start < 10:
-        seen.append((round(time.time() - start, 1), keyboard_open()))
+    while time.time() - start < 15:
+        seen.append((round(time.time() - start, 1), keyboard_top() is not None))
         time.sleep(0.2)
     changes = [s for i, s in enumerate(seen) if i == 0 or s[1] != seen[i - 1][1]]
     print("Keyboard open over time (seconds, open):", changes)
+    print(shell("dumpsys input_method | grep mInputShown").strip(), shell("dumpsys window | grep type=ime").strip())
+    screenshot(f"tap{attempt}")
     if not any(o for _, o in seen):
         finish("the keyboard never opened")
-    if not all(o for t, o in seen if t > 4):
+    opened = [o for _, o in seen]
+    if not all(opened[opened.index(True):]):
         finish("the keyboard opened and then closed by itself")
     shell(f"input text hello{attempt}")
     time.sleep(1)
@@ -87,7 +99,9 @@ for attempt in (1, 2):
     print(f"Typed text: {text!r}; box ends at {bottom}, keyboard starts at {ime}")
     if f"hello{attempt}" not in text:
         finish("typed text didn't reach the message box")
-    if ime and bottom > ime:
+    if not ime:
+        finish("the keyboard closed while typing")
+    if bottom > ime:
         finish("the keyboard covers the message box")
     if attempt == 1:
         shell("input keyevent KEYCODE_BACK")  # close it, then open it again

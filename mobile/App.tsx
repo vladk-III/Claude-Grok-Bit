@@ -3,7 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { fetch as expoFetch } from "expo/fetch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Dimensions, Keyboard, Platform, Pressable, Text, View } from "react-native";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { FetchLike } from "@crewbit/shared";
 import { useCrewbit, type KeyValueStorage } from "@crewbit/shared/react";
 import { AgentsScreen } from "./src/screens/AgentsScreen";
@@ -153,12 +153,18 @@ function Main() {
  * moment after the keyboard event; the root's onLayout re-measures then, so the
  * padding drops back to 0 instead of squeezing the screen twice. The padding is
  * never more than the keyboard itself and always leaves room for the message box.
+ *
+ * Android reports the keyboard's height without the navigation bar below it, so
+ * that bar is added back; otherwise the box sits partly behind the keyboard.
  */
 const MIN_CONTENT = 180;
 
 function useKeyboardInset(rootRef: React.RefObject<View | null>): { inset: number; onLayout: () => void } {
   const [inset, setInset] = useState(0);
   const kb = useRef<{ top: number; height: number } | null>(null);
+  const navBar = useRef(0);
+  const { bottom } = useSafeAreaInsets();
+  navBar.current = Platform.OS === "android" ? bottom : 0;
 
   const measure = useCallback(() => {
     const k = kb.current;
@@ -176,7 +182,8 @@ function useKeyboardInset(rootRef: React.RefObject<View | null>): { inset: numbe
     const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
     const timers: ReturnType<typeof setTimeout>[] = [];
     const show = Keyboard.addListener(showEvent, (e) => {
-      const { height, screenY } = e.endCoordinates;
+      const { screenY } = e.endCoordinates;
+      const height = e.endCoordinates.height + navBar.current;
       const screen = Dimensions.get("screen").height;
       // Some versions report screenY as 0; work it out from the height then.
       kb.current = { height, top: screenY > 0 && screenY < screen ? screenY : screen - height };
