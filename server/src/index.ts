@@ -22,7 +22,7 @@ import { runRequestSchema } from "./schema";
 const PORT = Number(process.env.PORT ?? 8787);
 
 // Web search, page reading, research papers and Wikipedia for agents run here.
-// Optional keys: TAVILY_API_KEY, SERPER_API_KEY, BRAVE_API_KEY, OPENALEX_API_KEY.
+// Optional keys: TAVILY_API_KEY, SERPER_API_KEY, BRAVE_API_KEY, OPENALEX_API_KEY, FINNHUB_API_KEY.
 const env = process.env;
 const researchTools = withResearch(
   undefined,
@@ -35,6 +35,7 @@ const researchTools = withResearch(
       serperKey: env.SERPER_API_KEY,
       braveKey: env.BRAVE_API_KEY,
       openalexKey: env.OPENALEX_API_KEY,
+      finnhubKey: env.FINNHUB_API_KEY,
     }),
   }),
 );

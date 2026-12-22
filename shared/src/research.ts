@@ -18,6 +18,8 @@ export interface ResearchConfig {
   braveKey?: string;
   /** Optional free OpenAlex key: a daily budget of its own instead of a shared one. */
   openalexKey?: string;
+  /** Optional free Finnhub key for stock prices; needed in the browser, where Yahoo Finance can't be reached. */
+  finnhubKey?: string;
 }
 
 export const DEFAULT_RESEARCH_CONFIG: ResearchConfig = { search: "tavily" };
@@ -61,6 +63,7 @@ export interface ResearchDeps {
 export const RESEARCH_TOOL_NAMES = [
   "web_search",
   "web_read",
+  "stock_quote",
   "papers_search",
   "paper_details",
   "wikipedia_search",
@@ -102,6 +105,8 @@ export function createResearchTools(deps: ResearchDeps): ResearchRunner {
         return remember(await webSearch(deps, i));
       case "web_read":
         return remember(await webRead(deps, i, context, seen));
+      case "stock_quote":
+        return remember(await stockQuote(deps, i));
       case "papers_search":
         return remember(await papersSearch(deps, i));
       case "paper_details":
@@ -246,6 +251,7 @@ async function webRead(
   const cfg = await deps.config();
   let title = "";
   let text = "";
+  let published = "";
   if (deps.native) {
     // Fetch directly (private, no rate limit); fall back to Tavily for PDFs and script-built pages.
     try {
@@ -255,6 +261,7 @@ async function webRead(
         if (!raw.startsWith("%PDF") && !raw.includes("\u0000")) {
           const page = /<html|<body|<head/i.test(raw.slice(0, 5000)) ? htmlToText(raw) : { title: "", text: raw };
           if (page.text.length > 300) ({ title, text } = page);
+          published = publishedDate(raw);
         }
       }
     } catch {
@@ -262,7 +269,7 @@ async function webRead(
     }
   }
   if (!text) text = await tavilyExtract(deps.fetch, cfg.tavilyKey, url);
-  return paginate(`${title ? `${title}\n` : ""}${url}`, text, input.offset ?? 0);
+  return paginate(`${title ? `${title}\n` : ""}${url}${published ? `\nPublished: ${published}` : ""}`, text, input.offset ?? 0);
 }
 
 /** Only public http(s) links the conversation or an earlier tool result already contains. */
@@ -307,6 +314,141 @@ async function tavilyExtract(fetchImpl: FetchLike, key: string | undefined, url:
   const text = data.results?.[0]?.raw_content?.trim();
   if (!text) throw new Error(`Couldn't read that page${data.failed_results?.[0]?.error ? `: ${data.failed_results[0].error}` : "."}`);
   return text;
+}
+
+/** The publication date a page declares about itself, as YYYY-MM-DD. */
+export function publishedDate(html: string): string {
+  const meta = html.match(/<meta[^>]+(?:article:published_time|datePublished|parsely-pub-date)[^>]*>/i)?.[0];
+  const iso = (meta?.match(/content=["'](\d{4}-\d{2}-\d{2})/i) ?? html.match(/"datePublished"\s*:\s*"(\d{4}-\d{2}-\d{2})/))?.[1];
+  return iso ?? "";
+}
+
+// ---- stock prices --------------------------------------------------------------------
+
+interface Quote {
+  symbol: string;
+  name: string;
+  exchange?: string;
+  currency?: string;
+  price: number;
+  previousClose?: number;
+  low?: number;
+  high?: number;
+  /** Seconds since 1970, and the exchange's offset from UTC in seconds. */
+  time: number;
+  offset?: number;
+  zone?: string;
+  closed?: boolean;
+  url: string;
+  others: string[];
+}
+
+/** Finnhub with the user's free key; otherwise Yahoo Finance, which has no key but refuses browsers. */
+async function stockQuote(deps: ResearchDeps, input: { query: string }): Promise<string> {
+  const cfg = await deps.config();
+  if (cfg.finnhubKey) return formatQuote(await finnhubQuote(deps.fetch, cfg.finnhubKey, input.query));
+  if (!deps.native) throw new Error("Stock prices in the browser need a free Finnhub key (Settings → Web & research). Use web_search instead.");
+  return formatQuote(await yahooQuote(deps.fetch, input.query));
+}
+
+async function getJson<T>(fetchImpl: FetchLike, url: string, service: string, headers?: Record<string, string>): Promise<T> {
+  const res = await fetchImpl(url, { headers: { Accept: "application/json", ...headers } });
+  if (res.status === 401 || res.status === 403) throw new Error(`${service} refused the request.`);
+  if (res.status === 429) throw new Error(`${service} is limiting requests right now. Use web_search instead.`);
+  if (!res.ok) throw new Error(`${service} error ${res.status}.`);
+  return (await res.json()) as T;
+}
+
+async function yahooQuote(fetchImpl: FetchLike, query: string): Promise<Quote> {
+  const base = "https://query1.finance.yahoo.com";
+  const ua = { "User-Agent": UA };
+  type Match = { symbol?: string; longname?: string; shortname?: string; quoteType?: string };
+  const found = await getJson<{ quotes?: Match[] }>(fetchImpl, `${base}/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=6&newsCount=0`, "Yahoo Finance", ua);
+  const matches = (found.quotes ?? []).filter((q) => q.symbol && /^(EQUITY|ETF|MUTUALFUND|INDEX|CRYPTOCURRENCY)$/.test(q.quoteType ?? ""));
+  if (matches.length === 0) throw new Error(`No stock found for "${query}".`);
+  const symbol = matches[0].symbol!;
+  type Meta = {
+    currency?: string;
+    fullExchangeName?: string;
+    longName?: string;
+    shortName?: string;
+    regularMarketPrice?: number;
+    regularMarketTime?: number;
+    chartPreviousClose?: number;
+    regularMarketDayHigh?: number;
+    regularMarketDayLow?: number;
+    gmtoffset?: number;
+    timezone?: string;
+    currentTradingPeriod?: { regular?: { start?: number; end?: number } };
+  };
+  const chart = await getJson<{ chart?: { result?: { meta?: Meta }[] | null } }>(
+    fetchImpl,
+    `${base}/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=1d`,
+    "Yahoo Finance",
+    ua,
+  );
+  const m = chart.chart?.result?.[0]?.meta;
+  if (!m?.regularMarketPrice || !m.regularMarketTime) throw new Error(`No price available for ${symbol}.`);
+  const session = m.currentTradingPeriod?.regular;
+  const now = Date.now() / 1000;
+  return {
+    symbol,
+    name: m.longName ?? m.shortName ?? matches[0].longname ?? symbol,
+    exchange: m.fullExchangeName,
+    currency: m.currency,
+    price: m.regularMarketPrice,
+    previousClose: m.chartPreviousClose,
+    low: m.regularMarketDayLow,
+    high: m.regularMarketDayHigh,
+    time: m.regularMarketTime,
+    offset: m.gmtoffset,
+    zone: m.timezone,
+    closed: session?.start && session.end ? now < session.start || now >= session.end : undefined,
+    url: `https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}`,
+    others: matches.slice(1, 4).map((q) => `${q.symbol} (${q.longname ?? q.shortname ?? q.quoteType})`),
+  };
+}
+
+async function finnhubQuote(fetchImpl: FetchLike, key: string, query: string): Promise<Quote> {
+  const base = "https://finnhub.io/api/v1";
+  const token = `token=${encodeURIComponent(key)}`;
+  type Match = { symbol: string; description?: string };
+  const found = await getJson<{ result?: Match[] }>(fetchImpl, `${base}/search?q=${encodeURIComponent(query)}&exchange=US&${token}`, "Finnhub");
+  const matches = found.result ?? [];
+  if (matches.length === 0) throw new Error(`No stock found for "${query}".`);
+  const { symbol, description } = matches[0];
+  const q = await getJson<{ c?: number; h?: number; l?: number; pc?: number; t?: number }>(fetchImpl, `${base}/quote?symbol=${encodeURIComponent(symbol)}&${token}`, "Finnhub");
+  if (!q.c || !q.t) throw new Error(`No price available for ${symbol}.`);
+  return {
+    symbol,
+    name: description ?? symbol,
+    currency: "USD",
+    price: q.c,
+    previousClose: q.pc,
+    low: q.l,
+    high: q.h,
+    time: q.t,
+    url: `https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}`,
+    others: matches.slice(1, 4).map((m) => `${m.symbol} (${m.description ?? "?"})`),
+  };
+}
+
+function formatQuote(q: Quote): string {
+  const money = (n: number) => `${n.toFixed(Math.abs(n) < 1 ? 4 : 2)}${q.currency ? ` ${q.currency}` : ""}`;
+  const at = new Date((q.time + (q.offset ?? 0)) * 1000).toUTCString().replace(/:\d{2} GMT$/, "");
+  const lines = [`${q.name} (${q.symbol}) stock price${q.exchange ? `, ${q.exchange}` : ""}:`, `Price: ${money(q.price)}`];
+  if (q.previousClose) {
+    const d = q.price - q.previousClose;
+    // Percent first and in words: small models mix up "-6.57 (-4.24%)".
+    lines.push(
+      `Change: ${d < 0 ? "down" : "up"} ${Math.abs((d / q.previousClose) * 100).toFixed(2)}%, or ${money(Math.abs(d))}, from the previous close of ${money(q.previousClose)}`,
+    );
+  }
+  if (q.low && q.high) lines.push(`Day range: ${money(q.low)} to ${money(q.high)}`);
+  lines.push(`As of: ${at} ${q.offset === undefined ? "UTC" : (q.zone ?? "local exchange time")}${q.closed ? " (market closed now; this is the last closing price)" : ""}`);
+  if (q.others.length > 0) lines.push(`Other matches: ${q.others.join("; ")}`);
+  lines.push(`Source: ${q.url}`);
+  return lines.join("\n");
 }
 
 // ---- research papers (OpenAlex) -------------------------------------------------

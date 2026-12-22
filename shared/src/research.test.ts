@@ -9,6 +9,7 @@ import {
   createResearchTools,
   htmlToText,
   parseResearchConfig,
+  publishedDate,
   withResearch,
   workKey,
   type ResearchConfig,
@@ -183,5 +184,39 @@ test("Search the web: tools for non-Claude agents, Claude's own search for Claud
   };
   await runCrew(req, () => {}, new AbortController().signal, fetchImpl, { tools: host });
   const names = (bodies[0].tools as { function: { name: string } }[]).map((t) => t.function.name).sort();
-  assert.deepEqual(names, ["paper_details", "papers_search", "web_read", "web_search", "wikipedia_read", "wikipedia_search"]);
+  assert.deepEqual(names, ["paper_details", "papers_search", "stock_quote", "web_read", "web_search", "wikipedia_read", "wikipedia_search"]);
+});
+
+test("stock_quote reads Yahoo Finance, or Finnhub with a key", async () => {
+  const calls: Call[] = [];
+  const yahoo = fakeFetch(calls, (url) =>
+    url.includes("/search?")
+      ? { json: { quotes: [{ symbol: "ANT", longname: "Anthropic, PBC", quoteType: "EQUITY" }, { symbol: "ANTD", longname: "Bear ETF", quoteType: "ETF" }] } }
+      : {
+          json: {
+            chart: {
+              result: [
+                { meta: { currency: "USD", fullExchangeName: "NasdaqGS", longName: "Anthropic, PBC", regularMarketPrice: 148.5, regularMarketTime: 1797886801, chartPreviousClose: 155.07, regularMarketDayHigh: 150.709, regularMarketDayLow: 136.66, gmtoffset: -18000, timezone: "EST", currentTradingPeriod: { regular: { start: 1, end: 2 } } } },
+              ],
+            },
+          },
+        },
+  );
+  const out = await tools(yahoo, { search: "tavily" }, true)("stock_quote", { query: "ant" });
+  assert.match(out, /^Anthropic, PBC \(ANT\) stock price, NasdaqGS:\nPrice: 148\.50 USD\nChange: down 4\.24%, or 6\.57 USD, from the previous close of 155\.07 USD/);
+  assert.match(out, /As of: Mon, 21 Dec 2026 16:00 EST \(market closed now/);
+  assert.match(out, /Other matches: ANTD \(Bear ETF\)\nSource: https:\/\/finance\.yahoo\.com\/quote\/ANT$/);
+
+  // Browsers can't reach Yahoo, so the web app needs a key.
+  await assert.rejects(tools(yahoo)("stock_quote", { query: "ant" }), /Finnhub key/);
+  const finnhub = fakeFetch(calls, (url) => (url.includes("/search?") ? { json: { result: [{ symbol: "AAPL", description: "APPLE INC" }] } } : { json: { c: 342.01, pc: 337.76, h: 343, l: 336, t: 1797886801 } }));
+  const f = await tools(finnhub, { search: "tavily", finnhubKey: "k" })("stock_quote", { query: "apple" });
+  assert.match(f, /APPLE INC \(AAPL\) stock price:\nPrice: 342\.01 USD\nChange: up 1\.26%, or 4\.25 USD/);
+  assert.match(f, /As of: Mon, 21 Dec 2026 21:00 UTC/);
+});
+
+test("publishedDate reads the date a page declares", () => {
+  assert.equal(publishedDate('<meta property="article:published_time" content="2026-11-27T10:00:00Z">'), "2026-11-27");
+  assert.equal(publishedDate('{"@type":"NewsArticle","datePublished":"2026-12-01T00:00:00Z"}'), "2026-12-01");
+  assert.equal(publishedDate("<p>nothing</p>"), "");
 });

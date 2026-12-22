@@ -128,6 +128,7 @@ wizard's **Tools** box or under **Agents**. Settings → **Web & research** pick
 | Tool | How it works |
 |---|---|
 | Web search, read a page | Claude agents: Claude's built-in search and fetch. Other agents: [Tavily](https://tavily.com) by default (works without a key on a small shared hourly allowance; a free key gives 1,000 searches a month), or Serper (Google results) or Brave (phone app only) with your own key. |
+| Stock prices | The Android and iPhone apps and the server ask Yahoo Finance, with no key. It is an unofficial address that could stop working, in which case agents use web search. In the web app, add a free [Finnhub](https://finnhub.io) key (US stocks). |
 | Research papers | [OpenAlex](https://openalex.org): search by topic, year and citations, read abstracts, find open-access PDFs. An optional free key gives you your own daily allowance. |
 | Wikipedia | Search and read articles in any language. |
 
@@ -136,9 +137,14 @@ wizard's **Tools** box or under **Agents**. Settings → **Web & research** pick
 Small models can't call tools reliably, so for them the app runs the research itself, step by
 step, and asks the model only tiny questions with fixed answers:
 
-1. **Plan:** "Should you look something up?" → `WEB: tesla q3 deliveries`, `PAPERS: …`, `WIKI: …` or `NONE`.
-2. **Next step** (up to 3 searches or page reads): `READ 2`, another search, or `ENOUGH`.
-3. **Answer** from compact notes: pages are cut down to the passages that match the question,
+1. **Decide:** the app settles the clear cases itself. "Search", "price", "today", "latest",
+   weather, scores and the like always search; greetings, thanks, writing and editing never do.
+   "Yeah, try that" and other short follow-ups are read together with the message before.
+2. **Plan:** the model writes the query (it is told today's date), and the app removes repeated
+   words and years you didn't mention. A question about a stock gets a live price first. → `WEB: tesla q3 deliveries`, `PAPERS: …`, `WIKI: …` or `NONE`.
+3. **Next step** (up to 3 searches or page reads): `READ 2`, another search, or `ENOUGH`. When a site
+   blocks reading, the app opens the next result and keeps the blocked page's preview.
+4. **Answer** from compact, dated notes: pages are cut down to the passages that match the question,
    sources are numbered, and the app adds the real links under the reply (small models often
    get URLs wrong).
 
@@ -160,7 +166,7 @@ word for word.
 Agents can only open links that came from a search result or the conversation, never private
 or local addresses, and are told never to put your private data (texts, emails, files) into a
 search. Search keys stay on the device, like your AI keys. For the optional server, set
-`TAVILY_API_KEY`, `SERPER_API_KEY`, `BRAVE_API_KEY` or `OPENALEX_API_KEY` in `.env`.
+`TAVILY_API_KEY`, `SERPER_API_KEY`, `BRAVE_API_KEY`, `OPENALEX_API_KEY` or `FINNHUB_API_KEY` in `.env`.
 
 ## Connectors
 

@@ -172,7 +172,7 @@ test("a local agent searches, reads a page and cites it, step by step", async ()
   assert.ok(planning.every((c) => c.temperature === 0 && (c.maxTokens ?? 0) <= 40));
   const final = calls[calls.length - 1];
   assert.equal(final.grammar, undefined);
-  assert.match(final.messages[0].content, /## Research notes\n\[1\] Tesla Q3 report \(ir\.tesla\.com\)\n[\s\S]*Deliveries reached 512,000 in Q3 2026\.\n\n\[2\] Other/);
+  assert.match(final.messages[0].content, /## Live search results\n\[1\] Tesla Q3 report \(ir\.tesla\.com\), date unknown\n[\s\S]*Deliveries reached 512,000 in Q3 2026\.\n\n\[2\] Other/);
   assert.ok(final.messages[0].content.length < 9000);
 });
 
@@ -195,9 +195,53 @@ test("NONE skips research for small talk", async () => {
     local: runtime,
   });
   assert.equal(log.length, 0);
-  assert.equal(calls.length, 2);
+  // Small talk is settled in code: the only call is the reply itself.
+  assert.equal(calls.length, 1);
   const text = events.filter((e) => e.type === "text").map((e) => (e as { text: string }).text).join("");
   assert.equal(text, "Hi there!");
+});
+
+test("a blocked page falls back to the next result and keeps its preview", async () => {
+  const log: string[] = [];
+  const tools = withResearch(undefined, async (name, input) => {
+    log.push(name === "web_read" ? (input as { url: string }).url : name);
+    if (name === "web_search") return 'Web results for "q":\n\n1. Blocked\n   https://blocked.example/a\n   2026-12-01\n   Preview text.\n\n2. Open\n   https://open.example/b\n   Other.';
+    if (/blocked/.test((input as { url: string }).url)) throw new Error("Tavily error 403");
+    return "Open\nhttps://open.example/b\nPublished: 2026-12-10\n\nThe answer is 42.";
+  });
+  const { runtime, calls } = scriptedRuntime((o) =>
+    o.grammar?.includes("ENOUGH") ? (log.length > 2 ? "ENOUGH" : "READ 1") : o.grammar ? "WEB: tesla deliveries" : "42 [2].\n\n**Sources**\n[1] made up",
+  );
+  const events: RunEvent[] = [];
+  await runCrew(ask([localAgent("a")]), (e) => events.push(e), new AbortController().signal, noFetch, { tools, local: runtime });
+  assert.deepEqual(log, ["web_search", "https://blocked.example/a", "https://open.example/b"]);
+  const system = calls[calls.length - 1].messages[0].content;
+  assert.match(system, /Preview text\./);
+  assert.match(system, /open\.example\), Dec 10, 2026/);
+  assert.doesNotMatch(system, /Tavily/);
+  const text = events.filter((e) => e.type === "text").map((e) => (e as { text: string }).text).join("");
+  assert.equal(text.match(/Sources/g)?.length, 1);
+  assert.match(text, /\[2\] \[Open\]\(https:\/\/open\.example\/b\)$/);
+});
+
+test("a price question is answered from a live quote, without a web search", async () => {
+  const log: string[] = [];
+  const tools = withResearch(undefined, async (name, input) => {
+    log.push(`${name} ${JSON.stringify(input)}`);
+    return "Anthropic, PBC (ANT) stock price, NasdaqGS:\nPrice: 148.50 USD\nSource: https://finance.yahoo.com/quote/ANT";
+  });
+  const { runtime, calls } = scriptedRuntime((o) => (o.grammar ? "WEB: ant stock price" : "$148.50 [1]."));
+  await runCrew(ask([localAgent("a", { model: "Qwen3-1.7B-Q4_K_M.gguf" })], "Find the stock price for ant stock"), () => {}, new AbortController().signal, noFetch, { tools, local: runtime });
+  assert.deepEqual(log, ['stock_quote {"query":"ant"}']);
+  assert.match(calls[1].messages[0].content, /Price: 148\.50 USD/);
+  // Qwen3 must be allowed its empty think block, or it answers NONE to everything.
+  assert.equal(calls[0].grammar, 'root ::= "<think>\\n\\n</think>\\n\\n" ("WEB: " q)\nq ::= [^\\n"]{2,90}\n');
+});
+
+test("asking for a search while it's off says how to turn it on", async () => {
+  const { runtime, calls } = scriptedRuntime(() => "ok");
+  await runCrew(ask([localAgent("a", { webSearch: false })], "do a web search for cats"), () => {}, new AbortController().signal, noFetch, { tools: researchHost([]), local: runtime });
+  assert.match(calls[0].messages[0].content, /Agents → a → Search the web/);
 });
 
 test("a scout goes first and the rest of the crew uses its sources", async () => {
@@ -206,7 +250,7 @@ test("a scout goes first and the rest of the crew uses its sources", async () =>
     if (o.grammar?.includes("NONE")) throw new Error("scouts always search; others shouldn't plan");
     if (o.grammar?.startsWith('root ::= "WEB: "')) return "WEB: tesla q3 deliveries";
     if (o.grammar) return "ENOUGH";
-    return o.messages[0].content.includes("Research notes") ? "Found it [1]." : "Building on the scout's findings.";
+    return o.messages[0].content.includes("Live search results") ? "Found it [1]." : "Building on the scout's findings.";
   });
   const scout = localAgent("scout", { scout: true });
   const writer = localAgent("writer");

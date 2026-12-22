@@ -178,6 +178,15 @@ export const TOOL_SPECS = [
     label: (i) => `Read ${hostOf(i.url)}`,
   }),
   spec({
+    name: "stock_quote",
+    connector: "web",
+    description:
+      "Current price of a stock or fund, by company name or ticker symbol: price, change, day range and the time of the quote. " +
+      "Use this instead of web_search for prices. If it isn't available, use web_search.",
+    schema: z.object({ query: z.string().min(1).max(60).describe("Company name or ticker, e.g. Apple or AAPL") }),
+    label: (i) => `Checked the stock price of ${i.query}`,
+  }),
+  spec({
     name: "papers_search",
     connector: "research",
     description:

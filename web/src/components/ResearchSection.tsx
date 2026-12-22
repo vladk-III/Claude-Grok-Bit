@@ -80,6 +80,23 @@ export function ResearchSection() {
         gives you your own. Keys stay in this browser and are never synced.
         {saved && " Saved."}
       </p>
+      <label className="field">
+        Finnhub key for stock prices (optional)
+        <input
+          type="password"
+          autoComplete="off"
+          placeholder="Leave empty to use web search for prices"
+          value={cfg.finnhubKey ?? ""}
+          onChange={(e) => update({ finnhubKey: e.target.value.trim() || undefined })}
+        />
+      </label>
+      <p className="muted small">
+        Get a free key at{" "}
+        <a href="https://finnhub.io/register" target="_blank" rel="noreferrer">
+          finnhub.io
+        </a>
+        . The Android app looks up prices without one.
+      </p>
       <p className="note">
         Search queries and the links agents open are sent to these services. Agents are told never to put your private
         data into a search.

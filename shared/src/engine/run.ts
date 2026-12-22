@@ -13,6 +13,7 @@ import {
 import { anthropicTurn } from "./anthropic";
 import { RESEARCH_TOOL_NAMES } from "../research";
 import { compactTurns, charsFor, SUMMARY_PROMPT } from "./compact";
+import { asksForSearch } from "./intent";
 import { NO_RUNTIME, type LocalRuntime } from "./local";
 import { scoutTurn, sharedSourcesSince, type Generate } from "./scout";
 import { listOpenAIModels, openaiTurn } from "./openai";
@@ -165,7 +166,7 @@ async function agentTurn(
       runTools,
     };
     result = stepwise
-      ? await stepwiseTurn(input, options, researchTools, !agent.scout && sharedSourcesSince(view), context, (label, ok) =>
+      ? await stepwiseTurn(input, view, options, researchTools, !agent.scout && sharedSourcesSince(view), context, (label, ok) =>
           emit({ type: "tool", turnId, label, ok }),
         )
       : provider.kind === "anthropic"
@@ -197,12 +198,22 @@ const SMALL_ANSWER_TOKENS = 1024;
  */
 async function stepwiseTurn(
   input: TurnInput,
+  view: ChatMessage[],
   options: RunOptions,
   researchTools: TurnInput["tools"],
   othersShared: boolean,
   context: { conversation: string },
   onTool: (label: string, ok: boolean) => void,
 ): Promise<TurnResult> {
+  const chat = view.filter((m) => m.text.trim()).map((m) => ({ role: m.role === "user" ? ("user" as const) : ("agent" as const), text: m.text }));
+  // Asked to search while search is off: have the agent say how to turn it on.
+  const asked = chat.filter((m) => m.role === "user").slice(-1)[0]?.text ?? "";
+  if (!input.agent.webSearch && !othersShared && asksForSearch(asked)) {
+    input = {
+      ...input,
+      system: `${input.system}\n\nWeb search is switched off for you. Tell the user they can turn it on under Agents → ${input.agent.name} → Search the web.`,
+    };
+  }
   const local = input.provider.kind === "local";
   if (local && !options.local) throw new ProviderError(NO_RUNTIME);
   const generate = makeGenerate(input, options.local);
@@ -233,6 +244,7 @@ async function stepwiseTurn(
       agent: input.agent,
       system: input.system,
       turns,
+      chat,
       tools: researchTools,
       runTool: async (name, args) => {
         const spec = researchTools.find((t) => t.name === name);

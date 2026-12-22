@@ -427,6 +427,16 @@ function WebResearch() {
           autoCorrect={false}
         />
       </Field>
+      <Field label="Finnhub key for stock prices (optional)">
+        <Input
+          value={cfg.finnhubKey ?? ""}
+          onChangeText={(v) => update({ finnhubKey: v.trim() || undefined })}
+          placeholder="Empty = Yahoo Finance, no key needed"
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </Field>
       <Note>
         Without a key, everyone on your network shares a small daily allowance; a free key from openalex.org gives you
         your own. Keys stay on this phone and are never synced. Search queries and the links agents open are sent to

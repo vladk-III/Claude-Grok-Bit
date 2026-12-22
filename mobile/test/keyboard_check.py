@@ -47,6 +47,18 @@ def keyboard_top():
     return None
 
 
+def keyboard_state():
+    """(open, raw): open is None when the system's answer has no keyboard window to read."""
+    raw = shell("dumpsys window | grep type=ime").strip()
+    states = re.findall(r"type=ime.*?visible=(true|false)", raw)
+    if not states:
+        return None, raw
+    return any(
+        "visible=true" in line and (m := re.search(r"frame=\[\d+,(\d+)\]", line)) and int(m.group(1)) > 0
+        for line in raw.splitlines()
+    ), raw
+
+
 def screenshot(name):
     img = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB")
     out = io.BytesIO()
@@ -81,7 +93,15 @@ for attempt in (1, 2):
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
     start, seen = time.time(), []
     while time.time() - start < 15:
-        seen.append((round(time.time() - start, 1), keyboard_top() is not None))
+        is_open, raw = keyboard_state()
+        now = round(time.time() - start, 1)
+        if is_open is None:
+            # No reading is not the same as closed; say so rather than guess.
+            print(f"No keyboard reading at {now}s: {raw!r}")
+        else:
+            if not is_open and any(o for _, o in seen):
+                print(f"Closed at {now}s: {raw!r}")
+            seen.append((now, is_open))
         time.sleep(0.2)
     changes = [s for i, s in enumerate(seen) if i == 0 or s[1] != seen[i - 1][1]]
     print("Keyboard open over time (seconds, open):", changes)
