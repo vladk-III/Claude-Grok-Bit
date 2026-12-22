@@ -100,6 +100,7 @@ test("sourcesFooter lists cited sources as links", () => {
     { n: 2, kind: "paper" as const, title: "B", id: "W9", snippet: "" },
   ];
   assert.equal(sourcesFooter(sources, "See [2]."), "\n\n**Sources**\n[2] [B](https://openalex.org/W9)");
+  assert.equal(sourcesFooter(sources, "See [result 2]."), "\n\n**Sources**\n[2] [B](https://openalex.org/W9)");
   assert.match(sourcesFooter(sources, "No citations"), /\[1\] \[A x\]\(https:\/\/a\.com\)/);
 });
 
