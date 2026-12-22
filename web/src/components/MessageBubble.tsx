@@ -60,7 +60,7 @@ export function MessageBubble({
             </Markdown>
           </div>
         ) : (
-          streaming && !message.error && <div className="muted small">thinking…</div>
+          streaming && !message.error && <div className="muted small">{message.status ?? "thinking"}…</div>
         )}
         {message.error && <div className="msg-error">⚠️ {message.error}</div>}
         {message.text && !streaming && (

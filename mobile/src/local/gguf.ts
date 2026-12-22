@@ -172,7 +172,7 @@ export function createNativeLocalRuntime(): LocalRuntime {
   return {
     contextTokens: CONTEXT_SIZE,
     grammar: true,
-    generate({ model, messages, signal, onText, onThinking, maxTokens, temperature, grammar }) {
+    generate({ model, messages, signal, onText, onThinking, onStatus, maxTokens, temperature, grammar }) {
       const run = async () => {
         const engine = llama;
         if (!engine) throw new Error("On-device models need the Crewbit Android app.");
@@ -182,7 +182,12 @@ export function createNativeLocalRuntime(): LocalRuntime {
             `${model} isn't downloaded on this phone. Download a model in Settings → On-device models, then pick it for this agent.`,
           );
         }
-        await ensureLoaded(entry.file);
+        let loading = -1;
+        await ensureLoaded(entry.file, (p) => {
+          const percent = Math.floor(p * 20) * 5;
+          if (percent !== loading) onStatus?.(`Loading the model ${(loading = percent)}%`);
+        });
+        if (loading >= 0) onStatus?.("Thinking");
         const id = `g${counter++}`;
         const feed = thinkSplitter(onText, onThinking);
         const sub = engine.addListener("onToken", (e) => e.id === id && feed(e.text));

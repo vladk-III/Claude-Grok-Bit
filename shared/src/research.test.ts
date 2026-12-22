@@ -220,3 +220,13 @@ test("publishedDate reads the date a page declares", () => {
   assert.equal(publishedDate('{"@type":"NewsArticle","datePublished":"2026-12-01T00:00:00Z"}'), "2026-12-01");
   assert.equal(publishedDate("<p>nothing</p>"), "");
 });
+
+test("a site that never answers fails after the time limit instead of hanging", async () => {
+  let cancelled = 0;
+  const silent = ((_url: string, init?: { signal?: AbortSignal }) =>
+    new Promise(() => init?.signal?.addEventListener("abort", () => cancelled++))) as never;
+  const run = createResearchTools({ fetch: silent, config: () => ({ search: "tavily" }), native: true, timeLimitMs: 30 });
+  await assert.rejects(run("stock_quote", { query: "ant" }), /No answer after/);
+  await assert.rejects(run("web_search", { query: "ant" }), /No answer after/);
+  assert.equal(cancelled, 2);
+});

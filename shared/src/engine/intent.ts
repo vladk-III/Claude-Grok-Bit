@@ -131,7 +131,7 @@ const STOCK = /\b(stocks?|share price|shares (of|in)|ticker)\b/i;
 const NOT_STOCK = /\b((in|out of|back in|low) stock|stock (photos?|images?|footage|market|markets|exchange|pot|broth|rom|android)|chicken stock|beef stock|vegetable stock)\b/i;
 const STOCK_FLUFF = new Set(
   (
-    "stock stocks share shares price prices ticker symbol quote value worth current currently latest today todays today's now right live recent " +
+    "ehat hwat waht wht wat whta stock stocks share shares price prices ticker symbol quote value worth current currently latest today todays today's now right live recent " +
     "trading trades news update updates market cap trend trends performance chart the a an of for in on and is what whats what's how much " +
     "company inc search web websearch find get check look up me please do hey hi can you could tell show give it its it's yahoo finance google nasdaq nyse"
   ).split(" "),

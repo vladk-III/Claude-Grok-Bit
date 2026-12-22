@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { blankAgent } from "../presets";
-import { withResearch } from "../research";
+import { createResearchTools, withResearch } from "../research";
 import type { Agent, Provider, RunEvent, RunRequest } from "../types";
 import type { FetchLike } from "./adapter";
 import { compactTurns, relevantPassages } from "./compact";
@@ -284,4 +284,31 @@ test("long chats are compacted to fit a small model", async () => {
   assert.ok(size < 4096 * 3.2, `prompt is ${size} chars`);
   assert.match(final.messages[1].content, /Summary of the earlier conversation\)\nEarlier: they discussed gardening\./);
   assert.match(final.messages[final.messages.length - 1].content, /So what should I plant\?$/);
+});
+
+test("a stuck lookup doesn't stop the reply, and Stop ends one at once", { timeout: 5000 }, async () => {
+  const silent = (() => new Promise(() => {})) as never;
+  const { runtime } = scriptedRuntime((o) => (o.grammar ? "WEB: ant stock price" : "I couldn't look that up."));
+  const request = { ...ask([localAgent("a")]), history: [{ id: "u", role: "user" as const, text: "Ehat is the price of ant stock?", createdAt: 1 }] };
+  const host = (timeLimitMs: number) =>
+    withResearch(undefined, createResearchTools({ fetch: silent, config: () => ({ search: "tavily" as const }), native: true, timeLimitMs }));
+
+  const events: RunEvent[] = [];
+  await runCrew(request, (e) => events.push(e), new AbortController().signal, noFetch, { tools: host(30), local: runtime });
+  assert.ok(events.some((e) => e.type === "status" && e.text === "Checking the stock price of ant"));
+  assert.match(events.map((e) => (e.type === "text" ? e.text : "")).join(""), /couldn't look/);
+
+  const stopper = new AbortController();
+  const stopped: RunEvent[] = [];
+  await runCrew(
+    request,
+    (e) => {
+      stopped.push(e);
+      if (e.type === "status" && e.text.startsWith("Checking")) setTimeout(() => stopper.abort(), 10);
+    },
+    stopper.signal,
+    noFetch,
+    { tools: host(60_000), local: runtime },
+  );
+  assert.ok(!stopped.some((e) => e.type === "text"));
 });

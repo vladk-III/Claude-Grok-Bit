@@ -58,6 +58,32 @@ export interface ResearchDeps {
   config(): ResearchConfig | Promise<ResearchConfig>;
   /** True outside a browser (phone app, server): can call services without CORS and fetch pages directly. */
   native: boolean;
+  /** Longest wait for each tool, in ms (default: TIME_LIMITS). */
+  timeLimitMs?: number;
+}
+
+/**
+ * Longest wait per lookup. The phone's network layer has no limit of its own,
+ * so a site that never answers would otherwise hang the reply for good.
+ */
+const TIME_LIMITS: Record<string, number> = { stock_quote: 8_000, web_read: 20_000 };
+const TIME_LIMIT = 15_000;
+
+/** Runs `work` with a fetch that is cancelled, and gives up, after `ms`. */
+async function withTimeLimit<T>(fetchImpl: FetchLike, ms: number, work: (fetch: FetchLike) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`No answer after ${Math.round(ms / 1000)} seconds. The site or the internet connection may be slow.`));
+      controller.abort();
+    }, ms);
+  });
+  try {
+    return await Promise.race([work((url, init) => fetchImpl(url, { ...init, signal: controller.signal })), limit]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const RESEARCH_TOOL_NAMES = [
@@ -90,7 +116,7 @@ export function withResearch(host: ToolHost | undefined, research: ResearchRunne
   };
 }
 
-export function createResearchTools(deps: ResearchDeps): ResearchRunner {
+export function createResearchTools(allDeps: ResearchDeps): ResearchRunner {
   // Links returned by earlier tool results; web_read may open these too.
   const seen = new Set<string>();
   const remember = (text: string) => {
@@ -98,7 +124,7 @@ export function createResearchTools(deps: ResearchDeps): ResearchRunner {
     return text;
   };
 
-  return async (name, input, context) => {
+  const run = async (deps: ResearchDeps, name: string, input: unknown, context?: ToolContext) => {
     const i = input as never;
     switch (name) {
       case "web_search":
@@ -119,6 +145,10 @@ export function createResearchTools(deps: ResearchDeps): ResearchRunner {
         throw new Error(`Unknown tool ${name}`);
     }
   };
+  return (name, input, context) =>
+    withTimeLimit(allDeps.fetch, allDeps.timeLimitMs ?? TIME_LIMITS[name] ?? TIME_LIMIT, (fetch) =>
+      run({ ...allDeps, fetch }, name, input, context),
+    );
 }
 
 // ---- web search -------------------------------------------------------------

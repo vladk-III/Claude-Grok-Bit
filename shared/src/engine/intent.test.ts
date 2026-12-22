@@ -51,6 +51,7 @@ test("tidyQuery drops repeats and years nobody mentioned", () => {
 test("stockSubject finds the company, and leaves other stock alone", () => {
   assert.equal(stockSubject("Hey, do a websearch for ant stock"), "ant");
   assert.equal(stockSubject("What's Apple's stock price today?"), "Apple");
+  assert.equal(stockSubject("Ehat is the price of ant stock?"), "ant");
   assert.equal(stockSubject("share price of Berkshire Hathaway"), "Berkshire Hathaway");
   for (const q of ["is the PS5 in stock", "stock photos of dogs", "why is the stock market down", "how to make chicken stock", "weather in Denver"]) {
     assert.equal(stockSubject(q), null, q);

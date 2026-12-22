@@ -287,11 +287,25 @@ function Bubble({
             <Markdown text={message.text} t={t} />
           </Pressable>
         ) : streaming && !message.error ? (
-          <Text style={{ color: t.muted }}>thinking…</Text>
+          <Progress key={message.status} t={t} text={message.status ?? "thinking"} />
         ) : null}
         {message.error ? <Text style={{ color: t.danger }}>⚠️ {message.error}</Text> : null}
       </View>
     </View>
+  );
+}
+
+/** What the agent is doing, with the seconds spent on it once it takes a while. */
+function Progress({ t, text }: { t: Theme; text: string }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <Text style={{ color: t.muted }}>
+      {text}…{seconds >= 5 ? ` ${seconds}s` : ""}
+    </Text>
   );
 }
 

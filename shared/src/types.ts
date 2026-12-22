@@ -84,6 +84,8 @@ export interface ChatMessage {
   searches?: string[];
   /** Connector tools the agent used, for display. */
   tools?: { label: string; ok: boolean }[];
+  /** What the agent is doing right now, shown until its reply starts. */
+  status?: string;
   error?: string;
   inputTokens?: number;
   outputTokens?: number;
@@ -117,6 +119,8 @@ export type RunEvent =
   | { type: "thinking"; turnId: string; text: string }
   | { type: "search"; turnId: string; query: string }
   | { type: "tool"; turnId: string; label: string; ok: boolean }
+  /** What's happening now ("Searching the web"), until the reply starts. */
+  | { type: "status"; turnId: string; text: string }
   | {
       type: "turn_end";
       turnId: string;

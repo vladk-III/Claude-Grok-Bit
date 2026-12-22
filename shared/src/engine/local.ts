@@ -13,6 +13,8 @@ export interface LocalGenerateOptions {
   signal: AbortSignal;
   onText(text: string): void;
   onThinking(text: string): void;
+  /** Progress worth showing while there's no text yet, e.g. loading the model. */
+  onStatus?(text: string): void;
   /** Longest reply, in tokens (default: the runtime's own). */
   maxTokens?: number;
   /** 0 for the most likely reply (used for short fixed-format answers). */
@@ -44,6 +46,7 @@ export async function localTurn(input: TurnInput, runtime: LocalRuntime | undefi
     signal: input.signal,
     onText: input.onText,
     onThinking: input.onThinking,
+    onStatus: input.onStatus,
   });
   return { stopReason: "end_turn", ...usage };
 }

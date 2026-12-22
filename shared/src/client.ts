@@ -71,11 +71,13 @@ export function applyRunEvent(messages: ChatMessage[], event: RunEvent): ChatMes
         },
       ];
     case "text":
-      return update(messages, event.turnId, (m) => ({ ...m, text: m.text + event.text }));
+      return update(messages, event.turnId, (m) => ({ ...m, text: m.text + event.text, status: undefined }));
     case "thinking":
       return update(messages, event.turnId, (m) => ({ ...m, thinking: (m.thinking ?? "") + event.text }));
     case "search":
       return update(messages, event.turnId, (m) => ({ ...m, searches: [...(m.searches ?? []), event.query] }));
+    case "status":
+      return update(messages, event.turnId, (m) => ({ ...m, status: event.text }));
     case "tool":
       return update(messages, event.turnId, (m) => ({
         ...m,
@@ -84,11 +86,12 @@ export function applyRunEvent(messages: ChatMessage[], event: RunEvent): ChatMes
     case "turn_end":
       return update(messages, event.turnId, (m) => ({
         ...m,
+        status: undefined,
         inputTokens: event.inputTokens,
         outputTokens: event.outputTokens,
       }));
     case "error":
-      return event.turnId ? update(messages, event.turnId, (m) => ({ ...m, error: event.message })) : messages;
+      return event.turnId ? update(messages, event.turnId, (m) => ({ ...m, status: undefined, error: event.message })) : messages;
     default:
       return messages;
   }

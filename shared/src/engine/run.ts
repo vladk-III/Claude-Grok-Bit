@@ -132,7 +132,7 @@ async function agentTurn(
         }
         const label = spec.label(parsed.data);
         try {
-          const out = await options.tools!.run(call.name, parsed.data, context);
+          const out = await untilStopped(options.tools!.run(call.name, parsed.data, context), signal);
           emit({ type: "tool", turnId, label, ok: true });
           return { id: call.id, content: clip(out), isError: false };
         } catch (err) {
@@ -157,6 +157,7 @@ async function agentTurn(
         emit({ type: "text", turnId, text });
       },
       onThinking: (text) => emit({ type: "thinking", turnId, text }),
+      onStatus: (text) => emit({ type: "status", turnId, text }),
       onSearch: (query) => {
         msg.searches = [...(msg.searches ?? []), query];
         emit({ type: "search", turnId, query });
@@ -250,12 +251,13 @@ async function stepwiseTurn(
         const spec = researchTools.find((t) => t.name === name);
         const parsed = spec ? spec.schema.safeParse(args) : null;
         if (!parsed?.success) throw new Error(`Bad input for ${name}`);
-        return clip(await options.tools!.run(name, parsed.data, context));
+        return clip(await untilStopped(options.tools!.run(name, parsed.data, context), input.signal));
       },
       onTool,
       generate,
       onText: input.onText,
       onThinking: input.onThinking,
+      onStatus: input.onStatus,
       signal: input.signal,
       budget,
       answerTokens,
@@ -292,6 +294,7 @@ function makeGenerate(base: TurnInput, runtime: LocalRuntime | undefined): Gener
         signal: base.signal,
         onText,
         onThinking,
+        onStatus: base.onStatus,
         maxTokens: req.maxTokens,
         temperature: req.temperature,
         grammar: req.grammar,
@@ -310,6 +313,16 @@ function makeGenerate(base: TurnInput, runtime: LocalRuntime | undefined): Gener
     });
     return { text, inputTokens: r.inputTokens, outputTokens: r.outputTokens };
   };
+}
+
+/** Settles as soon as the user presses Stop, even if a tool never answers. */
+function untilStopped<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(new Error("Stopped."));
+    if (signal.aborted) stop();
+    signal.addEventListener("abort", stop);
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
 }
 
 /** Long tool output is cut with a visible note, so the model knows it's partial. */

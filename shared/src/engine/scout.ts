@@ -79,6 +79,8 @@ export interface ScoutInput {
   generate: Generate;
   onText(text: string): void;
   onThinking(text: string): void;
+  /** What's happening now, for display until the reply starts. */
+  onStatus?(text: string): void;
   signal: AbortSignal;
   /** Characters available for the final prompt (system + notes + chat). */
   budget: number;
@@ -246,6 +248,7 @@ export async function scoutTurn(input: ScoutInput): Promise<ScoutResult> {
     const name = SEARCH_TOOL[kind];
     const args: Record<string, unknown> = { query, ...(kind !== "wiki" && { max: 5 }) };
     let out: string;
+    input.onStatus?.(`Searching for "${query}"`);
     try {
       out = await input.runTool(name, args);
       input.onTool(labelFor(name, args), true);
@@ -269,6 +272,7 @@ export async function scoutTurn(input: ScoutInput): Promise<ScoutResult> {
     const subject = stockSubject(message) ?? stockSubject(query) ?? stockSubject(question);
     if (!subject || !toolSpec("stock_quote")) return false;
     const args = { query: subject };
+    input.onStatus?.(`Checking the stock price of ${subject}`);
     try {
       const out = await input.runTool("stock_quote", args);
       input.onTool(labelFor("stock_quote", args), true);
@@ -287,6 +291,7 @@ export async function scoutTurn(input: ScoutInput): Promise<ScoutResult> {
   const read = async (s: Source): Promise<boolean> => {
     const [name, args]: [string, Record<string, unknown>] =
       s.kind === "wiki" ? ["wikipedia_read", { title: s.title }] : s.kind === "paper" ? ["paper_details", { id: s.id }] : ["web_read", { url: s.url }];
+    input.onStatus?.(`Reading ${s.url ? hostOf(s.url) : s.title}`);
     try {
       const out = await input.runTool(name, args);
       input.onTool(labelFor(name, args), true);
@@ -324,6 +329,7 @@ export async function scoutTurn(input: ScoutInput): Promise<ScoutResult> {
   let action: Action | null = { type: "none" };
   if (kinds.length > 0 && intent !== "none") {
     const allowNone = intent === "unsure";
+    input.onStatus?.("Planning the search");
     const raw = await ask(planPrompt(kinds, allowNone, now), planQuestion(planChat, kinds, allowNone), planGrammar(kinds, allowNone), 40);
     action = parseAction(raw, kinds);
     if (!action || action.type === "enough" || action.type === "read" || (action.type === "none" && !allowNone)) {
@@ -349,6 +355,7 @@ export async function scoutTurn(input: ScoutInput): Promise<ScoutResult> {
     }
     if (step === maxSteps - 1 || input.signal.aborted) break;
 
+    input.onStatus?.("Looking over the results");
     // For current questions, don't open old pages while there are fresher or undated ones.
     const stale = (s: Source) => intent === "search" && !!s.date && now.getTime() - s.date.getTime() > 180 * 864e5;
     const open = sources.filter(readable);
@@ -376,6 +383,8 @@ export async function scoutTurn(input: ScoutInput): Promise<ScoutResult> {
     if (next.type !== "enough") input.onThinking(`Next: ${describe(next, sources)}\n`);
     action = next;
   }
+
+  if (input.signal.aborted) return { ...usage, sources, stopReason: null };
 
   // 3. Answer from compact notes. Sources are numbered; the app adds the links,
   // because small models often get URLs wrong.
@@ -407,6 +416,7 @@ export async function scoutTurn(input: ScoutInput): Promise<ScoutResult> {
     cited += t;
     input.onText(t);
   });
+  if (researched) input.onStatus?.("Writing the answer");
   const final = await input.generate({
     system,
     messages: turns,
