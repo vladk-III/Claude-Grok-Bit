@@ -70,7 +70,7 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={{ flexGrow: 0, borderBottomWidth: 1, borderColor: t.border }}
+        style={{ flexGrow: 0, flexShrink: 0, borderBottomWidth: 1, borderColor: t.border }}
         contentContainerStyle={{ gap: 8, paddingHorizontal: 12, paddingBottom: 10 }}
       >
         {app.crews.map((c) => (
