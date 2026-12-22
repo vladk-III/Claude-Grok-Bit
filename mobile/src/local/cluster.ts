@@ -93,7 +93,7 @@ export async function applyClusterForLoad(): Promise<string> {
     );
   } catch (err) {
     throw new Error(
-      `${err instanceof Error ? err.message : String(err)}. Check that each helper phone is still sharing, or turn the cluster off.`,
+      `${err instanceof Error ? err.message : String(err)}. Check that the helper is still running and on the same Wi-Fi, or turn the cluster off.`,
     );
   }
   return workers.map(endpointOf).sort().join(",");

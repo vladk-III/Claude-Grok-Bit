@@ -29,6 +29,16 @@ object ClusterNative {
     /** "<buffer name>\t<MiB>" lines: where the last load put its weights. */
     external fun nativeLastLoadBuffers(): String
 
+    /**
+     * Round trip to a helper in ms, read from the connection already open to
+     * it; negative when there is none. A helper serves one phone at a time, so
+     * knocking on its port again while it holds our model can be refused.
+     */
+    external fun nativeHelperRttMs(endpoint: String): Double
+
+    /** True when a helper holding part of the loaded model is gone. */
+    external fun nativeHelperLost(): Boolean
+
     /** Worker: the connected master's address, or null. */
     external fun nativeWorkerPeer(): String?
 

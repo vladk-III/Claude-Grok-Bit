@@ -3,7 +3,8 @@
 cmake_minimum_required(VERSION 3.18)
 project(cluster_check CXX C)
 set(CMAKE_CXX_STANDARD 17)
-set(ENGINE "${CMAKE_CURRENT_SOURCE_DIR}/../../mobile/modules/llama-cluster/android/src/main/cpp/llama.cpp")
+set(ENGINE "${CMAKE_CURRENT_SOURCE_DIR}/../../mobile/modules/llama-cluster/android/src/main/cpp/llama.cpp"
+    CACHE PATH "The llama.cpp source fetched by fetch-engine.sh")
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(GGML_RPC ON CACHE BOOL "" FORCE)
 set(GGML_RPC_RDMA OFF CACHE BOOL "" FORCE)
@@ -20,3 +21,8 @@ target_link_libraries(llama PUBLIC ggml)
 
 add_executable(cluster-check main.cpp)
 target_link_libraries(cluster-check llama ggml-rpc)
+
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(connection-check connection.cpp)
+  target_link_libraries(connection-check llama ggml-rpc)
+endif()

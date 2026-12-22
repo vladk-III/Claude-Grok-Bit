@@ -472,7 +472,7 @@ function Cluster() {
       return;
     }
     if (!(await llama!.probe(endpointOf(w)))) {
-      setStatus(`Can't reach ${endpointOf(w)}. Is that phone sharing, on the same Wi-Fi?`);
+      setStatus(`Can't reach ${endpointOf(w)}. Is it sharing, on the same Wi-Fi?`);
       return;
     }
     await update({ enabled: true, workers: [...cur.workers, w] });

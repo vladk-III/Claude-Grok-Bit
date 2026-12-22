@@ -91,7 +91,9 @@ class LlamaClusterModule : Module() {
             Build.SUPPORTED_ABIS.contains("arm64-v8a") && ensureNative()
         }
         Function("nativeError") { nativeError }
-        Function("loadedModel") { loadedPath }
+        // A model whose helper has left can't answer any more: report it as not
+        // loaded, so the next message loads it again with the helpers that are there.
+        Function("loadedModel") { loadedPath?.takeUnless { ClusterNative.nativeHelperLost() } }
         Function("localFreeRamMb") { ClusterWorkerService.availableRamMb(context).toDouble() }
         Function("totalRamMb") {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -238,7 +240,7 @@ class LlamaClusterModule : Module() {
          * better than bandwidth does.
          */
         AsyncFunction("latency") { endpoints: List<String>, promise: Promise ->
-            Thread({ promise.resolve(endpoints.map { PrivateNetwork.latencyMs(it, 5) }) }, "cluster-latency").start()
+            Thread({ promise.resolve(endpoints.map { heldRttMs(it) ?: PrivateNetwork.latencyMs(it, 5) }) }, "cluster-latency").start()
         }
 
         // ── Private network (Wi-Fi Direct, no router needed) ──────────────
@@ -366,7 +368,14 @@ class LlamaClusterModule : Module() {
         return am.runningAppProcesses?.any { it.processName == name } == true
     }
 
+    /** Round trip on the connection already open to a helper, or null if there is none. */
+    private fun heldRttMs(endpoint: String): Double? =
+        if (loadedPath == null) null else ClusterNative.nativeHelperRttMs(endpoint).takeIf { it >= 0 }
+
     private fun probe(endpoint: String, timeoutMs: Int): Boolean {
+        // Already connected: a second connection would only wait in the helper's
+        // queue, or be refused as if the helper were gone (Windows does that).
+        if (heldRttMs(endpoint) != null) return true
         val host = endpoint.substringBeforeLast(':')
         val port = endpoint.substringAfterLast(':').toIntOrNull() ?: return false
         return try {
