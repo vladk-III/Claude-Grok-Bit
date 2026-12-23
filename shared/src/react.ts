@@ -6,6 +6,7 @@ import type { FetchLike } from "./engine/adapter";
 import { runCrew, type RunOptions } from "./engine/run";
 import { DEFAULT_GITHUB, GitHubStore, pull, push, type GitHubSettings, type ShaMap, type SyncData } from "./github";
 import { DEFAULT_PROVIDERS, PRESET_AGENTS, PRESET_CREWS, newId, normalizeAgent } from "./presets";
+import { addToInbox, progressText, readInbox, removeFromInbox, type Routine } from "./routines";
 import type { Agent, ChatMessage, Conversation, Crew, Provider, RunEvent, RunRequest } from "./types";
 
 /** localStorage on web, AsyncStorage on mobile. */
@@ -17,7 +18,17 @@ export interface KeyValueStorage {
 /** "direct": call AI providers from this device. "server": go through a Crewbit server. */
 export type RunMode = "direct" | "server";
 
-interface PersistedState {
+/** Told about each run, so the platform can keep the app alive and show progress. */
+export interface RunWatcher {
+  /** Called when a run starts; `stop` ends it. */
+  start(run: { title: string; conversationId: string; stop(): void }): {
+    status(text: string): void;
+    /** `reply` is the last answer; empty when it was stopped or failed. */
+    finish(result: { reply: string; stopped: boolean }): void;
+  };
+}
+
+export interface PersistedState {
   agents: Agent[];
   crews: Crew[];
   providers: Provider[];
@@ -28,6 +39,8 @@ interface PersistedState {
   github: GitHubSettings;
   /** Built-in agents/crews this device has already been offered (so deleted ones stay deleted). */
   seenPresets?: string[];
+  /** Scheduled lookups. They belong to this device and aren't synced. */
+  routines: Routine[];
 }
 
 export interface SyncStatus {
@@ -64,7 +77,26 @@ function load(raw: string, base: PersistedState): PersistedState {
     providers: saved.providers?.length ? saved.providers : base.providers,
     server: saved.server ?? { url: saved.connection?.serverUrl ?? base.server.url, token: saved.connection?.token ?? "" },
     github: { ...DEFAULT_GITHUB, ...saved.github },
+    routines: saved.routines ?? base.routines,
   };
+}
+
+const initialState = (runMode: RunMode = "direct", serverUrl = ""): PersistedState => ({
+  agents: PRESET_AGENTS,
+  crews: PRESET_CREWS,
+  providers: DEFAULT_PROVIDERS,
+  conversations: [],
+  activeId: null,
+  runMode,
+  server: { url: serverUrl, token: "" },
+  github: DEFAULT_GITHUB,
+  routines: [],
+});
+
+/** The saved state, for work done without the app's screens; null if there is none. */
+export async function readSavedState(storage: KeyValueStorage): Promise<PersistedState | null> {
+  const raw = await storage.getItem(STORAGE_KEY);
+  return raw ? load(raw, initialState()) : null;
 }
 
 export function useCrewbit(options: {
@@ -74,25 +106,29 @@ export function useCrewbit(options: {
   defaultServerUrl?: string;
   /** Connector tools and on-device models this platform offers. */
   runOptions?: RunOptions;
+  watcher?: RunWatcher;
 }) {
   const { storage, fetch: fetchImpl } = options;
   const [loaded, setLoaded] = useState(false);
-  const [state, setState] = useState<PersistedState>(() => ({
-    agents: PRESET_AGENTS,
-    crews: PRESET_CREWS,
-    providers: DEFAULT_PROVIDERS,
-    conversations: [],
-    activeId: null,
-    runMode: options.defaultRunMode ?? "direct",
-    server: { url: options.defaultServerUrl ?? "", token: "" },
-    github: DEFAULT_GITHUB,
-  }));
+  const [state, setState] = useState<PersistedState>(() => initialState(options.defaultRunMode, options.defaultServerUrl));
   const [runningId, setRunningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sync, setSync] = useState<SyncStatus>({ state: "off" });
   const abortRef = useRef<AbortController | null>(null);
   const runOptionsRef = useRef(options.runOptions);
   runOptionsRef.current = options.runOptions;
+  const watcherRef = useRef(options.watcher);
+  watcherRef.current = options.watcher;
+  /** False once the screens are gone; a run may still be going then. */
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  /** Inbox chats now in our state, to clear from the inbox once that is saved. */
+  const receivedRef = useRef<string[]>([]);
   const stateRef = useRef(state);
   stateRef.current = state;
   const shasRef = useRef<ShaMap>({});
@@ -121,9 +157,14 @@ export function useCrewbit(options: {
   // Save (debounced, so streaming tokens don't hammer storage).
   useEffect(() => {
     if (!loaded) return;
-    const t = setTimeout(() => {
+    const t = setTimeout(async () => {
+      const received = receivedRef.current.filter((id) => state.conversations.some((c) => c.id === id));
       try {
-        void storage.setItem(STORAGE_KEY, JSON.stringify(state));
+        await storage.setItem(STORAGE_KEY, JSON.stringify(state));
+        if (received.length > 0) {
+          await removeFromInbox(storage, received);
+          receivedRef.current = receivedRef.current.filter((id) => !received.includes(id));
+        }
       } catch {
         /* storage full or unavailable */
       }
@@ -224,6 +265,21 @@ export function useCrewbit(options: {
     [activeCrew, state.crews],
   );
 
+  /** Adds chats that were finished without the screens (routines). */
+  const receiveInbox = useCallback(async () => {
+    const waiting = (await readInbox(storage)).filter((c) => !receivedRef.current.includes(c.id));
+    if (waiting.length === 0) return;
+    receivedRef.current.push(...waiting.map((c) => c.id));
+    setState((s) => {
+      const byId = new Map(s.conversations.map((c) => [c.id, c]));
+      for (const c of waiting) byId.set(c.id, c);
+      return { ...s, conversations: [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt) };
+    });
+  }, [storage]);
+  useEffect(() => {
+    if (loaded) void receiveInbox();
+  }, [loaded, receiveInbox]);
+
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
   const send = useCallback(
@@ -269,14 +325,22 @@ export function useCrewbit(options: {
         },
         history,
       };
+      const title = conv.messages.length === 0 ? trimmed.slice(0, 60) : conv.title;
+      let messages = history;
+      let agentName = "";
       const onEvent = (event: RunEvent) => {
         if (event.type === "error" && !event.turnId) setError(event.message);
+        messages = applyRunEvent(messages, event);
+        if (event.type === "turn_start") agentName = event.agentName;
+        const progress = progressText(event, agentName);
+        if (progress) watched?.status(progress);
         patchConversation(convId, (c) => ({ ...c, messages: applyRunEvent(c.messages, event), updatedAt: Date.now() }));
       };
 
       const controller = new AbortController();
       abortRef.current = controller;
       setRunningId(convId);
+      const watched = watcherRef.current?.start({ title, conversationId: convId, stop: () => controller.abort() });
       try {
         if (s.runMode === "server") {
           await runOnServer(fetchImpl, s.server, request, onEvent, controller.signal);
@@ -288,9 +352,15 @@ export function useCrewbit(options: {
       } finally {
         abortRef.current = null;
         setRunningId(null);
+        // The app was swiped away meanwhile: leave the chat for when it's opened again.
+        if (!mountedRef.current) {
+          await addToInbox(storage, { ...conv, title, messages, updatedAt: Date.now() }).catch(() => {});
+        }
+        const reply = messages.slice(history.length).filter((m) => m.text.trim()).pop()?.text ?? "";
+        watched?.finish({ reply, stopped: controller.signal.aborted });
       }
     },
-    [activeCrew, fetchImpl, patchConversation, runningId],
+    [activeCrew, fetchImpl, patchConversation, runningId, storage],
   );
 
   const upsert = <T extends { id: string }>(list: T[], item: T) =>
@@ -302,6 +372,8 @@ export function useCrewbit(options: {
     crews: state.crews,
     providers: state.providers,
     conversations: state.conversations,
+    routines: state.routines,
+    receiveInbox,
     runMode: state.runMode,
     server: state.server,
     github: state.github,
@@ -337,6 +409,8 @@ export function useCrewbit(options: {
       })),
     saveCrew: (crew: Crew) => setState((s) => ({ ...s, crews: upsert(s.crews, crew) })),
     deleteCrew: (id: string) => setState((s) => ({ ...s, crews: s.crews.filter((c) => c.id !== id) })),
+    saveRoutine: (routine: Routine) => setState((s) => ({ ...s, routines: upsert(s.routines, routine) })),
+    deleteRoutine: (id: string) => setState((s) => ({ ...s, routines: s.routines.filter((r) => r.id !== id) })),
     saveProvider: (provider: Provider) => setState((s) => ({ ...s, providers: upsert(s.providers, provider) })),
     deleteProvider: (id: string) => setState((s) => ({ ...s, providers: s.providers.filter((p) => p.id !== id) })),
     setRunMode: (runMode: RunMode) => setState((s) => ({ ...s, runMode })),

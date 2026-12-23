@@ -9,3 +9,4 @@ export * from "./connectors";
 export * from "./wizard";
 export * from "./pairing";
 export * from "./research";
+export * from "./routines";

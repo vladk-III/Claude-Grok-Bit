@@ -8,7 +8,7 @@ on:
       - "mobile/App.tsx"
       - "mobile/package.json"
       - "mobile/src/screens/ChatScreen.tsx"
-      - "mobile/test/**"
+      - "mobile/test/keyboard_check.py"
       - ".github/workflows/keyboard.yml"
   workflow_dispatch:
     inputs:

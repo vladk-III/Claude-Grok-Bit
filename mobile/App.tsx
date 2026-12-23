@@ -1,18 +1,17 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
-import { fetch as expoFetch } from "expo/fetch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Dimensions, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import type { FetchLike } from "@crewbit/shared";
-import { useCrewbit, type KeyValueStorage } from "@crewbit/shared/react";
+import { useCrewbit } from "@crewbit/shared/react";
 import { AgentsScreen } from "./src/screens/AgentsScreen";
 import { ChatScreen } from "./src/screens/ChatScreen";
 import { CrewsScreen } from "./src/screens/CrewsScreen";
 import { LocalScreen } from "./src/screens/LocalScreen";
+import { RoutinesScreen } from "./src/screens/RoutinesScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
-import { llamaSupported } from "./modules/llama-cluster";
-import { createNativeLocalRuntime } from "./src/local/gguf";
+import { backgroundAgents } from "./modules/background-agents";
+import { catchUp, chatWatcher, scheduleRoutines, setReportListener } from "./src/background";
+import { localRuntime, storage, streamingFetch } from "./src/runtime";
 import { createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
 import { useTheme } from "./src/ui";
 
@@ -21,15 +20,10 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "chat", label: "Chat", icon: "💬" },
   { id: "agents", label: "Agents", icon: "🤖" },
   { id: "crews", label: "Crews", icon: "👥" },
+  { id: "routines", label: "Routines", icon: "⏰" },
   { id: "local", label: "Local AI", icon: "📱" },
   { id: "settings", label: "Settings", icon: "⚙️" },
 ];
-
-const storage: KeyValueStorage = AsyncStorage;
-// On-device GGUF models (Android app only; null elsewhere).
-const localRuntime = llamaSupported() ? createNativeLocalRuntime() : undefined;
-// expo/fetch supports streaming response bodies, which the chat stream needs.
-const streamingFetch = ((url, init) => expoFetch(url, init)) as FetchLike;
 
 export interface ConnectorsHandle {
   state: NativeConnectorState;
@@ -65,6 +59,7 @@ function Main() {
 
   const app = useCrewbit({
     runOptions,
+    watcher: chatWatcher,
     storage,
     fetch: streamingFetch,
     defaultRunMode: "direct",
@@ -95,6 +90,42 @@ function Main() {
     return () => sub.remove();
   }, [github.enabled, syncNow]);
 
+  // Routines: keep Android's alarms in step, take in finished reports, make up for
+  // missed ones, and open the chat of a notification that was tapped.
+  const appRef = useRef(app);
+  appRef.current = app;
+  const { loaded, routines, receiveInbox } = app;
+  useEffect(() => {
+    if (loaded) void scheduleRoutines(routines);
+  }, [loaded, routines]);
+  useEffect(() => {
+    if (!loaded) return;
+    const openTapped = async () => {
+      await receiveInbox();
+      const chat = backgroundAgents?.takeTappedChat();
+      if (!chat) return;
+      appRef.current.selectConversation(chat);
+      setTab("chat");
+    };
+    const onActive = () => {
+      void openTapped();
+      void catchUp(appRef.current.routines, appRef.current);
+    };
+    onActive();
+    setReportListener(() => {
+      void receiveInbox();
+      // Runs get shorter or longer; start the next one accordingly.
+      void scheduleRoutines(appRef.current.routines);
+    });
+    const active = AppState.addEventListener("change", (s) => s === "active" && onActive());
+    const tapped = backgroundAgents?.addListener("onOpenChat", () => void openTapped());
+    return () => {
+      setReportListener(null);
+      active.remove();
+      tapped?.remove();
+    };
+  }, [loaded, receiveInbox]);
+
   if (!app.loaded) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
 
   return (
@@ -106,6 +137,7 @@ function Main() {
           {tab === "chat" && <ChatScreen app={app} nav={nav} onOpenSettings={() => setTab("settings")} />}
           {tab === "agents" && <AgentsScreen app={app} nav={nav} />}
           {tab === "crews" && <CrewsScreen app={app} nav={nav} />}
+          {tab === "routines" && <RoutinesScreen app={app} nav={nav} />}
           {tab === "local" && <LocalScreen app={app} />}
           {tab === "settings" && <SettingsScreen app={app} connectors={connectors} />}
         </View>

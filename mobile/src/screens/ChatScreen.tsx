@@ -97,6 +97,7 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
             <View style={{ alignSelf: "stretch", gap: 10 }}>
               <QuickCard t={t} primary icon="💬" title={`Ask ${crew?.name ?? "a crew"}`} subtitle="Start typing below" onPress={() => inputRef.current?.focus()} />
               <QuickCard t={t} icon="👥" title="Build a crew" subtitle="Several agents, one answer" onPress={() => nav.go("crews", { kind: "new-crew" })} />
+              <QuickCard t={t} icon="⏰" title="Set up a daily report" subtitle="Looked up for you, ready when you wake up" onPress={() => nav.go("routines")} />
               <QuickCard t={t} icon="🤖" title="Create an agent" subtitle="Your own persona" onPress={() => nav.go("agents", { kind: "new-agent" })} />
             </View>
           </View>
