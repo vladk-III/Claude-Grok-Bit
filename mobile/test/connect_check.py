@@ -83,7 +83,8 @@ wait_for("Android starts the chat listener", lambda: "ChatListener" in shell(f"d
 print("== A text and a chat message arrive")
 adb("emu", "sms", "send", "+15550107788", "Dinner is at six on Friday")
 wait_for("the text arrives", lambda: "Dinner is at six" in shell("content query --uri content://sms --projection address:body"), 30)
-shell("cmd notification post -S messaging --conversation 'Ski trip' --message 'Alex Reed:The cabin is booked' --message 'Alex Reed:Your code is 123456' ski ski")
+# Not as root: Android drops notifications from there.
+print(shell("su shell cmd notification post -S messaging --conversation 'Ski trip' --message 'Alex Reed:The cabin is booked' --message 'Alex Reed:Your code is 123456' ski ski"))
 time.sleep(3)
 problems = []
 
@@ -110,8 +111,17 @@ def ask(question, expected, seconds=60):
     return got
 
 
-# Seen by the listener before the app is closed and opened again.
-wait_for("the chat message is kept", lambda: "cabin is booked" in shell(f"cat /data/data/{PKG}/no_backup/chat-messages.db*"), 30)
+# Seen by the listener before the app is closed and opened again: the phone's own Messages app, and another chat.
+KEPT = f"cat /data/data/{PKG}/no_backup/chat-messages.db*"
+for what, words in (("the Messages app's notification", "Dinner is at six"), ("the group chat", "cabin is booked")):
+    for _ in range(15):
+        if words in shell(KEPT):
+            print(f"OK: {what} is kept", flush=True)
+            break
+        time.sleep(2)
+    else:
+        problems.append(f"{what} wasn't kept")
+        print(notifications()[:6000])
 
 ask("Did Mom text me about dinner", "Mum: Dinner is at six on Friday")
 got = ask("What did Alex say", "The cabin is booked")
