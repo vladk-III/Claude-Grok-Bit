@@ -152,21 +152,9 @@ struct Host {
 
     /// Phones that scanned the code say hello here every few seconds: one line of JSON.
     void listen_for_phones() {
-        sock_t s = socket(AF_INET, SOCK_STREAM, 0);
-        int on = 1;
-#ifndef _WIN32
-        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
-#else
-        setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *) &on, sizeof(on));
-#endif
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_port = htons((uint16_t) o.hello_port);
-        if (s == kNoSock || bind(s, (sockaddr *) &a, sizeof(a)) != 0 || listen(s, 16) != 0) {
-            std::lock_guard<std::mutex> l(m);
-            hello_error = "Another program uses port " + std::to_string(o.hello_port) + ", so scanning the code won't work. Close other Crewbit windows, then start this again.";
-            return;
-        }
+        sock_t s;
+        // Keep trying: the port may be free again once another program closes.
+        while ((s = open_hello_port()) == kNoSock) std::this_thread::sleep_for(std::chrono::seconds(3));
         for (;;) {
             sockaddr_in from{};
             socklen_t len = sizeof(from);
@@ -178,6 +166,31 @@ struct Host {
             hello(c, from);
             close_sock(c);
         }
+    }
+
+    sock_t open_hello_port() {
+        sock_t s = socket(AF_INET, SOCK_STREAM, 0);
+        int on = 1;
+#ifndef _WIN32
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+#else
+        setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *) &on, sizeof(on));
+#endif
+        sockaddr_in a{};
+        a.sin_family = AF_INET;
+        a.sin_port = htons((uint16_t) o.hello_port);
+        if (s != kNoSock && bind(s, (sockaddr *) &a, sizeof(a)) == 0 && listen(s, 16) == 0) {
+            std::lock_guard<std::mutex> l(m);
+            hello_error.clear();
+            return s;
+        }
+        const int err = sock_error();
+        if (s != kNoSock) close_sock(s);
+        const std::string port = "port " + std::to_string(o.hello_port);
+        std::lock_guard<std::mutex> l(m);
+        hello_error = (port_reserved(err) ? "Windows keeps " + port + " for itself" : "Another program uses " + port) +
+                      " (" + std::to_string(err) + "), so scanning the code won't work.";
+        return kNoSock;
     }
 
     void hello(sock_t c, const sockaddr_in & from) {

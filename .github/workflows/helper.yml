@@ -73,6 +73,7 @@ jobs:
         run: |
           [ -f smol.gguf ] || curl -fsSL -o smol.gguf https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
           PY=$(command -v python3 || command -v python)
+          if [ "$RUNNER_OS" = Windows ]; then netsh int ipv4 show excludedportrange protocol=tcp; netstat -ano | grep -E ":500[0-9][0-9] " || true; fi
           "$PY" helper/test/main_computer.py "${{ matrix.exe }}" smol.gguf --cpu
       # The Macs here only have an imitation graphics chip, so this one may fail.
       - name: Try it on a Mac's graphics chip too
