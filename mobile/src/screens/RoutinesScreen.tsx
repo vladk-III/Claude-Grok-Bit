@@ -31,7 +31,7 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
       <Text style={{ color: t.muted }}>
         Your agents look things up on their own and have one report ready at the time you pick.
       </Text>
-      <CreateCard title="New routine" subtitle="Like a morning report on the news and stocks you follow" onPress={() => setEditing(newRoutine(app.crews[0]?.id ?? ""))} />
+      <CreateCard title="New routine" subtitle="Like a morning report on the news and stocks you follow" onPress={() => setEditing(newRoutine((app.activeCrew ?? app.crews[0])?.id ?? ""))} />
       {!runsInBackground && app.routines.length > 0 && (
         <Text style={{ color: t.muted, fontSize: 13 }}>This device can't start apps by itself, so routines run when you open Crewbit.</Text>
       )}
@@ -133,10 +133,10 @@ function RoutineEditor({ app, initial, isNew, onDone }: { app: CrewbitState; ini
         />
       </Field>
       <Field label="Report ready by">
+        <Text style={{ color: t.text, fontSize: 28, fontWeight: "700" }}>{clockTime(r.minutes)}</Text>
         <Row>
           <Button title="− 1h" onPress={() => move(-60)} />
           <Button title="− 5m" onPress={() => move(-5)} />
-          <Text style={{ color: t.text, fontSize: 24, fontWeight: "700", minWidth: 110, textAlign: "center" }}>{clockTime(r.minutes)}</Text>
           <Button title="+ 5m" onPress={() => move(5)} />
           <Button title="+ 1h" onPress={() => move(60)} />
         </Row>
