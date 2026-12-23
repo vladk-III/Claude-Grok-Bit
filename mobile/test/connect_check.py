@@ -38,24 +38,14 @@ shell(f"am force-stop {PKG}")
 for permission in ("READ_SMS", "READ_CONTACTS"):
     print(shell(f"pm grant {PKG} android.permission.{permission}"))
 
-print("== A contact, a text, and a chat message")
+print("== A contact")
 shell("content insert --uri content://com.android.contacts/raw_contacts --bind account_type:n: --bind account_name:n:")
 contact = re.findall(r"_id=(\d+)", shell("content query --uri content://com.android.contacts/raw_contacts --projection _id"))[-1]
 data = f"content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:{contact}"
 shell(f"{data} --bind mimetype:s:vnd.android.cursor.item/name --bind data1:s:Mum")
 shell(f"{data} --bind mimetype:s:vnd.android.cursor.item/phone_v2 --bind data1:s:'(555) 010-7788'")
-# Switched on as the Connect button does, then allowed as the phone's setting does.
-prefs = f"/data/data/{PKG}/shared_prefs"
-owner = shell(f"stat -c %u:%g {DB}").strip()
-shell(f"mkdir -p {prefs}; echo '<map><boolean name=\"on\" value=\"true\" /></map>' > {prefs}/chat-messages.xml; chown -R {owner} {prefs}; restorecon -R {prefs}")
-listener = f"{PKG}/expo.modules.chatmessages.ChatListener"
-print(shell(f"cmd notification allow_listener {listener}"))
-wait_for("Android starts the chat listener", lambda: "ChatListener" in shell(f"dumpsys activity services {PKG}"), 30)
-adb("emu", "sms", "send", "+15550107788", "Dinner is at six on Friday")
-wait_for("the text arrives", lambda: "Dinner is at six" in shell("content query --uri content://sms --projection address:body"), 30)
-shell("cmd notification post -S messaging --conversation 'Ski trip' --message 'Alex Reed:The cabin is booked' --message 'Alex Reed:Your code is 123456' ski ski")
-time.sleep(3)
 
+print("== Connecting chat apps from Settings")
 agent = {
     "id": "a", "name": "Tester", "emoji": "T", "color": "#3b82f6", "tagline": "", "systemPrompt": "Be brief.",
     "provider": "fake", "model": "fake", "effort": "low", "webSearch": True, "connectors": ["texts", "messages", "gmail"],
@@ -69,6 +59,33 @@ save({
     },
     "crewbit:mail-account": {"address": "nobody@example.com", "password": "wrong", "imapHost": "imap.gmail.com", "smtpHost": ""},
 })
+
+
+def scroll_to(text):
+    for _ in range(12):
+        at = find(text=text)
+        if at:
+            return at
+        shell("input swipe 500 1500 500 900 400")
+        time.sleep(1)
+    fail(f"{text!r} isn't on this screen")
+
+
+launch()
+tap(wait_for("the Settings tab", lambda: find(text="Settings"), 90))
+time.sleep(2)
+tap(scroll_to("Connect chat apps"))
+wait_for("the phone's own setting opens", lambda: "com.android.settings" in shell("dumpsys activity activities | grep -i resumed"), 20)
+screenshot("phone-setting")
+shell(f"cmd notification allow_listener {PKG}/expo.modules.chatmessages.ChatListener")
+wait_for("Android starts the chat listener", lambda: "ChatListener" in shell(f"dumpsys activity services {PKG}"), 30)
+
+print("== A text and a chat message arrive")
+adb("emu", "sms", "send", "+15550107788", "Dinner is at six on Friday")
+wait_for("the text arrives", lambda: "Dinner is at six" in shell("content query --uri content://sms --projection address:body"), 30)
+shell("cmd notification post -S messaging --conversation 'Ski trip' --message 'Alex Reed:The cabin is booked' --message 'Alex Reed:Your code is 123456' ski ski")
+time.sleep(3)
+problems = []
 
 
 def ask(question, expected, seconds=60):
@@ -88,15 +105,18 @@ def ask(question, expected, seconds=60):
     got = requests[before]
     if expected not in got:
         print(got[:4000])
-        fail(f"{question!r}: {expected!r} isn't in what the AI got")
-    print(f"OK: {question!r} found {expected!r}", flush=True)
+        problems.append(f"{question!r}: {expected!r} isn't in what the AI got")
+    print(f"{'OK' if expected in got else 'NOT OK'}: {question!r} looks for {expected!r}", flush=True)
     return got
 
+
+# Seen by the listener before the app is closed and opened again.
+wait_for("the chat message is kept", lambda: "cabin is booked" in shell(f"cat /data/data/{PKG}/no_backup/chat-messages.db*"), 30)
 
 ask("Did Mom text me about dinner", "Mum: Dinner is at six on Friday")
 got = ask("What did Alex say", "The cabin is booked")
 if "123456" in got:
-    fail("a one-time code was kept")
+    problems.append("a one-time code was kept")
 ask("Any new emails", "accept the password")
 
 print("== What Settings shows")
@@ -106,4 +126,6 @@ for i in range(5):
     shell("input swipe 500 1800 500 500 300")
     time.sleep(1.5)
     screenshot(f"settings{i}")
+if problems:
+    fail("; ".join(problems))
 print("ALL OK")

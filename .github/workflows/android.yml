@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - "mobile/**"
+      - "!mobile/test/**"
       - "shared/**"
       - "package-lock.json"
       - ".github/workflows/android.yml"
