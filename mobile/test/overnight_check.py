@@ -60,7 +60,7 @@ def runs_model():
         print("  no answer in 120s", flush=True)
         return False
     reply = [line for line in out.stdout.splitlines() if line.startswith("REPLY")]
-    print(f"  {reply or out.stdout[-200:]} in {time.time() - start:.0f}s", flush=True)
+    print(f"  {reply or (out.returncode, (out.stdout + out.stderr)[-600:])} in {time.time() - start:.0f}s", flush=True)
     return out.returncode == 0 and "Paris" in out.stdout
 
 

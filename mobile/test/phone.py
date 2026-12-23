@@ -36,7 +36,7 @@ def fail(problem):
     print("FAIL:", problem)
     print(shell("dumpsys activity services " + PKG)[-2500:])
     print(shell("dumpsys alarm | grep -A6 -i " + PKG)[-2500:])
-    print(shell("logcat -d -t 400 | grep -iE 'crewbit|ReactNativeJS|AndroidRuntime|HeadlessJs|ForegroundService|Cluster|llama'")[-5000:])
+    print(shell("logcat -d -t 5000 | grep -iE 'crewbit|ReactNativeJS|AndroidRuntime|HeadlessJs|ForegroundService|Cluster|llama'")[-5000:])
     screenshot("fail")
     sys.exit(1)
 

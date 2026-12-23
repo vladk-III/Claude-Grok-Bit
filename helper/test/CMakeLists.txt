@@ -10,6 +10,8 @@ set(GGML_RPC ON CACHE BOOL "" FORCE)
 set(GGML_RPC_RDMA OFF CACHE BOOL "" FORCE)
 set(GGML_METAL OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+# CI builds this on one machine and runs it on another.
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 add_subdirectory("${ENGINE}/ggml" ggml)
 
 set(LLAMA_VERSION "cluster-check")
