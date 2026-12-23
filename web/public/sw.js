@@ -22,6 +22,9 @@ self.addEventListener("fetch", (event) => {
   // Let the browser stream media (range requests) straight from the network.
   if (req.headers.has("range") || url.pathname.endsWith(".mp4")) return;
 
+  // Sign-ins return here with a one-time code in the address: never keep that.
+  if (url.pathname.endsWith("/oauth.html")) return;
+
   // Hashed build files never change: serve from cache, fetch once.
   if (url.pathname.includes("/assets/")) {
     event.respondWith(

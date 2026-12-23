@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   GitHubStore,
   PROVIDER_TEMPLATES,
@@ -10,16 +10,23 @@ import {
   type Provider,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
+import type { Nav } from "../shells/common";
 import { ConnectorsSection } from "./ConnectorsSection";
 import { LocalModelsSection } from "./LocalModelsSection";
 import { ResearchSection } from "./ResearchSection";
 
-export function SettingsView({ app, onOpenComputer }: { app: CrewbitState; onOpenComputer?: () => void }) {
+export function SettingsView({ app, nav, onOpenComputer }: { app: CrewbitState; nav?: Nav; onOpenComputer?: () => void }) {
+  // Sent here from a chat to connect something.
+  useEffect(() => {
+    if (nav?.intent?.kind !== "connect") return;
+    document.getElementById("connectors")?.scrollIntoView();
+    nav.clearIntent();
+  }, [nav]);
   return (
     <div className="page form">
       <ProvidersSection app={app} />
       <ResearchSection />
-      <ConnectorsSection />
+      <ConnectorsSection app={app} />
       <LocalModelsSection app={app} />
       {onOpenComputer && (
         <section className="section">

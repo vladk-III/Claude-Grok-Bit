@@ -66,7 +66,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
         )}
         {tab === "agents" && <AgentsView app={app} nav={nav} />}
         {tab === "crews" && <CrewsView app={app} nav={nav} />}
-        {tab === "settings" && <SettingsView app={app} />}
+        {tab === "settings" && <SettingsView app={app} nav={nav} />}
         {tab === "get-app" && <GetAppView />}
       </main>
 

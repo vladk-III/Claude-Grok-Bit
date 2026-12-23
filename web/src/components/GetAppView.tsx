@@ -327,9 +327,11 @@ function Compare() {
     ["Chat, crews, cloud AI providers", "✓", "✓", "✓"],
     ["On-device Hugging Face models", "✓", "✓ (native, faster)", "✓ (iOS 26+)"],
     ["Phone cluster (bigger models)", "–", "✓ (runs the model)", "Helps, with the installed app"],
-    ["Gmail + Google Calendar", "✓", "Phone calendar", "✓"],
+    ["Email", "Gmail, with a Google sign-in client", "✓ (app password)", "Gmail, with a Google sign-in client"],
+    ["Calendar", "Google Calendar", "✓ (the phone's)", "Google Calendar"],
+    ["Other apps (Slack, Notion, Outlook…)", "✓", "✓", "✓"],
     ["Files", "✓", "✓", "✓"],
-    ["Text messages", "–", "✓", "Not possible"],
+    ["Texts, WhatsApp and other chats", "–", "✓", "Not possible"],
     ["Updates", "Automatic", "Re-download", "Automatic"],
   ];
   return (

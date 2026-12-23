@@ -280,7 +280,7 @@ export function AgentWizard({
               )}
               {isStepwise(provider) && (
                 <Text style={{ color: t.muted, fontSize: 12 }}>
-                  On-device models can't read your texts, calendar or files; use a cloud model for those.
+                  The app looks things up for on-device models: your own data first, then the web.
                 </Text>
               )}
             </View>

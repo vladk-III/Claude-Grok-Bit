@@ -301,11 +301,11 @@ function AgentEditor({
         </label>
       )}
       <fieldset className="field">
-        <legend>Connectors this agent may use (read-only)</legend>
+        <legend>Connectors this agent may use</legend>
         <>
           {isStepwise(provider) && (
             <p className="note">
-              This model can use research tools (run step by step), but not your files, calendar or email.
+              The app looks things up for this model step by step: your own data first, then the web.
             </p>
           )}
           {connectorsFor(provider).map((c) => {
@@ -331,7 +331,7 @@ function AgentEditor({
               </label>
             );
           })}
-          {(a.connectors?.length ?? 0) > 0 && !isStepwise(provider) && (
+          {(a.connectors?.length ?? 0) > 0 && provider?.kind !== "local" && (
             <p className={`note ${provider?.baseUrl.includes("deepseek.com") ? "warn" : ""}`}>
               Data these connectors read (emails, events, texts, file contents) is sent to{" "}
               <strong>{provider?.name ?? "this agent's provider"}</strong> so the agent can answer. Set them up under

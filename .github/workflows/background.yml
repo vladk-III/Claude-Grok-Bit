@@ -1,5 +1,6 @@
 # Locks an Android emulator, puts it in deep sleep and closes the app, and checks that:
 # - agents finish their work and routines have their report ready on time (background)
+# - agents find the user's texts, chat messages and email (connect)
 # - a phone helps a cluster overnight (helper), and runs its own routine with a helper (main)
 name: Check Android background work
 
@@ -13,6 +14,10 @@ on:
       - "mobile/src/local/**"
       - "mobile/src/wizard/ClusterWizard.tsx"
       - "mobile/modules/background-agents/**"
+      - "mobile/modules/chat-messages/**"
+      - "mobile/modules/sms-reader/**"
+      - "mobile/modules/tls-socket/**"
+      - "mobile/src/connectors.ts"
       - "mobile/modules/llama-cluster/android/**"
       - "mobile/modules/llama-cluster/scripts/**"
       - "mobile/test/**"
@@ -88,6 +93,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: connect
+            run: connect_check.py app/app-release.apk
           - name: background
             run: background_check.py app/app-release.apk
           - name: helper

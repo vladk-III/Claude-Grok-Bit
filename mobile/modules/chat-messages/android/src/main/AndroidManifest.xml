@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Only Android itself can start this, and only after the user allows it in the phone's settings. -->
+    <service
+      android:name="expo.modules.chatmessages.ChatListener"
+      android:exported="false"
+      android:label="Crewbit: chat messages for your agents"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

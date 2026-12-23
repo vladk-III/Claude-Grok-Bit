@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyRunEvent, runOnServer, type ServerSettings } from "./client";
 import type { FetchLike } from "./engine/adapter";
+import type { Approval } from "./connectors";
 import { runCrew, type RunOptions } from "./engine/run";
 import { DEFAULT_GITHUB, GitHubStore, pull, push, type GitHubSettings, type ShaMap, type SyncData } from "./github";
 import { DEFAULT_PROVIDERS, PRESET_AGENTS, dropBuiltInCrews, newId, normalizeAgent } from "./presets";
@@ -96,6 +97,14 @@ export async function readSavedState(storage: KeyValueStorage): Promise<Persiste
   return raw ? load(raw, initialState()) : null;
 }
 
+/** An action an agent wants to take, waiting for the user's answer. */
+export interface PendingApproval extends Approval {
+  id: string;
+  agentName: string;
+  conversationId: string;
+}
+export type ApprovalAnswer = "allow" | "allow-chat" | "deny";
+
 export function useCrewbit(options: {
   storage: KeyValueStorage;
   fetch: FetchLike;
@@ -111,6 +120,19 @@ export function useCrewbit(options: {
   const [runningId, setRunningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sync, setSync] = useState<SyncStatus>({ state: "off" });
+  const [approvals, setApprovals] = useState<PendingApproval[]>([]);
+  const answersRef = useRef(new Map<string, (ok: boolean) => void>());
+  /** Kinds of action allowed for the rest of a chat, until the app is closed. */
+  const allowedRef = useRef(new Set<string>());
+  const answerApproval = useCallback((id: string, answer: ApprovalAnswer) => {
+    setApprovals((list) => {
+      const a = list.find((x) => x.id === id);
+      if (a?.kind && answer === "allow-chat") allowedRef.current.add(`${a.conversationId}|${a.kind}`);
+      return list.filter((x) => x.id !== id);
+    });
+    answersRef.current.get(id)?.(answer !== "deny");
+    answersRef.current.delete(id);
+  }, []);
   const abortRef = useRef<AbortController | null>(null);
   const runOptionsRef = useRef(options.runOptions);
   runOptionsRef.current = options.runOptions;
@@ -346,13 +368,25 @@ export function useCrewbit(options: {
         if (s.runMode === "server") {
           await runOnServer(fetchImpl, s.server, request, onEvent, controller.signal);
         } else {
-          await runCrew(request, onEvent, controller.signal, fetchImpl, runOptionsRef.current);
+          await runCrew(request, onEvent, controller.signal, fetchImpl, {
+            ...runOptionsRef.current,
+            confirm: (a) => {
+              if (a.kind && allowedRef.current.has(`${convId}|${a.kind}`)) return Promise.resolve(true);
+              const id = newId("ok");
+              setApprovals((list) => [...list, { ...a, id, conversationId: convId }]);
+              return new Promise((resolve) => answersRef.current.set(id, resolve));
+            },
+          });
         }
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
       } finally {
         abortRef.current = null;
         setRunningId(null);
+        // Stopped while a question was open: the answer is no.
+        for (const answer of answersRef.current.values()) answer(false);
+        answersRef.current.clear();
+        setApprovals([]);
         // Save before finishing: with the phone locked, the timer of the usual
         // save stands still once no agents work.
         const updatedAt = Date.now();
@@ -393,6 +427,9 @@ export function useCrewbit(options: {
     activeCrew,
     running: runningId !== null,
     error,
+    /** Actions waiting for the user's OK, oldest first. */
+    approvals,
+    answerApproval,
     sync,
     fetch: fetchImpl,
     clearError: () => setError(null),

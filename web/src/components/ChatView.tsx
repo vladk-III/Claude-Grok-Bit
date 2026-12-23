@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { providerNeedsKey } from "@crewbit/shared";
+import { connectorOffer, connectorsFor, providerNeedsKey, withConnector } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { useConnectors } from "../connectors/context";
-import { connectGoogle } from "../connectors/google";
 import type { Nav } from "../shells/common";
 import { MessageBubble } from "./MessageBubble";
 
@@ -35,10 +34,18 @@ export function ChatView({
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
   // Agent replies after the latest user message belong to the run in progress.
   const lastUserIndex = messages.map((m) => m.role).lastIndexOf("user");
-  const { google, refreshGoogle } = useConnectors();
+  const { host, accounts } = useConnectors();
   const crewAgents = app.agents.filter((a) => crew?.agentIds.includes(a.id) || crew?.synthesizerId === a.id);
   const googleExpired =
-    google.connected && google.expired && crewAgents.some((a) => a.connectors?.some((c) => c === "calendar" || c === "gmail"));
+    !!accounts.google?.expired && crewAgents.some((a) => a.connectors?.some((c) => c === "calendar" || c === "gmail" || c === "drive"));
+  // The last question needs a source that is off or not connected: offer it here.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const lastUser = messages[lastUserIndex];
+  const offer = lastUser && !app.running && dismissed !== lastUser.id ? connectorOffer(messages, crewAgents, host, "web") : null;
+  const canUse = offer
+    ? crewAgents.filter((a) => connectorsFor(app.providers.find((p) => p.id === a.provider)).some((c) => c.id === offer.connector.id))
+    : [];
+  const approval = app.approvals[0];
   // Providers this crew needs that have no API key yet (direct mode only).
   const crewAgentIds = new Set([...(crew?.agentIds ?? []), ...(crew?.synthesizerId ? [crew.synthesizerId] : [])]);
   const missingKeys =
@@ -188,15 +195,60 @@ export function ChatView({
 
       {googleExpired && (
         <div className="banner warn">
-          Your Google sign-in has expired, so agents can't read your calendar or email.{" "}
-          <button
-            className="btn small-btn"
-            onClick={() => {
-              connectGoogle().then(refreshGoogle, refreshGoogle);
-            }}
-          >
-            Reconnect
+          Google ended your sign-in, so agents can't read your Gmail, calendar or Drive.{" "}
+          <button className="btn small-btn" onClick={() => nav?.go("settings", { kind: "connect" })}>
+            Sign in again
           </button>
+        </div>
+      )}
+
+      {offer && canUse.length > 0 && (
+        <div className="banner warn">
+          {offer.connector.icon}{" "}
+          {offer.state === "off"
+            ? `${offer.connector.name} is connected, but switched off for ${canUse.map((a) => a.name).join(", ")}.`
+            : `${offer.connector.name} isn't connected yet.`}{" "}
+          {offer.state === "off" ? (
+            <button
+              className="btn small-btn"
+              onClick={() => {
+                canUse.forEach((a) => app.saveAgent(withConnector(a, offer.connector.id, true)));
+                setDraft(lastUser!.text);
+                inputRef.current?.focus();
+              }}
+            >
+              Turn on
+            </button>
+          ) : (
+            <button className="btn small-btn" onClick={() => nav?.go("settings", { kind: "connect" })}>
+              Connect
+            </button>
+          )}
+          <button className="btn small-btn" onClick={() => setDismissed(lastUser!.id)}>
+            Not now
+          </button>
+        </div>
+      )}
+
+      {approval && (
+        <div className="approval" role="alertdialog" aria-label={approval.title}>
+          <strong>
+            {approval.agentName}: {approval.title}
+          </strong>
+          <pre>{approval.detail}</pre>
+          <div className="actions">
+            <button className="btn primary" onClick={() => app.answerApproval(approval.id, "allow")}>
+              Allow
+            </button>
+            {approval.kind && (
+              <button className="btn" onClick={() => app.answerApproval(approval.id, "allow-chat")}>
+                Allow for this chat
+              </button>
+            )}
+            <button className="btn" onClick={() => app.answerApproval(approval.id, "deny")}>
+              Don't allow
+            </button>
+          </div>
         </div>
       )}
 

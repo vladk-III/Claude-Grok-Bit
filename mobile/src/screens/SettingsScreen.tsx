@@ -14,27 +14,25 @@ import {
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";
-import {
-  listFiles,
-  loadResearchConfig,
-  pickAndAddFiles,
-  saveResearchConfig,
-  removeFile,
-  requestCalendar,
-  requestTexts,
-  textsSupported,
-  type StoredFile,
-} from "../connectors";
+import type { Nav } from "../nav";
+import { loadResearchConfig, saveResearchConfig } from "../connectors";
+import { ConnectorsSection } from "./ConnectorsSection";
 import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
 
-export function SettingsScreen({ app, connectors }: { app: CrewbitState; connectors: ConnectorsHandle }) {
+export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; nav: Nav; connectors: ConnectorsHandle }) {
   const t = useTheme();
+  // Sent here from a chat to connect something: that part comes first.
+  const [connectFirst] = useState(nav.intent?.kind === "connect");
+  useEffect(() => {
+    if (nav.intent?.kind === "connect") nav.clearIntent();
+  }, [nav]);
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Settings</Text>
+      {connectFirst && <ConnectorsSection app={app} connectors={connectors} />}
       <Providers app={app} />
       <WebResearch />
-      <Connectors connectors={connectors} />
+      {!connectFirst && <ConnectorsSection app={app} connectors={connectors} />}
       <GitHubSync app={app} />
       <RunMode app={app} />
       <Button
@@ -51,7 +49,7 @@ export function SettingsScreen({ app, connectors }: { app: CrewbitState; connect
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   const t = useTheme();
   return (
     <View style={{ padding: 14, gap: 10, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
@@ -61,7 +59,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Note({ children, color }: { children: ReactNode; color?: string }) {
+export function Note({ children, color }: { children: ReactNode; color?: string }) {
   const t = useTheme();
   return <Text style={{ color: color ?? t.muted, fontSize: 13 }}>{children}</Text>;
 }
@@ -188,85 +186,6 @@ function ProviderEditor({ app, initial, onDone }: { app: CrewbitState; initial: 
 }
 
 // ---------------------------------------------------------------------------
-
-function Connectors({ connectors }: { connectors: ConnectorsHandle }) {
-  const t = useTheme();
-  const [files, setFiles] = useState<StoredFile[] | null>(null);
-  const [status, setStatus] = useState("");
-  const reload = async () => {
-    setFiles(await listFiles());
-    await connectors.refresh();
-  };
-  if (files === null) void reload();
-  const { state } = connectors;
-
-  return (
-    <Section title="Connectors">
-      <Note>
-        Let agents read your own data (read-only). Turn a connector on for an agent under Agents. What it reads is sent
-        to that agent's AI provider.
-      </Note>
-
-      <Text style={{ color: t.text, fontWeight: "700", marginTop: 6 }}>📅 Calendar</Text>
-      {state.calendar ? (
-        <Note color="#10b981">✓ Connected to the calendars on this phone (including synced Google calendars)</Note>
-      ) : (
-        <Button
-          title="Connect phone calendar"
-          onPress={async () => {
-            if (!(await requestCalendar())) setStatus("Calendar permission was not granted. You can allow it in Android Settings → Apps → Crewbit.");
-            await connectors.refresh();
-          }}
-        />
-      )}
-
-      <Text style={{ color: t.text, fontWeight: "700", marginTop: 6 }}>💬 Text messages</Text>
-      {!textsSupported ? (
-        <Note>Available in the Android app build. iPhones don't allow any app to read texts.</Note>
-      ) : state.texts ? (
-        <Note color="#10b981">✓ Agents you allow can search your texts</Note>
-      ) : (
-        <Button
-          title="Connect text messages"
-          onPress={async () => {
-            if (!(await requestTexts())) setStatus("Text message permission was not granted.");
-            await connectors.refresh();
-          }}
-        />
-      )}
-
-      <Text style={{ color: t.text, fontWeight: "700", marginTop: 6 }}>📁 Files</Text>
-      {files?.map((f) => (
-        <View key={f.name} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Text style={{ color: t.text, flex: 1 }} numberOfLines={1}>
-            {f.name} <Text style={{ color: t.muted, fontSize: 12 }}>{Math.max(1, Math.round(f.text.length / 1000))}k chars</Text>
-          </Text>
-          <Pressable
-            hitSlop={10}
-            onPress={async () => {
-              removeFile(f.name);
-              await reload();
-            }}
-          >
-            <Text style={{ color: t.danger, fontSize: 18 }}>×</Text>
-          </Pressable>
-        </View>
-      ))}
-      <Button
-        title="+ Add files"
-        onPress={async () => {
-          const problems = await pickAndAddFiles();
-          setStatus(problems.join(" "));
-          await reload();
-        }}
-      />
-
-      <Text style={{ color: t.text, fontWeight: "700", marginTop: 6 }}>✉️ Gmail</Text>
-      <Note>Available in the web app (Settings → Connectors there).</Note>
-      {status ? <Note color={t.accent}>{status}</Note> : null}
-    </Section>
-  );
-}
 
 // ---------------------------------------------------------------------------
 

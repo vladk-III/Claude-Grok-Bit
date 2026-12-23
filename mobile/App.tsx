@@ -2,6 +2,7 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Dimensions, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import type { ToolHost } from "@crewbit/shared";
 import { useCrewbit } from "@crewbit/shared/react";
 import { AgentsScreen } from "./src/screens/AgentsScreen";
 import { ChatScreen } from "./src/screens/ChatScreen";
@@ -12,7 +13,7 @@ import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { backgroundAgents } from "./modules/background-agents";
 import { catchUp, chatWatcher, scheduleRoutines, setReportListener } from "./src/background";
 import { localRuntime, storage, streamingFetch } from "./src/runtime";
-import { createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
+import { accounts, createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
 import { useTheme } from "./src/ui";
 
 import type { Intent, Nav, Tab } from "./src/nav";
@@ -27,6 +28,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 
 export interface ConnectorsHandle {
   state: NativeConnectorState;
+  host: ToolHost;
   refresh(): Promise<void>;
 }
 
@@ -36,6 +38,8 @@ function Main() {
     fileCount: 0,
     calendar: false,
     texts: false,
+    contacts: false,
+    chats: false,
   });
   const [connectorView, setConnectorView] = useState(connectorState.current);
   const refreshConnectors = useCallback(async () => {
@@ -44,6 +48,13 @@ function Main() {
   }, []);
   useEffect(() => {
     void refreshConnectors();
+    // Access may have been given or taken away in the phone's settings meanwhile.
+    const sub = AppState.addEventListener("change", (s) => s === "active" && void refreshConnectors());
+    const stop = accounts.subscribe(() => void refreshConnectors());
+    return () => {
+      sub.remove();
+      stop();
+    };
   }, [refreshConnectors]);
   const runOptions = useMemo(
     () => ({
@@ -54,6 +65,7 @@ function Main() {
   );
   const connectors: ConnectorsHandle = {
     state: connectorView,
+    host: runOptions.tools,
     refresh: refreshConnectors,
   };
 
@@ -134,12 +146,12 @@ function Main() {
       {/* Measured for the keyboard: always reaches the bottom of the screen, tab bar or not. */}
       <View ref={rootRef} collapsable={false} style={{ flex: 1 }} onLayout={onRootLayout}>
         <View style={{ flex: 1, paddingBottom: keyboard }}>
-          {tab === "chat" && <ChatScreen app={app} nav={nav} onOpenSettings={() => setTab("settings")} />}
+          {tab === "chat" && <ChatScreen app={app} nav={nav} connectors={connectors} onOpenSettings={() => setTab("settings")} />}
           {tab === "agents" && <AgentsScreen app={app} nav={nav} />}
           {tab === "crews" && <CrewsScreen app={app} nav={nav} />}
           {tab === "routines" && <RoutinesScreen app={app} nav={nav} />}
           {tab === "local" && <LocalScreen app={app} nav={nav} />}
-          {tab === "settings" && <SettingsScreen app={app} connectors={connectors} />}
+          {tab === "settings" && <SettingsScreen app={app} nav={nav} connectors={connectors} />}
         </View>
         {/* While the keyboard is up, the tab bar steps aside so the screen keeps the room. */}
         {keyboard === 0 && (

@@ -234,7 +234,7 @@ const RAW_PRESET_AGENTS: Agent[] = [
     model: "claude-opus-5-5",
     effort: "medium",
     webSearch: true,
-    connectors: ["files", "calendar", "gmail", "texts"],
+    connectors: ["files", "calendar", "gmail", "texts", "messages", "drive", "apps"],
   },
   {
     id: "judge",

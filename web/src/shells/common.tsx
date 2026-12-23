@@ -6,7 +6,7 @@ export type Tab = "chat" | "agents" | "crews" | "settings" | "get-app" | "comput
  * A shortcut into a guided flow, e.g. from the chat screen's quick-start cards. `draft` is a
  * message typed before there was anyone to answer it; it comes back to the chat box.
  */
-export type Intent = { kind: "new-agent" } | { kind: "new-crew"; agentIds?: string[]; draft?: string } | { kind: "draft"; text: string };
+export type Intent = { kind: "new-agent" } | { kind: "new-crew"; agentIds?: string[]; draft?: string } | { kind: "draft"; text: string } | { kind: "connect" };
 
 /** Lets screens send the user to another tab (and straight into a flow). */
 export interface Nav {

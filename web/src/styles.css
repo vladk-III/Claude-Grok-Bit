@@ -454,3 +454,16 @@ hr { border: 0; border-top: 1px solid var(--border); width: 100%; }
 .share-row { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr 44px; gap: 10px; align-items: center; }
 .wizard-content .inline input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); }
 a.btn { text-decoration: none; text-align: center; }
+
+/* Connectors and approvals */
+.chip.toggle { cursor: pointer; color: inherit; font: inherit; font-size: 0.88em; }
+.chip.toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.who { display: flex; flex-wrap: wrap; gap: 8px; }
+.steps { padding-left: 20px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.steps a, .connect-card a { color: var(--accent); }
+.copy code { word-break: break-all; }
+.connect-card { padding: 14px; border: 1px solid var(--accent); border-radius: 12px; }
+.provider-row .btn { flex-shrink: 0; }
+.approval { margin: 0 16px 8px; padding: 12px 14px; border: 2px solid var(--accent); border-radius: 12px; background: var(--panel); }
+.approval pre { margin: 8px 0 12px; max-height: 30vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 0.92em; color: var(--muted); }
+.m-app .approval { margin: 0 10px 6px; }

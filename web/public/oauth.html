@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Crewbit sign-in</title>
+    <style>
+      body { font: 17px system-ui, sans-serif; display: grid; place-content: center; min-height: 90vh; margin: 0; padding: 24px; text-align: center; background: #0b0d12; color: #e6e8ee; }
+      a { display: inline-block; margin-top: 12px; padding: 14px 22px; border-radius: 12px; background: #f97316; color: #fff; text-decoration: none; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div>
+      <h1>⚡ Crewbit</h1>
+      <p id="text">Finishing the sign-in…</p>
+      <a id="back" hidden>Back to Crewbit</a>
+    </div>
+    <script>
+      // Sign-ins return here with a one-time code. It goes to the Crewbit window that
+      // asked for it, or to the phone app, and is useless without a secret only they have.
+      var state = new URLSearchParams(location.search).get("state") || "";
+      var text = document.getElementById("text");
+      if (state.indexOf("app.") === 0) {
+        var link = "crewbit://oauth" + location.search;
+        var back = document.getElementById("back");
+        text.textContent = "Signed in. Tap the button if the app doesn't open by itself.";
+        back.href = link;
+        back.hidden = false;
+        location.href = link;
+      } else if (state.indexOf("web.") === 0) {
+        new BroadcastChannel("crewbit-oauth").postMessage(location.href);
+        text.textContent = "Done. You can close this window and go back to Crewbit.";
+        history.replaceState(null, "", location.pathname);
+        setTimeout(function () { window.close(); }, 300);
+      } else {
+        text.textContent = "Nothing to finish here. Start the sign-in from Crewbit's settings.";
+      }
+    </script>
+  </body>
+</html>

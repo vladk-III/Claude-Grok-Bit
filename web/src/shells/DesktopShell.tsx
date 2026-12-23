@@ -96,7 +96,7 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
         {tab === "chat" && <ChatView app={app} nav={nav} onOpenSettings={() => setTab("settings")} />}
         {tab === "agents" && <AgentsView app={app} nav={nav} />}
         {tab === "crews" && <CrewsView app={app} nav={nav} />}
-        {tab === "settings" && <SettingsView app={app} onOpenComputer={() => setTab("computer")} />}
+        {tab === "settings" && <SettingsView app={app} nav={nav} onOpenComputer={() => setTab("computer")} />}
         {tab === "computer" && <ComputerView app={app} nav={nav} />}
         {tab === "get-app" && <GetAppView onOpenComputer={() => setTab("computer")} />}
       </main>

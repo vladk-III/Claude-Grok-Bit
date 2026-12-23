@@ -353,7 +353,7 @@ export function AgentWizard({
               )}
               {isStepwise(provider) && (
                 <p className="note small">
-                  On-device models can't read your files, calendar or email; use a cloud model for those.
+                  The app looks things up for on-device models: your own data first, then the web.
                 </p>
               )}
             </fieldset>

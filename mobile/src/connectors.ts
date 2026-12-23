@@ -1,24 +1,32 @@
-// The Android/iOS app's connectors: files the user adds, the phone's own
-// calendars, and (Android only) text messages. All read-only.
+// The Android/iOS app's connectors: files the user adds, the phone's own calendars,
+// connected accounts (email, Google, other apps), and on Android texts and chat apps.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Calendar from "expo-calendar";
+import * as Crypto from "expo-crypto";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
-import { PermissionsAndroid, Platform } from "react-native";
+import { Linking, PermissionsAndroid, Platform } from "react-native";
 import { fetch as expoFetch } from "expo/fetch";
 import {
+  OAUTH_REDIRECT,
   RESEARCH_CONFIG_KEY,
+  accountsHost,
+  createAccounts,
   createResearchTools,
   formatLocal,
+  isPerson,
   parseResearchConfig,
   resolveRange,
   withResearch,
   type ConnectorId,
   type FetchLike,
+  type OAuthDevice,
   type ResearchConfig,
   type ToolHost,
 } from "@crewbit/shared";
-import { searchTexts, smsAvailable } from "../modules/sms-reader";
+import { chatMessages } from "../modules/chat-messages";
+import { readContacts, searchTexts, smsAvailable } from "../modules/sms-reader";
+import { mailConnect } from "../modules/tls-socket";
 
 export interface StoredFile {
   name: string;
@@ -147,29 +155,100 @@ async function calendarTool(input: { start?: string; end?: string; query?: strin
 
 export const textsSupported = Platform.OS === "android" && smsAvailable;
 
+/** Asks for texts, and for contacts so agents can find them by name. Only the first is needed. */
 export async function requestTexts(): Promise<boolean> {
   if (!textsSupported) return false;
-  const r = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_SMS, {
-    title: "Let Crewbit read your texts?",
-    message: "Agents you allow can search your text messages to answer your questions. Crewbit never sends or deletes texts.",
-    buttonPositive: "Allow",
-    buttonNegative: "Not now",
-  });
-  return r === PermissionsAndroid.RESULTS.GRANTED;
+  const { READ_SMS, READ_CONTACTS } = PermissionsAndroid.PERMISSIONS;
+  const r = await PermissionsAndroid.requestMultiple([READ_SMS, READ_CONTACTS]);
+  return r[READ_SMS] === PermissionsAndroid.RESULTS.GRANTED;
 }
-export async function textsGranted(): Promise<boolean> {
-  if (!textsSupported) return false;
-  return PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS);
-}
+const granted = (permission: "READ_SMS" | "READ_CONTACTS") =>
+  textsSupported ? PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS[permission]) : Promise.resolve(false);
 
-async function textsTool(input: { query?: string; days?: number; max?: number }): Promise<string> {
+/** The end of a number is the same however it's written: +1 555 010 7788 and (555) 010-7788. */
+const ending = (number: string) => number.replace(/\D/g, "").slice(-8);
+
+async function textsTool(input: { person?: string; query?: string; days?: number; max?: number }): Promise<string> {
   const since = Date.now() - (input.days ?? 30) * 24 * 3600 * 1000;
-  const msgs = await searchTexts(input.query?.trim() || null, since, input.max ?? 30);
-  if (msgs.length === 0) return "No matching text messages.";
+  const contacts = await readContacts();
+  const person = input.person?.trim();
+  const senders = person
+    ? [
+        ...contacts.filter((c) => isPerson(c.name, person)).map((c) => ending(c.number)),
+        // A number, or a business that texts under its name.
+        ...(ending(person).length >= 5 ? [ending(person)] : [person]),
+      ].filter(Boolean)
+    : null;
+  const msgs = await searchTexts((input.query ?? "").split(/\s+/).filter(Boolean), senders, since, input.max ?? 30);
+  if (msgs.length === 0) {
+    const unknown = person && senders!.length === 1 && !(await granted("READ_CONTACTS"));
+    return `No matching text messages.${unknown ? " Crewbit can't see contact names yet; the user can allow that in Settings → Connectors." : ""}`;
+  }
+  const names = new Map(contacts.map((c) => [ending(c.number), c.name]));
   return JSON.stringify(
-    msgs.map((m) => ({ [m.direction === "sent" ? "to" : "from"]: m.address, date: formatLocal(new Date(m.date)), text: m.body })),
+    msgs.map((m) => ({
+      [m.direction === "sent" ? "to" : "from"]: names.get(ending(m.address ?? "")) ?? m.address,
+      date: formatLocal(new Date(m.date)),
+      text: m.body,
+    })),
   );
 }
+
+// ---- WhatsApp and other chat apps (Android) -----------------------------------
+
+async function messagesTool(input: { person?: string; query?: string; app?: string; days?: number; max?: number }): Promise<string> {
+  const since = Date.now() - (input.days ?? 30) * 24 * 3600 * 1000;
+  const words = (input.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const app = input.app?.toLowerCase();
+  const rows = (await chatMessages!.read(since, 5000)).filter(
+    (m) =>
+      (!input.person || isPerson(m.from, input.person) || isPerson(m.chat, input.person)) &&
+      (!app || m.app.toLowerCase().includes(app)) &&
+      words.every((w) => m.text.toLowerCase().includes(w)),
+  );
+  if (rows.length === 0) return "No matching chat messages. Only messages received since the user connected this are kept.";
+  return JSON.stringify(
+    rows.slice(0, input.max ?? 30).map((m) => ({
+      from: m.from,
+      app: m.app,
+      ...(m.chat && m.chat !== m.from && { chat: m.chat }),
+      date: formatLocal(new Date(m.date)),
+      text: m.text,
+    })),
+  );
+}
+
+// ---- accounts: email, Google, other apps -----------------------------------------
+
+export const accounts = createAccounts(AsyncStorage);
+export { chatMessages, mailConnect };
+const appFetch = ((url, init) => expoFetch(url, init)) as FetchLike;
+
+/** Signs in through the phone's browser; the website's oauth.html sends the user back here. */
+export const oauthDevice: OAuthDevice = {
+  fetch: appFetch,
+  randomBytes: (n) => Crypto.getRandomBytes(n),
+  sha256: async (text) => new Uint8Array(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new TextEncoder().encode(text))),
+  redirect: OAUTH_REDIRECT,
+  statePrefix: "app",
+  authorize: (url, state) =>
+    new Promise((resolve, reject) => {
+      cancelSignIn();
+      const back = Linking.addEventListener("url", (e) => {
+        if (!e.url.startsWith("crewbit://oauth") || !e.url.includes(encodeURIComponent(state))) return;
+        back.remove();
+        cancelSignIn = () => {};
+        resolve(e.url);
+      });
+      cancelSignIn = () => {
+        back.remove();
+        reject(new Error("Sign-in was cancelled."));
+      };
+      Linking.openURL(url).catch(() => cancelSignIn());
+    }),
+};
+/** Gives up on a sign-in that was started and never finished. */
+export let cancelSignIn = () => {};
 
 // ---- host -----------------------------------------------------------------
 
@@ -178,6 +257,9 @@ export interface NativeConnectorState {
   fileCount: number;
   calendar: boolean;
   texts: boolean;
+  /** Texts can be found by contact name. */
+  contacts: boolean;
+  chats: boolean;
 }
 
 // ---- web & research (settings stay on this phone, never synced) ---------------
@@ -199,7 +281,7 @@ export async function saveResearchConfig(cfg: ResearchConfig): Promise<void> {
 }
 
 const nativeResearch = createResearchTools({
-  fetch: ((url, init) => expoFetch(url, init)) as FetchLike,
+  fetch: appFetch,
   config: loadResearchConfig,
   // The app's web preview runs in a browser, with the browser's limits.
   native: Platform.OS !== "web",
@@ -209,26 +291,38 @@ export function createNativeToolHost(state: NativeConnectorState): ToolHost {
   return withResearch(personalHost(state), nativeResearch);
 }
 
+const accountTools = accountsHost(accounts, appFetch, mailConnect);
+
 function personalHost(state: NativeConnectorState): ToolHost {
   return {
+    ...accountTools,
     available() {
-      const ready: ConnectorId[] = [];
-      if (state.fileCount > 0) ready.push("files");
-      if (state.calendar) ready.push("calendar");
-      if (state.texts) ready.push("texts");
-      return ready;
+      const ready = new Set<ConnectorId>(accountTools.available());
+      if (state.fileCount > 0) ready.add("files");
+      if (state.calendar) ready.add("calendar");
+      if (state.texts) ready.add("texts");
+      if (state.chats) ready.add("messages");
+      return [...ready];
     },
     async run(name, input) {
       const i = input as never;
       if (name.startsWith("files_")) return filesTool(name, i);
-      if (name === "calendar_events") return calendarTool(i);
+      // The phone's own calendars already include the Google ones.
+      if (name === "calendar_events" && state.calendar) return calendarTool(i);
       if (name === "texts_search") return textsTool(i);
-      throw new Error(`${name} isn't available in the phone app.`);
+      if (name === "messages_search") return messagesTool(i);
+      return accountTools.run(name, input);
     },
   };
 }
 
 export async function readConnectorState(): Promise<NativeConnectorState> {
-  const [files, calendar, texts] = await Promise.all([listFiles(), calendarGranted(), textsGranted()]);
-  return { fileCount: files.length, calendar, texts };
+  const [files, calendar, texts, contacts] = await Promise.all([
+    listFiles(),
+    calendarGranted(),
+    granted("READ_SMS"),
+    granted("READ_CONTACTS"),
+    accounts.load(),
+  ]);
+  return { fileCount: files.length, calendar, texts, contacts, chats: chatMessages?.isConnected() ?? false };
 }

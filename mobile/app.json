@@ -24,6 +24,7 @@
       "package": "com.crewbit.app",
       "permissions": [
         "android.permission.READ_SMS",
+        "android.permission.READ_CONTACTS",
         "android.permission.READ_CALENDAR"
       ],
       "blockedPermissions": [

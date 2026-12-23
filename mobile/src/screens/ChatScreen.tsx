@@ -4,6 +4,7 @@ import {
   FlatList,
   Keyboard,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -11,13 +12,15 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { providerNeedsKey, type Agent, type ChatMessage } from "@crewbit/shared";
+import { connectorOffer, connectorsFor, providerNeedsKey, withConnector, type Agent, type ChatMessage } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
+import type { ConnectorsHandle } from "../../App";
+import { requestCalendar, requestTexts } from "../connectors";
 import { Markdown } from "../Markdown";
 import type { Nav } from "../nav";
 import { Button, Chip, useTheme, type Theme } from "../ui";
 
-export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; nav: Nav; onOpenSettings: () => void }) {
+export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: CrewbitState; nav: Nav; connectors: ConnectorsHandle; onOpenSettings: () => void }) {
   const t = useTheme();
   const [draft, setDraft] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -46,6 +49,30 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
           (p) => providerNeedsKey(p) && app.agents.some((a) => crewAgentIds.has(a.id) && a.provider === p.id),
         )
       : [];
+
+  // The last question needs a source that is off or not connected: offer it here.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const lastUser = messages[lastUserIndex];
+  const crewAgents = app.agents.filter((a) => crewAgentIds.has(a.id));
+  const offer =
+    lastUser && !app.running && dismissed !== lastUser.id
+      ? connectorOffer(messages, crewAgents, connectors.host, Platform.OS === "ios" ? "ios" : "android")
+      : null;
+  const canUse = offer
+    ? crewAgents.filter((a) => connectorsFor(app.providers.find((p) => p.id === a.provider)).some((c) => c.id === offer.connector.id))
+    : [];
+  const acceptOffer = async () => {
+    const id = offer!.connector.id;
+    if (offer!.state === "missing") {
+      const connected = id === "texts" ? await requestTexts() : id === "calendar" ? await requestCalendar() : null;
+      if (connected === null) return nav.go("settings", { kind: "connect" });
+      await connectors.refresh();
+      if (!connected) return;
+    }
+    canUse.forEach((a) => app.saveAgent(withConnector(a, id, true)));
+    setDraft(lastUser!.text);
+  };
+  const approval = app.approvals[0];
 
   const submit = () => {
     if (!draft.trim() || app.running) return;
@@ -136,6 +163,36 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
         <Pressable onPress={app.clearError} style={{ marginHorizontal: 12, padding: 10, borderRadius: 8, backgroundColor: "#ef444420" }}>
           <Text style={{ color: t.danger }}>{app.error}</Text>
         </Pressable>
+      )}
+
+      {offer && canUse.length > 0 && (
+        <View style={{ marginHorizontal: 12, padding: 10, gap: 8, borderRadius: 8, backgroundColor: "#f9731620" }}>
+          <Text style={{ color: t.text }}>
+            {offer.connector.icon}{" "}
+            {offer.state === "off"
+              ? `${offer.connector.name}: connected, but switched off for ${canUse.map((a) => a.name).join(", ")}.`
+              : `${offer.connector.name}: not connected yet.`}
+          </Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button title={offer.state === "off" ? "Turn on" : "Connect"} kind="primary" onPress={() => void acceptOffer()} />
+            <Button title="Not now" onPress={() => setDismissed(lastUser!.id)} />
+          </View>
+        </View>
+      )}
+      {approval && (
+        <View style={{ marginHorizontal: 12, padding: 12, gap: 10, borderRadius: 12, borderWidth: 2, borderColor: t.accent, backgroundColor: t.panel }}>
+          <Text style={{ color: t.text, fontWeight: "700" }}>
+            {approval.agentName}: {approval.title}
+          </Text>
+          <ScrollView style={{ maxHeight: 180, flexGrow: 0 }}>
+            <Text style={{ color: t.muted }}>{approval.detail}</Text>
+          </ScrollView>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <Button title="Allow" kind="primary" onPress={() => app.answerApproval(approval.id, "allow")} />
+            {approval.kind ? <Button title="Allow for this chat" onPress={() => app.answerApproval(approval.id, "allow-chat")} /> : null}
+            <Button title="Don't allow" onPress={() => app.answerApproval(approval.id, "deny")} />
+          </View>
+        </View>
       )}
 
       {/* While typing, the message box is the main thing on screen: lift it above the chat.

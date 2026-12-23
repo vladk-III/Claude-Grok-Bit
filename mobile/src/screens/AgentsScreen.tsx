@@ -302,10 +302,10 @@ function AgentEditor({
           <Switch value={!!a.scout} onValueChange={(v) => set("scout", v)} />
         </View>
       )}
-      <Field label="Connectors this agent may use (read-only)">
+      <Field label="Connectors this agent may use">
         {isStepwise(provider) && (
           <Text style={{ color: t.muted, fontSize: 12 }}>
-            This model can use research tools (run step by step), but not your texts, calendar or files.
+            The app looks things up for this model step by step: your own data first, then the web.
           </Text>
         )}
         <Row>
@@ -314,7 +314,7 @@ function AgentEditor({
             return (
               <Chip
                 key={c.id}
-                label={`${c.icon} ${c.name}${c.platforms.includes("android") ? "" : " (web app)"}`}
+                label={`${c.icon} ${c.name}`}
                 selected={on}
                 onPress={() =>
                   set(
@@ -326,7 +326,7 @@ function AgentEditor({
             );
           })}
         </Row>
-        {(a.connectors?.length ?? 0) > 0 && !isStepwise(provider) && (
+        {(a.connectors?.length ?? 0) > 0 && provider?.kind !== "local" && (
           <Text style={{ color: provider?.baseUrl.includes("deepseek.com") ? t.accent : t.muted, fontSize: 12 }}>
             What these connectors read is sent to {provider?.name ?? "this agent's provider"}. Set them up in Settings →
             Connectors.

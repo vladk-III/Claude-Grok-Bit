@@ -1,35 +1,36 @@
 // The web app's ToolHost: which connectors are ready, and how to run their tools.
-import { withResearch, type ConnectorId, type ToolHost } from "@crewbit/shared";
+import { accountsHost, createAccounts, withResearch, type ToolHost } from "@crewbit/shared";
 import { filesTool, listFiles } from "./files";
+import { browserFetch } from "./oauth";
 import { webResearch } from "./research";
-import { GOOGLE_SCOPES, calendarEvents, getToken, gmailRead, gmailSearch, hasScope } from "./google";
 
-const [CALENDAR_SCOPE, GMAIL_SCOPE] = GOOGLE_SCOPES;
+export const accounts = createAccounts({
+  getItem: (k) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (k, v) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* private mode: connected for this session only */
+    }
+  },
+});
 
 export function createWebToolHost(state: { fileCount: number }): ToolHost {
-  return withResearch(personalHost(state), webResearch);
-}
-
-function personalHost(state: { fileCount: number }): ToolHost {
-  return {
-    available() {
-      const ready: ConnectorId[] = [];
-      if (state.fileCount > 0) ready.push("files");
-      // A connected-but-expired Google token still counts: the tool explains how to reconnect.
-      const t = getToken();
-      if (hasScope(CALENDAR_SCOPE, t)) ready.push("calendar");
-      if (hasScope(GMAIL_SCOPE, t)) ready.push("gmail");
-      return ready;
+  const own = accountsHost(accounts, browserFetch);
+  return withResearch(
+    {
+      ...own,
+      available: () => [...(state.fileCount > 0 ? (["files"] as const) : []), ...own.available()],
+      run: (name, input) => (name.startsWith("files_") ? filesTool(name, input as never) : own.run(name, input)),
     },
-    async run(name, input) {
-      const i = input as never;
-      if (name.startsWith("files_")) return filesTool(name, i);
-      if (name === "calendar_events") return calendarEvents(i);
-      if (name === "gmail_search") return gmailSearch(i);
-      if (name === "gmail_read") return gmailRead(i);
-      throw new Error(`${name} isn't available in the web app.`);
-    },
-  };
+    webResearch,
+  );
 }
 
 export async function countFiles(): Promise<number> {

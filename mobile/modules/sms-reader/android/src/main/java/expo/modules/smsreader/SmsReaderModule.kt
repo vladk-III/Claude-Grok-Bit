@@ -2,6 +2,7 @@ package expo.modules.smsreader
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.exception.CodedException
@@ -21,16 +22,34 @@ class SmsReaderModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SmsReader")
 
-    AsyncFunction("search") { query: String?, sinceMillis: Double, limit: Int ->
+    /** Names and numbers from the phone's contacts, so texts can be found by person. */
+    AsyncFunction("contacts") {
+      val out = mutableListOf<Map<String, String>>()
+      if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+        context.contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use { c ->
+          while (c.moveToNext()) {
+            out.add(mapOf("name" to (c.getString(0) ?: continue), "number" to (c.getString(1) ?: continue)))
+          }
+        }
+      }
+      out
+    }
+
+    /** Texts with all of `words`; with `senders`, only from or to a number ending in, or a name equal to, one of them. */
+    AsyncFunction("search") { words: List<String>, senders: List<String>?, sinceMillis: Double, limit: Int ->
       if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
         throw SmsPermissionException()
       }
       val selection = StringBuilder("${Telephony.Sms.DATE} >= ?")
       val args = mutableListOf(sinceMillis.toLong().toString())
-      if (!query.isNullOrBlank()) {
-        selection.append(" AND (${Telephony.Sms.BODY} LIKE ? OR ${Telephony.Sms.ADDRESS} LIKE ?)")
-        args.add("%$query%")
-        args.add("%$query%")
+      for (word in words) {
+        selection.append(" AND ${Telephony.Sms.BODY} LIKE ?")
+        args.add("%$word%")
+      }
+      fun matches(address: String?): Boolean {
+        if (senders == null) return true
+        val digits = address.orEmpty().filter(Char::isDigit)
+        return senders.any { it.equals(address, ignoreCase = true) || (it.all(Char::isDigit) && digits.endsWith(it)) }
       }
       val projection = arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE)
       val results = mutableListOf<Map<String, Any?>>()
@@ -42,6 +61,7 @@ class SmsReaderModule : Module() {
         "${Telephony.Sms.DATE} DESC"
       )?.use { cursor ->
         while (cursor.moveToNext() && results.size < limit) {
+          if (!matches(cursor.getString(0))) continue
           val type = cursor.getInt(3)
           results.add(
             mapOf(

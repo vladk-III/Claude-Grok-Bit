@@ -108,6 +108,8 @@ export function withResearch(host: ToolHost | undefined, research: ResearchRunne
     available(): ConnectorId[] {
       return [...(host?.available() ?? []), "web", "research"];
     },
+    supports: (name) => names.has(name) || (host?.supports?.(name) ?? true),
+    extraTools: () => host?.extraTools?.() ?? [],
     run(name, input, context) {
       if (names.has(name)) return research(name, input, context);
       if (!host) return Promise.reject(new Error(`${name} isn't available here.`));

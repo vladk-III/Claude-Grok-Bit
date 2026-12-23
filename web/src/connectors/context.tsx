@@ -1,41 +1,20 @@
-// Connector state the web UI needs (file count, Google connection), shared via context.
+// Connector state the web UI needs (file count, connected accounts), shared via context.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ToolHost } from "@crewbit/shared";
-import { countFiles, createWebToolHost } from "./host";
-import { GOOGLE_SCOPES, getClientId, getToken, hasScope, preloadGoogle, tokenValid } from "./google";
-
-export interface GoogleStatus {
-  clientId: string;
-  connected: boolean;
-  expired: boolean;
-  calendar: boolean;
-  gmail: boolean;
-}
+import type { AccountsState, ToolHost } from "@crewbit/shared";
+import { accounts, countFiles, createWebToolHost } from "./host";
 
 interface ConnectorsValue {
   host: ToolHost;
   fileCount: number;
   refreshFiles(): Promise<void>;
-  google: GoogleStatus;
-  refreshGoogle(): void;
+  accounts: AccountsState;
 }
 
 const Ctx = createContext<ConnectorsValue | null>(null);
 
-function readGoogle(): GoogleStatus {
-  const t = getToken();
-  return {
-    clientId: getClientId(),
-    connected: !!t,
-    expired: !!t && !tokenValid(t),
-    calendar: hasScope(GOOGLE_SCOPES[0], t),
-    gmail: hasScope(GOOGLE_SCOPES[1], t),
-  };
-}
-
 export function ConnectorsProvider({ children }: { children: ReactNode }) {
   const [fileCount, setFileCount] = useState(0);
-  const [google, setGoogle] = useState(readGoogle);
+  const [connected, setConnected] = useState(accounts.get);
   const state = useRef({ fileCount: 0 });
   const host = useMemo(() => createWebToolHost(state.current), []);
 
@@ -44,17 +23,21 @@ export function ConnectorsProvider({ children }: { children: ReactNode }) {
     state.current.fileCount = n;
     setFileCount(n);
   }, []);
-  const refreshGoogle = useCallback(() => setGoogle(readGoogle()), []);
 
   useEffect(() => {
     void refreshFiles();
-    preloadGoogle();
-    // Notice when the hour-long Google token runs out.
-    const t = setInterval(refreshGoogle, 60_000);
-    return () => clearInterval(t);
-  }, [refreshFiles, refreshGoogle]);
+    const stop = accounts.subscribe(() => setConnected(accounts.get()));
+    void accounts.load();
+    // Another tab connected something or renewed a sign-in.
+    const onStorage = (e: StorageEvent) => e.key?.startsWith("crewbit:") && void accounts.load(true);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      stop();
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [refreshFiles]);
 
-  return <Ctx.Provider value={{ host, fileCount, refreshFiles, google, refreshGoogle }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ host, fileCount, refreshFiles, accounts: connected }}>{children}</Ctx.Provider>;
 }
 
 export function useConnectors(): ConnectorsValue {
