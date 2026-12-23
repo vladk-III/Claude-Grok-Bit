@@ -2,7 +2,7 @@
 
 python3 main_computer.py crewbit-helper model.gguf [more options for the main computer]
 """
-import json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import atexit, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 
 exe, model = map(os.path.abspath, sys.argv[1:3])
 if os.name == "nt" and not exe.endswith(".exe"):
@@ -14,6 +14,7 @@ shutil.copy(model, os.path.join(models, "smol.gguf"))
 API, HELLO = 50154, 50053
 SITE = "https://vladk-iii.github.io"
 started = []
+atexit.register(lambda: [p.kill() for p in started])
 
 
 def check(ok, what, detail=""):
@@ -62,7 +63,11 @@ def wait(what, fn, seconds=60):
         except OSError:
             pass
         time.sleep(0.3)
-    check(False, what, json.dumps(status())[:1500])
+    try:
+        detail = json.dumps(status())[:1500]
+    except OSError as e:
+        detail = str(e)
+    check(False, what, detail)
 
 
 def hello(token, port, name, ident):
@@ -99,7 +104,13 @@ def layers():
 
 
 one, two = phone(50191), phone(50192)
+# Other programs may hold its ports when it starts, briefly.
+taken = [socket.create_server(a) for a in (("127.0.0.1", API), ("0.0.0.0", HELLO), ("0.0.0.0", 50190))]
 main = main_computer()
+time.sleep(3)
+check(main.poll() is None, "it waits for ports that are taken")
+for s in taken:
+    s.close()
 wait("the website's address answers", lambda: call("/api/status")[0] == 200)
 
 code, _, h = call("/api/status")
@@ -114,6 +125,8 @@ if outside:
         check(s.connect_ex((outside[0], API)) != 0, "other devices can't reach it")
 
 token = status()["token"]
+wait("it can lend this computer too", lambda: socket.create_connection(("127.0.0.1", 50190), 3).close() is None, 40)
+wait("it listens for phones", lambda: not status()["helloError"] and socket.create_connection(("127.0.0.1", HELLO), 3).close() is None, 10)
 check(hello("wrongtoken", 50191, "Pixel", "p1") != b"ok\n" and not status()["helpers"], "a phone without the code is refused")
 check(hello(token, 50191, "Pixel", "p1") == b"ok\n", "a phone with the code joins")
 check(hello(token, 50192, "iPad", "p2") == b"ok\n", "a second one too")

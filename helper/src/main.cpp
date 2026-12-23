@@ -215,11 +215,12 @@ int main(int argc, char ** argv) {
         h.models = o.models.empty() ? models_dir() : std::filesystem::path(o.models);
         h.dir = h.models.parent_path();
         h.origins = o.origins;
-        if (start_host(h)) {
-            std::printf("\n  To run a model on THIS computer, with phones helping, open in Chrome or Edge:\n"
-                        "    %s/Claude-Grok-Bit/#computer\n", o.origins[0].c_str());
-        } else {
-            std::printf("\n  This computer can't be the main device: port %d is in use. Is Crewbit Helper already open?\n", o.main_port);
+        const bool ready = start_host(h);
+        std::printf("\n  To run a model on THIS computer, with phones helping, open in Chrome or Edge:\n"
+                    "    %s/Claude-Grok-Bit/#computer\n", o.origins[0].c_str());
+        if (!ready) {
+            std::printf("  Not possible yet: port %d is in use. If Crewbit Helper is already open, close this\n"
+                        "  window. Otherwise wait a moment; it keeps trying.\n", o.main_port);
         }
     }
 
@@ -270,13 +271,13 @@ int main(int argc, char ** argv) {
 
     const std::string endpoint = o.host + ":" + std::to_string(o.port);
     const std::string cache_str = cache.string();
-    // Blocks while serving; only returns if it couldn't start.
-    ggml_backend_rpc_start_server(endpoint.c_str(), o.cache ? cache_str.c_str() : nullptr, (size_t) o.threads,
-                                  devices.size(), devices.data());
-    if (o.main) {
-        // Lending failed, but this computer can still be the main device.
-        std::fprintf(stderr, "  Can't lend this computer to phones: port %d is in use.\n", o.port);
-        for (;;) std::this_thread::sleep_for(std::chrono::hours(1));
+    // Without lending, this computer can still be the main device, so then it never gives up.
+    for (int tries = 0; o.main || tries < 5; tries++) {
+        // Blocks while serving; only returns if it couldn't start.
+        ggml_backend_rpc_start_server(endpoint.c_str(), o.cache ? cache_str.c_str() : nullptr, (size_t) o.threads,
+                                      devices.size(), devices.data());
+        if (tries == 0) std::fprintf(stderr, "  Can't lend this computer to phones yet: port %d is in use. It keeps trying.\n", o.port);
+        std::this_thread::sleep_for(std::chrono::seconds(tries < 5 ? 2 : 30));
     }
     std::fprintf(stderr, "Couldn't listen on %s. Is another helper already running? Try --port %d.\n", endpoint.c_str(),
                  o.port + 1);

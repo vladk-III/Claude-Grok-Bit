@@ -9,6 +9,7 @@ on:
       - "mobile/**"
       - "shared/**"
       - "helper/test/**"
+      - "!helper/test/main_computer.py"
       - "package-lock.json"
       - ".github/workflows/ios.yml"
   workflow_dispatch:

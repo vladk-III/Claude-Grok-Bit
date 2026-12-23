@@ -697,23 +697,38 @@ static void routes(httplib::Server & http, Host & host) {
 bool start_host(const HostOptions & o) {
     // These live as long as the program.
     static Host * host = new Host(o);
-    static httplib::Server * http = new httplib::Server();
     std::error_code ec;
     fs::create_directories(o.models, ec);
     host->restore();
-    routes(*http, *host);
-    // Two programs on one port would answer in turns, so don't share it.
-    http->set_socket_options([](socket_t s) {
-        int on = 1;
+    // A server that couldn't get its port can't be used again, so each try makes a new one.
+    static std::unique_ptr<httplib::Server> http;
+    static const auto open = [](int port) {
+        http = std::make_unique<httplib::Server>();
+        routes(*http, *host);
+        // Two programs on one port would answer in turns, so don't share it.
+        http->set_socket_options([](socket_t s) {
+            int on = 1;
 #ifdef _WIN32
-        setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *) &on, sizeof(on));
+            setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *) &on, sizeof(on));
 #else
-        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+            setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
 #endif
-    });
-    if (!http->bind_to_port("127.0.0.1", o.port)) return false;
-    std::thread([] { http->listen_after_bind(); }).detach();
+        });
+        return http->bind_to_port("127.0.0.1", port);
+    };
+    // Windows hands ports in this range to outgoing connections too, so one may
+    // be taken for a moment. Keep trying.
+    const bool ready = open(o.port);
+    std::thread([ready, port = o.port] {
+        if (!ready) {
+            do std::this_thread::sleep_for(std::chrono::seconds(2));
+            while (!open(port));
+            std::printf("  The Crewbit website can find this computer now.\n");
+            std::fflush(stdout);
+        }
+        http->listen_after_bind();
+    }).detach();
     std::thread([] { host->listen_for_phones(); }).detach();
     std::thread([] { host->watch(); }).detach();
-    return true;
+    return ready;
 }
