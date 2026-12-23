@@ -61,6 +61,12 @@ jobs:
           cmake -S helper/test -B check -DCMAKE_BUILD_TYPE=Release > check.log 2>&1
           cmake --build check --parallel 4 >> check.log 2>&1 || { tail -40 check.log; exit 1; }
           curl -fsSL -o smol.gguf https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
+          sudo systemd-run --quiet --pipe --uid=0 bash -c '
+            "$0" --no-advertise --no-cache --port 50099 > awake.log & sleep 4
+            systemd-inhibit --list --no-pager | tee held.log; kill -9 $!; sleep 3
+            grep -q "Crewbit Helper" held.log && ! systemd-inhibit --list --no-pager | grep -q "Crewbit Helper"
+          ' "$PWD/${{ matrix.exe }}"
+          echo "PASS: keeps the computer awake while it runs"
           timeout 180 ./check/connection-check smol.gguf 127.0.0.1:50052 "$PWD/${{ matrix.exe }}" --host 127.0.0.1 --no-advertise --no-cache
       - name: Package
         run: |

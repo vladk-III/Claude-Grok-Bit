@@ -15,12 +15,12 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
-import androidx.core.content.ContextCompat
 import com.write4me.llama_flutter_android.ChatTemplateManager
 import com.write4me.llama_flutter_android.ClusterNative
 import com.write4me.llama_flutter_android.ClusterWorkerService
 import com.write4me.llama_flutter_android.LlamaFlutterAndroidPlugin as Native
 import com.write4me.llama_flutter_android.TemplateChatMessage
+import com.write4me.llama_flutter_android.WifiAwake
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -49,7 +49,10 @@ class LlamaClusterModule : Module() {
     private val generating = AtomicBoolean(false)
     @Volatile private var loadedPath: String? = null
     @Volatile private var generationThread: Thread? = null
-    private var wifiLock: WifiManager.WifiLock? = null
+    private val wifi by lazy { WifiAwake(context, "Crewbit:ClusterMaster") }
+    /** Addresses of the helpers the next load uses, and of the ones holding the loaded model. */
+    @Volatile private var clusterHosts = emptyList<String>()
+    @Volatile private var loadedHosts = emptyList<String>()
     private val privateNet by lazy { PrivateNetwork(context) }
 
     /** Binding the worker with BIND_IMPORTANT gives it this app's priority (full speed while on screen). */
@@ -84,11 +87,12 @@ class LlamaClusterModule : Module() {
         OnDestroy {
             runCatching { privateNet.leave() }
             runCatching { context.unbindService(workerPriority) }
-            setLowLatencyWifi(false)
+            wifi.release()
         }
 
         Function("isSupported") {
-            Build.SUPPORTED_ABIS.contains("arm64-v8a") && ensureNative()
+            // x86_64: emulators, whose test builds include the engine.
+            Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" } && ensureNative()
         }
         Function("nativeError") { nativeError }
         // A model whose helper has left can't answer any more: report it as not
@@ -116,10 +120,14 @@ class LlamaClusterModule : Module() {
                         Native.nativeFreeModel()
                         loadedPath = null
                     }
-                    Native.nativeLoadModel(path, ClusterNative.fastCoreCount().toLong(), contextSize.toLong(), 0L) { p ->
-                        sendEvent("onLoadProgress", mapOf("progress" to p))
+                    val hosts = clusterHosts
+                    WifiAwake.pinging(hosts) {
+                        Native.nativeLoadModel(path, ClusterNative.fastCoreCount().toLong(), contextSize.toLong(), 0L) { p ->
+                            sendEvent("onLoadProgress", mapOf("progress" to p))
+                        }
                     }
                     loadedPath = path
+                    loadedHosts = hosts
                     promise.resolve(null)
                 } catch (t: Throwable) {
                     Log.e(TAG, "Load failed", t)
@@ -162,10 +170,13 @@ class LlamaClusterModule : Module() {
                     Native.nativeClearContext()
                     // Optional GBNF grammar: forces the reply into an exact format.
                     Native.nativeSetGrammar(grammar)
-                    Native.nativeGenerate(
-                        prompt, null, maxTokens.toLong(), temperature,
-                        0.9, 40L, 0.05, 1.0, 1.1, 0.0, 0.0, 64L, 0L, 5.0, 0.1, -1L, false
-                    ) { token -> sendEvent("onToken", mapOf("id" to requestId, "text" to token)) }
+                    // Android takes cores away when the screen locks; more threads than cores is very slow.
+                    WifiAwake.pinging(loadedHosts, { ClusterNative.nativeSetModelThreads(ClusterNative.fastCoreCount()) }) {
+                        Native.nativeGenerate(
+                            prompt, null, maxTokens.toLong(), temperature,
+                            0.9, 40L, 0.05, 1.0, 1.1, 0.0, 0.0, 64L, 0L, 5.0, 0.1, -1L, false
+                        ) { token -> sendEvent("onToken", mapOf("id" to requestId, "text" to token)) }
+                    }
                     promise.resolve(
                         mapOf("inputTokens" to 0, "outputTokens" to Native.nativeGetTokensUsed())
                     )
@@ -216,7 +227,8 @@ class LlamaClusterModule : Module() {
                     FloatArray(endpoints.size) { weights.getOrNull(it)?.toFloat() ?: 1f },
                     localWeight.toFloat(),
                 )
-                setLowLatencyWifi(endpoints.isNotEmpty())
+                clusterHosts = endpoints.map { it.substringBeforeLast(':') }
+                if (endpoints.isNotEmpty()) wifi.hold() else wifi.release()
                 promise.resolve(null)
             }, "cluster-set").start()
         }
@@ -301,12 +313,19 @@ class LlamaClusterModule : Module() {
         // ── Cluster: worker ───────────────────────────────────────────────
 
         Function("startWorker") {
-            val intent = Intent(context, ClusterWorkerService::class.java)
-                .putExtra(ClusterWorkerService.EXTRA_PORT, ClusterWorkerService.DEFAULT_PORT)
-            ContextCompat.startForegroundService(context, intent)
+            ClusterWorkerService.start(context)
+        }
+
+        /** Keep helping with the screen locked, whenever this phone is charging. */
+        Function("setOvernight") { on: Boolean ->
+            val file = ClusterWorkerService.overnight(context)
+            if (on) file.writeText("") else file.delete()
+            // Tells Android whether to start the running worker again by itself.
+            if (isWorkerRunning()) ClusterWorkerService.start(context)
         }
 
         Function("stopWorker") {
+            ClusterWorkerService.helping(context).delete()
             if (isWorkerRunning()) {
                 context.startService(Intent(context, ClusterWorkerService::class.java).setAction(ClusterWorkerService.ACTION_STOP))
             }
@@ -327,6 +346,8 @@ class LlamaClusterModule : Module() {
                 "port" to ClusterWorkerService.DEFAULT_PORT,
                 "id" to ClusterWorkerService.workerId(context),
                 "batteryUnrestricted" to isBatteryUnrestricted(),
+                "overnight" to ClusterWorkerService.overnight(context).exists(),
+                "charging" to ClusterWorkerService.isCharging(context),
             )
         }
 
@@ -386,20 +407,6 @@ class LlamaClusterModule : Module() {
         }
     }
 
-    /** Master: keep Wi-Fi out of power save while a cluster model is in use. */
-    private fun setLowLatencyWifi(on: Boolean) {
-        if (on && wifiLock == null) {
-            val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            @Suppress("DEPRECATION")
-            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-            else WifiManager.WIFI_MODE_FULL_HIGH_PERF
-            wifiLock = wifi.createWifiLock(mode, "Crewbit:ClusterMaster").apply { acquire() }
-        } else if (!on) {
-            wifiLock?.takeIf { it.isHeld }?.release()
-            wifiLock = null
-        }
-    }
-
     /** Browses for workers for [timeoutMs], then resolves each in turn. */
     private fun discover(timeoutMs: Long): List<Map<String, Any?>> {
         val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
@@ -412,11 +419,15 @@ class LlamaClusterModule : Module() {
             override fun onStartDiscoveryFailed(serviceType: String, code: Int) { Log.e(TAG, "Discovery failed ($code)") }
             override fun onStopDiscoveryFailed(serviceType: String, code: Int) {}
         }
+        // Without this lock Android ignores the answers while the screen is off.
+        val multicast = (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+            .createMulticastLock("Crewbit:Discover").apply { acquire() }
         nsd.discoverServices(ClusterWorkerService.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         try {
             Thread.sleep(timeoutMs)
         } finally {
             try { nsd.stopServiceDiscovery(listener) } catch (e: IllegalArgumentException) {}
+            multicast.release()
         }
         val candidates = synchronized(seen) { seen.values.toList() }
         val myId = ClusterWorkerService.workerId(context)

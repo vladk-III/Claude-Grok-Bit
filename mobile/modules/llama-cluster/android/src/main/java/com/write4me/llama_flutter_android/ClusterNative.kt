@@ -21,10 +21,19 @@ object ClusterNative {
     external fun nativeSetCluster(endpoints: Array<String>, weights: FloatArray, localWeight: Float)
 
     /**
-     * Serves this phone's CPU to a coordinator. Blocks for as long as the
-     * server runs; returns why it stopped if it couldn't start.
+     * Serves this phone's CPU to a coordinator. Blocks until
+     * [nativeStopServing]; returns early, with why, if it couldn't start.
      */
     external fun nativeServe(libDir: String, endpoint: String, cacheDir: String, nThreads: Long): String?
+
+    /** Makes [nativeServe] return, dropping the connected master. */
+    external fun nativeStopServing()
+
+    /** CPU threads the worker uses from its next step on (see [fastCoreCount]). */
+    external fun nativeSetServeThreads(threads: Int)
+
+    /** CPU threads the model loaded on this phone uses from its next step on. */
+    external fun nativeSetModelThreads(threads: Int)
 
     /** "<buffer name>\t<MiB>" lines: where the last load put its weights. */
     external fun nativeLastLoadBuffers(): String

@@ -10,24 +10,15 @@ Usage: background_check.py path/to/app.apk
 
 A stand-in AI service on this computer answers the app.
 """
-import base64
-import io
 import json
-import os
 import re
-import sqlite3
-import subprocess
 import sys
-import tempfile
 import threading
 import time
-import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from PIL import Image
+from phone import *
 
-PKG = "com.crewbit.app"
-DB = f"/data/data/{PKG}/databases/RKStorage"
 CHAT_SECONDS = 75
 requests = []  # (time, last user message)
 
@@ -65,133 +56,8 @@ class FakeAI(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
-def adb(*args, binary=False):
-    out = subprocess.run(["adb", *args], capture_output=True, timeout=120)
-    return out.stdout if binary else (out.stdout + out.stderr).decode(errors="replace")
-
-
-def shell(cmd):
-    return adb("shell", cmd)
-
-
-def screenshot(name):
-    img = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB")
-    out = io.BytesIO()
-    img.resize((360, img.height * 360 // img.width)).save(out, "JPEG", quality=50)
-    print(f"SHOT {name} {base64.b64encode(out.getvalue()).decode()}")
-
-
-def fail(problem):
-    print("FAIL:", problem)
-    print(shell("dumpsys activity services " + PKG)[-2500:])
-    print(shell("dumpsys alarm | grep -A6 -i " + PKG)[-2500:])
-    print(shell("logcat -d -t 400 | grep -iE 'crewbit|ReactNativeJS|AndroidRuntime|HeadlessJs|ForegroundService'")[-5000:])
-    screenshot("fail")
-    sys.exit(1)
-
-
-def wait_for(what, check, seconds):
-    end = time.time() + seconds
-    while time.time() < end:
-        value = check()
-        if value:
-            print(f"OK: {what}", flush=True)
-            return value
-        time.sleep(2)
-    fail(f"{what}: not within {seconds}s")
-
-
-def pull_db():
-    folder = tempfile.mkdtemp()
-    for suffix in ("", "-wal", "-journal"):
-        adb("pull", DB + suffix, f"{folder}/RKStorage{suffix}")
-    return f"{folder}/RKStorage"
-
-
-def saved(key):
-    try:
-        with sqlite3.connect(pull_db()) as db:
-            row = db.execute("select value from catalystLocalStorage where key=?", (key,)).fetchone()
-            return json.loads(row[0]) if row else None
-    except sqlite3.Error:
-        return None  # caught mid-write; asked again
-
-
-def save(values):
-    path = pull_db()
-    db = sqlite3.connect(path)
-    db.execute("pragma journal_mode=delete")
-    for key, value in values.items():
-        db.execute("insert or replace into catalystLocalStorage values (?, ?)", (key, json.dumps(value)))
-    db.commit()
-    db.close()
-    owner = shell(f"stat -c %u:%g {DB}").strip()
-    shell(f"rm -f {DB}-wal {DB}-shm {DB}-journal")
-    adb("push", path, DB)
-    shell(f"chown {owner} {DB}; chmod 660 {DB}; restorecon {DB}")
-
-
-def launch():
-    shell(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
-
-
-def find(**want):
-    """Centre of the first thing on screen whose attributes match, or None."""
-    shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
-    try:
-        root = ET.fromstring(shell("cat /sdcard/ui.xml"))
-    except ET.ParseError:
-        return None
-    for n in root.iter("node"):
-        if all(n.get(k) == v for k, v in want.items()):
-            left, top, right, bottom = map(int, re.findall(r"\d+", n.get("bounds")))
-            return (left + right) // 2, (top + bottom) // 2
-    return None
-
-
-def tap(at):
-    shell(f"input tap {at[0]} {at[1]}")
-
-
-def notifications():
-    return shell("dumpsys notification --noredact")
-
-
-def announced(text):
-    """The ready notification with this text (the "working" one is on another channel)."""
-    return any("agents-ready" in block and text in block for block in notifications().split("NotificationRecord(")[1:])
-
-
-def next_start():
-    """Date the routine's pending alarm goes off, or None."""
-    found = re.search(r"tag=\*walarm\*:expo\.modules\.backgroundagents\.RUN\s+type=\S+ origWhen=(\S+)", shell("dumpsys alarm"))
-    return found and found.group(1)
-
-
-def service_running():
-    return "AgentService" in shell(f"dumpsys activity services {PKG}")
-
-
-def sleep_phone():
-    shell("input keyevent KEYCODE_SLEEP; dumpsys battery unplug")
-    time.sleep(1)
-    print("  phone:", shell("dumpsys deviceidle force-idle").strip(), "| screen:", shell("dumpsys power | grep mWakefulness=").strip(), flush=True)
-
-
-def wake_phone():
-    shell("dumpsys deviceidle unforce; dumpsys battery reset; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
-    time.sleep(1)
-
-
 threading.Thread(target=ThreadingHTTPServer(("0.0.0.0", 8099), FakeAI).serve_forever, daemon=True).start()
-adb("root")
-time.sleep(3)
-adb("wait-for-device")
-print(adb("install", "-r", sys.argv[1]).strip())
-shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
-launch()
-wait_for("the app opens", lambda: find(**{"class": "android.widget.EditText"}), 90)
-time.sleep(3)
+install(sys.argv[1])
 shell(f"am force-stop {PKG}")
 
 # A routine whose report is due in 9 minutes; five of those are its head start.
@@ -240,15 +106,7 @@ print("== A routine with the app closed")
 wake_phone()
 shell("input keyevent KEYCODE_HOME")
 time.sleep(3)
-for _ in range(5):
-    shell(f"am kill {PKG}")
-    time.sleep(2)
-    if not shell(f"pidof {PKG}").strip():
-        break
-    # Still counted as recently used: end the process itself. Unlike a force stop, alarms stay.
-    shell(f"kill -9 $(pidof {PKG})")
-if shell(f"pidof {PKG}").strip():
-    fail("couldn't close the app")
+close_app()
 asked = len(requests)
 sleep_phone()
 left = due - int(shell("date +%s"))

@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_PROVIDERS, PRESET_AGENTS, blankAgent } from "./presets";
+import { DEFAULT_PROVIDERS, PRESET_AGENTS, blankAgent, dropBuiltInCrews } from "./presets";
+import { newRoutine } from "./routines";
+import type { Crew } from "./types";
 import {
   AGENT_STEPS,
   agentStepIssue,
+  applyCrewSuggestion,
   applyRole,
+  CREW_SUGGESTIONS,
+  clusterStepIssue,
+  crewKeysMissing,
   crewStepIssue,
+  crewSuggestions,
   firstIncompleteStep,
+  parseTopics,
   providerNeedsKey,
+  routineStepIssue,
+  soloCrew,
   suggestCrewName,
 } from "./wizard";
 
@@ -52,4 +62,63 @@ test("crew wizard: members, rounds and a name are required; names are suggested"
   assert.match(crewStepIssue("mode", { ...two, mode: "roundtable", rounds: 9 }, PRESET_AGENTS)!, /1 to 5/);
   assert.match(crewStepIssue("name", two, PRESET_AGENTS)!, /name/);
   assert.equal(suggestCrewName(two, PRESET_AGENTS), "Researcher & Skeptic");
+});
+
+test("crew suggestions fill every step, and hide when their agents are gone", () => {
+  for (const s of CREW_SUGGESTIONS) {
+    const c = applyCrewSuggestion({ id: "mine", name: "", agentIds: [], mode: "relay", rounds: 1 }, s.id);
+    assert.equal(c.id, "mine");
+    for (const step of ["idea", "members", "mode", "name", "review"]) assert.equal(crewStepIssue(step, c, PRESET_AGENTS), null, s.id);
+  }
+  assert.equal(crewSuggestions(PRESET_AGENTS).length, CREW_SUGGESTIONS.length);
+  assert.ok(!crewSuggestions(PRESET_AGENTS.filter((a) => a.id !== "judge")).some((s) => s.synthesizerId === "judge"));
+  assert.equal(crewKeysMissing({ agentIds: ["bit"] }, PRESET_AGENTS, DEFAULT_PROVIDERS)[0].id, "anthropic");
+  const scratch = applyCrewSuggestion({ id: "mine", name: "x", agentIds: ["bit"], mode: "relay", rounds: 1, synthesizerId: "judge" }, null);
+  assert.deepEqual([scratch.name, scratch.agentIds, scratch.synthesizerId], ["", [], undefined]);
+});
+
+test("an agent alone reuses its own crew", () => {
+  const bit = PRESET_AGENTS.find((a) => a.id === "bit")!;
+  const first = soloCrew(bit, [], "new");
+  assert.deepEqual([first.isNew, first.crew.id, first.crew.name], [true, "new", "Just Bit"]);
+  assert.equal(soloCrew(bit, [first.crew], "other").crew.id, "new");
+});
+
+test("built-in crews go away; changed ones and ones a routine uses stay", () => {
+  const solo: Crew = { id: "solo-bit", name: "Just Bit", agentIds: ["bit"], mode: "relay", rounds: 1 };
+  const debate: Crew = { id: "debate", name: "Debate club", agentIds: ["bit", "skeptic"], mode: "roundtable", rounds: 2, synthesizerId: "judge" };
+  const mine: Crew = { id: "crew_1", name: "Mine", agentIds: ["bit"], mode: "relay", rounds: 1 };
+  const ids = (x: { crews: Crew[] }) => x.crews.map((c) => c.id);
+  assert.deepEqual(ids(dropBuiltInCrews([solo, debate, mine], PRESET_AGENTS, [])), ["crew_1"]);
+  assert.deepEqual(ids(dropBuiltInCrews([{ ...solo, name: "Bit!" }, { ...debate, rounds: 3 }], PRESET_AGENTS, [])), ["solo-bit", "debate"]);
+  // Deleting an agent had only taken it out of the crew.
+  const noJudge = PRESET_AGENTS.filter((a) => a.id !== "judge" && a.id !== "skeptic");
+  assert.deepEqual(ids(dropBuiltInCrews([{ ...debate, agentIds: ["bit"], synthesizerId: undefined }], noJudge, [])), []);
+
+  const once = dropBuiltInCrews([solo, debate], PRESET_AGENTS, [{ crewId: "solo-bit" }]);
+  assert.deepEqual([ids(once), once.routines[0].crewId], [["solo-bit-kept"], "solo-bit-kept"]);
+  assert.deepEqual(dropBuiltInCrews(once.crews, PRESET_AGENTS, once.routines), once);
+  // Another device brings the built-in ones back through sync.
+  assert.deepEqual(ids(dropBuiltInCrews([solo, ...once.crews], PRESET_AGENTS, once.routines)), ["solo-bit-kept"]);
+  assert.deepEqual(ids(dropBuiltInCrews([solo, ...once.crews], PRESET_AGENTS, [{ crewId: "solo-bit" }])), ["solo-bit-kept"]);
+});
+
+test("routine wizard: topics, days and somebody to do it are required", () => {
+  const crew: Crew = { id: "c", name: "C", agentIds: ["bit"], mode: "relay", rounds: 1 };
+  const r = newRoutine("");
+  assert.match(routineStepIssue("topics", r, [crew])!, /at least one topic/);
+  assert.match(routineStepIssue("topics", { ...r, topics: ["Weather today in …"] }, [crew])!, /…/);
+  assert.equal(routineStepIssue("topics", { ...r, topics: parseTopics("- AI news\n\n• Weather today in Oslo") }, [crew]), null);
+  assert.match(routineStepIssue("time", { ...r, days: [] }, [crew])!, /day/);
+  assert.match(routineStepIssue("who", r, [crew])!, /who/);
+  assert.equal(routineStepIssue("who", { ...r, crewId: "c" }, [crew]), null);
+});
+
+test("cluster wizard: each step waits for the devices", () => {
+  const p = { link: null, onWifi: false, helpers: 0, model: null, when: null, sharing: false };
+  for (const step of ["link", "helpers", "model", "when", "join"]) assert.ok(clusterStepIssue(step, p), step);
+  assert.match(clusterStepIssue("link", { ...p, link: "wifi" })!, /Wi-Fi/);
+  assert.equal(clusterStepIssue("link", { ...p, link: "private" }), null);
+  const done = { link: "wifi" as const, onWifi: true, helpers: 1, model: "m.gguf", when: "night" as const, sharing: true };
+  for (const step of ["link", "helpers", "model", "night", "done", "when", "join", "ready"]) assert.equal(clusterStepIssue(step, done), null, step);
 });

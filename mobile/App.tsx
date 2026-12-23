@@ -138,7 +138,7 @@ function Main() {
           {tab === "agents" && <AgentsScreen app={app} nav={nav} />}
           {tab === "crews" && <CrewsScreen app={app} nav={nav} />}
           {tab === "routines" && <RoutinesScreen app={app} nav={nav} />}
-          {tab === "local" && <LocalScreen app={app} />}
+          {tab === "local" && <LocalScreen app={app} nav={nav} />}
           {tab === "settings" && <SettingsScreen app={app} connectors={connectors} />}
         </View>
         {/* While the keyboard is up, the tab bar steps aside so the screen keeps the room. */}

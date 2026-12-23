@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
-import { EVERY_DAY, clockTime, describeDays, newRoutine, nextDue, readRuns, type Routine, type RoutineRuns } from "@crewbit/shared";
+import { clockTime, describeDays, nextDue, parseTopics, readRuns, type Routine, type RoutineRuns } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { llama } from "../../modules/llama-cluster";
 import { askForNotifications, runNow, runsInBackground, useTasks } from "../background";
 import type { Nav } from "../nav";
 import { storage } from "../runtime";
+import { RoutineWizard, TimeAndDays } from "../wizard/RoutineWizard";
 import { Button, Chip, CreateCard, Field, Input, Row, useTheme } from "../ui";
 
 const when = (at: Date | number) => new Date(at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
@@ -14,6 +15,7 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const t = useTheme();
   const tasks = useTasks();
   const [editing, setEditing] = useState<Routine | null>(null);
+  const [creating, setCreating] = useState(false);
   const [runs, setRuns] = useState<RoutineRuns>({});
   const battery = llama?.workerStatus?.().batteryUnrestricted;
 
@@ -21,8 +23,9 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
     void readRuns(storage).then(setRuns);
   }, [tasks.length, app.conversations.length]);
 
+  if (creating) return <RoutineWizard app={app} onDone={() => setCreating(false)} />;
   if (editing) {
-    return <RoutineEditor app={app} initial={editing} isNew={!app.routines.some((r) => r.id === editing.id)} onDone={() => setEditing(null)} />;
+    return <RoutineEditor app={app} initial={editing} onDone={() => setEditing(null)} />;
   }
 
   return (
@@ -31,7 +34,7 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
       <Text style={{ color: t.muted }}>
         Your agents look things up on their own and have one report ready at the time you pick.
       </Text>
-      <CreateCard title="New routine" subtitle="Like a morning report on the news and stocks you follow" onPress={() => setEditing(newRoutine((app.activeCrew ?? app.crews[0])?.id ?? ""))} />
+      <CreateCard title="New routine" subtitle="Like a morning report on the news and stocks you follow" onPress={() => setCreating(true)} />
       {!runsInBackground && app.routines.length > 0 && (
         <Text style={{ color: t.muted, fontSize: 13 }}>This device can't start apps by itself, so routines run when you open Crewbit.</Text>
       )}
@@ -100,16 +103,13 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   );
 }
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-function RoutineEditor({ app, initial, isNew, onDone }: { app: CrewbitState; initial: Routine; isNew: boolean; onDone: () => void }) {
+function RoutineEditor({ app, initial, onDone }: { app: CrewbitState; initial: Routine; onDone: () => void }) {
   const t = useTheme();
   const [r, setR] = useState(initial);
   const [topics, setTopics] = useState(initial.topics.join("\n"));
-  const move = (by: number) => setR({ ...r, minutes: (r.minutes + by + 1440) % 1440 });
 
   const save = () => {
-    const list = topics.split("\n").map((x) => x.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
+    const list = parseTopics(topics);
     if (list.length === 0) return Alert.alert("What should it look up?", "Add at least one topic.");
     if (r.days.length === 0) return Alert.alert("Pick at least one day.");
     if (!app.crews.some((c) => c.id === r.crewId)) return Alert.alert("Pick who looks it up.");
@@ -120,7 +120,7 @@ function RoutineEditor({ app, initial, isNew, onDone }: { app: CrewbitState; ini
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-      <Text style={{ color: t.text, fontSize: 22, fontWeight: "700", marginBottom: 16 }}>{isNew ? "New routine" : `Edit ${initial.name}`}</Text>
+      <Text style={{ color: t.text, fontSize: 22, fontWeight: "700", marginBottom: 16 }}>Edit {initial.name}</Text>
       <Field label="Name">
         <Input value={r.name} onChangeText={(name) => setR({ ...r, name })} />
       </Field>
@@ -132,28 +132,7 @@ function RoutineEditor({ app, initial, isNew, onDone }: { app: CrewbitState; ini
           placeholder={"ANT stock price\nLatest AI news\nWeather in my city today"}
         />
       </Field>
-      <Field label="Report ready by">
-        <Text style={{ color: t.text, fontSize: 28, fontWeight: "700" }}>{clockTime(r.minutes)}</Text>
-        <Row>
-          <Button title="− 1h" onPress={() => move(-60)} />
-          <Button title="− 5m" onPress={() => move(-5)} />
-          <Button title="+ 5m" onPress={() => move(5)} />
-          <Button title="+ 1h" onPress={() => move(60)} />
-        </Row>
-      </Field>
-      <Field label="Days">
-        <Row>
-          <Chip label="Every day" selected={r.days.length === 7} onPress={() => setR({ ...r, days: r.days.length === 7 ? [] : EVERY_DAY })} />
-          {DAYS.map((d, i) => (
-            <Chip
-              key={d}
-              label={d}
-              selected={r.days.includes(i)}
-              onPress={() => setR({ ...r, days: r.days.includes(i) ? r.days.filter((x) => x !== i) : [...r.days, i].sort() })}
-            />
-          ))}
-        </Row>
-      </Field>
+      <TimeAndDays r={r} onChange={setR} />
       <Field label="Who looks it up">
         <Row>
           {app.crews.map((c) => (
@@ -169,25 +148,23 @@ function RoutineEditor({ app, initial, isNew, onDone }: { app: CrewbitState; ini
       <View style={{ gap: 10 }}>
         <Button title="Save" kind="primary" onPress={save} />
         <Button title="Cancel" onPress={onDone} />
-        {!isNew && (
-          <Button
-            title="Delete"
-            kind="danger"
-            onPress={() =>
-              Alert.alert(`Delete ${initial.name}?`, "Reports it already made stay in your chats.", [
-                { text: "Cancel", style: "cancel" },
-                {
-                  text: "Delete",
-                  style: "destructive",
-                  onPress: () => {
-                    app.deleteRoutine(initial.id);
-                    onDone();
-                  },
+        <Button
+          title="Delete"
+          kind="danger"
+          onPress={() =>
+            Alert.alert(`Delete ${initial.name}?`, "Reports it already made stay in your chats.", [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Delete",
+                style: "destructive",
+                onPress: () => {
+                  app.deleteRoutine(initial.id);
+                  onDone();
                 },
-              ])
-            }
-          />
-        )}
+              },
+            ])
+          }
+        />
       </View>
     </ScrollView>
   );

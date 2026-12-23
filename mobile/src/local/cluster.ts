@@ -1,8 +1,9 @@
 // Phone cluster settings for the Android app. This phone is the "master" that
 // runs the model; workers (Crewbit or PrivateLM phones on the same Wi-Fi) hold
 // part of its layers through llama.cpp's RPC backend.
+import { followMoved, tooBig } from "@crewbit/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { PermissionsAndroid, Platform, type Permission } from "react-native";
+import { AppState, PermissionsAndroid, Platform, type Permission } from "react-native";
 import { llama, WORKER_PORT, type ClusterPeer } from "../../modules/llama-cluster";
 
 const KEY = "crewbit:cluster";
@@ -64,22 +65,65 @@ export function parseManual(input: string): ClusterWorker | null {
 }
 
 /** Helpers left out of the last load because they didn't answer. */
-let skipped: string[] = [];
+let skipped: ClusterWorker[] = [];
+
+/** When missing helpers were last searched for, so not every message waits for one that is off. */
+let searchedAt = 0;
+const SEARCH_AGAIN_MS = 5 * 60_000;
+
+/**
+ * The helpers that answer. Missing ones are looked for once more on the
+ * network, as a router may have given them another address overnight. With the
+ * phone locked there's no hurry and a sleeping radio can be slow to answer, so
+ * then it tries for longer.
+ */
+async function reachable(engine: NonNullable<typeof llama>, s: ClusterSettings, onStatus?: (text: string) => void): Promise<ClusterWorker[]> {
+  let workers = s.workers;
+  const answering = async () => {
+    const ok = await Promise.all(workers.map((w) => engine.probe(endpointOf(w)).catch(() => false)));
+    return workers.filter((_, i) => ok[i]);
+  };
+  let ok = await answering();
+  if (ok.length < workers.length && Date.now() - searchedAt > SEARCH_AGAIN_MS) {
+    onStatus?.("Looking for your helpers");
+    const tries = AppState.currentState === "active" ? 1 : 4;
+    for (let i = 0; i < tries && ok.length < workers.length; i++) {
+      const moved = followMoved(workers, await engine.discover(4000).catch(() => []));
+      if (moved) {
+        workers = moved;
+        await saveCluster({ ...s, workers });
+      }
+      ok = await answering();
+    }
+    searchedAt = Date.now();
+  }
+  if (ok.length === workers.length) searchedAt = 0;
+  skipped = workers.filter((w) => !ok.includes(w));
+  return ok;
+}
 
 /**
  * Before a load: hand the reachable workers to the engine (or clear them).
  * Helpers that don't answer are left out rather than failing the load
- * (llama.cpp would abort on them). Returns a key describing the setup, so a
- * loaded model is reloaded when the cluster changes.
+ * (llama.cpp would abort on them), unless the model is too big without them.
+ * Returns a key describing the setup, so a loaded model is reloaded when the
+ * cluster changes.
  */
-export async function applyClusterForLoad(): Promise<string> {
+export async function applyClusterForLoad(modelBytes = 0, onStatus?: (text: string) => void): Promise<string> {
   if (!llama) return "";
   const engine = llama;
   const s = await loadCluster();
-  const all = s.enabled ? s.workers : [];
-  const ok = await Promise.all(all.map((w) => engine.probe(endpointOf(w)).catch(() => false)));
-  const workers = all.filter((_, i) => ok[i]);
-  skipped = all.filter((_, i) => !ok[i]).map((w) => w.name);
+  skipped = [];
+  const workers = s.enabled && s.workers.length > 0 ? await reachable(engine, s, onStatus) : [];
+  if (skipped.length > 0) {
+    const room = engine.totalRamMb() + workers.reduce((mb, w) => mb + (w.ramMb ?? 0), 0);
+    if (tooBig(modelBytes, room)) {
+      const names = skipped.map((w) => w.name).join(" and ");
+      throw new Error(
+        `This model needs your helpers, but ${names} didn't answer. Check that ${skipped.length > 1 ? "they're" : "it's"} on, sharing and on the same Wi-Fi.`,
+      );
+    }
+  }
   if (workers.length === 0) {
     await engine.setCluster([], [], 1);
     return "local";
@@ -100,7 +144,7 @@ export async function applyClusterForLoad(): Promise<string> {
 }
 
 /** Names of helpers that were unreachable at the last load. */
-export const skippedHelpers = () => skipped;
+export const skippedHelpers = () => skipped.map((w) => w.name);
 
 /** Asks for what Wi-Fi Direct needs: "Nearby devices" (Android 13+) or location (older). */
 export async function ensureNearbyPermission(): Promise<boolean> {

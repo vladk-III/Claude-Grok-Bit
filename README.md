@@ -171,7 +171,7 @@ search. Search keys stay on the device, like your AI keys. For the optional serv
 ## Connectors
 
 Settings → **Connectors**, then switch them on per agent under **Agents**. The built-in
-**Sidekick** agent ("My assistant" crew) has them all on. Everything is read-only.
+**Sidekick** agent (crew suggestion "Personal planner") has them all on. Everything is read-only.
 
 | Connector | Where | What agents can do |
 |---|---|---|
@@ -217,27 +217,28 @@ The Local AI tab can also spread one model across several phones, using llama.cp
 so together they run models too big for any one phone (the suggested list marks those "cluster").
 No router is needed: the main phone can make its own private Wi-Fi network.
 
-1. On the phone you chat on: Local AI → Phone cluster → **This phone runs it** →
-   **Start a private network**. It shows a QR code.
-2. On each helper phone: **Help another phone** → **Scan the main phone's code** (Android 10+).
-   Allow unrestricted battery when asked and keep Crewbit open on screen. Helpers appear on the
-   main phone by themselves, with how fast each one answers.
-3. Download a big model, tap **Load now** to see how its layers were split, and chat with it.
+1. On the phone you chat on: Local AI → **Set up this phone to run the model**. It takes you through
+   linking (home Wi-Fi or a private network), adding helpers, picking a model and a test.
+2. On each helper phone: Local AI → **Let this phone help another one**, and scan the code
+   (Android 10+). Helpers appear on the main phone by themselves, with how fast each one answers.
 
-You can still use your home Wi-Fi instead (*Or use your Wi-Fi router* on both screens).
+**Overnight.** Choose *Overnight* on the helper and it helps whenever it's charging, with the screen
+locked and Crewbit closed, also after a restart. Together with a **routine** on the main phone, a big
+model can prepare your report while both phones are locked. Use home Wi-Fi for this.
 
 **Computers can help too.** Crewbit Helper (`helper/`) is a small program for Windows, macOS and
 Linux that lends a computer's memory, and a Mac's GPU, to the cluster exactly like a helper phone.
 It's built from the same llama.cpp source as the Android app, so they always speak the same RPC
 protocol, and it announces itself on the Wi-Fi so the phone finds it (marked 💻). Download it from
 **Get the app → Computer** (GitHub Actions publishes it as the `helper-latest` release), run it,
-then on the main phone: Phone cluster → *Or use your Wi-Fi router* → **Find sharing phones and
-computers** → Add. Options: `--port`, `--threads`, `--cpu` (don't use the GPU), `--no-advertise`.
+then on the main phone: the setup's *Helpers* step → **Find sharing phones and computers** → Add. It
+keeps the computer awake while its window is open (you can lock it; keep a laptop plugged in with the
+lid open). Options: `--allow-sleep`, `--port`, `--threads`, `--cpu` (don't use the GPU), `--no-advertise`.
 
-**iPhones and iPads can help too**, with the installed app. On the main phone: *Or use your Wi-Fi
-router* → **Show a code for helpers to scan**. On the iPhone or iPad: Local AI → **Scan the main
+**iPhones and iPads can help too**, with the installed app. On the main phone: the setup's
+*Helpers* step → **Show a code for helpers to scan**. On the iPhone or iPad: Local AI → **Scan the main
 phone's code**. It adds itself and runs its share on the GPU. Android phones can join the same way.
-They only help (an Android phone still runs the model), and Crewbit must stay on screen there.
+They only help (an Android phone still runs the model), and Crewbit must stay on screen there, so not overnight.
 [Watch the 2-minute explainer](https://vladk-iii.github.io/Claude-Grok-Bit/cluster-explainer.mp4), or read
 [docs/phone-cluster.md](docs/phone-cluster.md) for how it works (latency, why not Bluetooth/NFC, security). The engine and cluster
 protocol come from [PrivateLM](https://github.com/orailnoor/cross-platform-llm-client)

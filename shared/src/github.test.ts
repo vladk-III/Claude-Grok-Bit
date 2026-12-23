@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import type { FetchLike } from "./engine/adapter";
 import { GitHubStore, gitBlobSha, pull, push, type GitHubSettings, type SyncData } from "./github";
-import { DEFAULT_PROVIDERS, PRESET_AGENTS, PRESET_CREWS } from "./presets";
+import { DEFAULT_PROVIDERS, PRESET_AGENTS } from "./presets";
 import type { Conversation } from "./types";
 
 test("gitBlobSha matches git hash-object", () => {
@@ -76,7 +76,7 @@ function conv(id: string, updatedAt: number, text = "hi"): Conversation {
 function device(conversations: Conversation[] = [], apiKey = "") {
   const data: SyncData = {
     agents: PRESET_AGENTS,
-    crews: PRESET_CREWS,
+    crews: [{ id: "c", name: "Mine", agentIds: ["bit"], mode: "relay", rounds: 1 }],
     providers: DEFAULT_PROVIDERS.map((p) => ({ ...p, apiKey })),
     conversations,
   };

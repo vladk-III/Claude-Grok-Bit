@@ -153,10 +153,11 @@ let counter = 0;
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Loads `file` (with the current cluster settings) unless it's already loaded. */
-export async function ensureLoaded(file: string, onProgress?: (p: number) => void): Promise<void> {
+export async function ensureLoaded(file: string, onProgress?: (p: number) => void, onStatus?: (text: string) => void): Promise<void> {
   if (!llama) throw new Error("On-device models need the Crewbit Android app.");
   const path = nativePath(file);
-  const clusterKey = await applyClusterForLoad();
+  const size = (await downloadedGguf()).find((m) => m.file === file)?.sizeBytes;
+  const clusterKey = await applyClusterForLoad(size, onStatus);
   if (llama.loadedModel() === path && clusterKey === loadedClusterKey) return;
   const sub = onProgress ? llama.addListener("onLoadProgress", (e) => onProgress(e.progress)) : null;
   try {
@@ -182,22 +183,42 @@ export function createNativeLocalRuntime(): LocalRuntime {
             `${model} isn't downloaded on this phone. Download a model in Settings → On-device models, then pick it for this agent.`,
           );
         }
-        let loading = -1;
-        await ensureLoaded(entry.file, (p) => {
-          const percent = Math.floor(p * 20) * 5;
-          if (percent !== loading) onStatus?.(`Loading the model ${(loading = percent)}%`);
-        });
-        if (loading >= 0) onStatus?.("Thinking");
-        const id = `g${counter++}`;
-        const feed = thinkSplitter(onText, onThinking);
-        const sub = engine.addListener("onToken", (e) => e.id === id && feed(e.text));
-        const stop = () => engine.stop();
-        signal.addEventListener("abort", stop);
-        try {
-          return await engine.generate(id, messages, maxTokens ?? 1024, temperature ?? 0.7, grammar ?? null);
-        } finally {
-          sub.remove();
-          signal.removeEventListener("abort", stop);
+        for (let attempt = 1; ; attempt++) {
+          let said = false;
+          let told = false;
+          const status = (text: string) => {
+            told = true;
+            onStatus?.(text);
+          };
+          let loading = -1;
+          await ensureLoaded(
+            entry.file,
+            (p) => {
+              const percent = Math.floor(p * 20) * 5;
+              if (percent !== loading) status(`Loading the model ${(loading = percent)}%`);
+            },
+            status,
+          );
+          if (told) onStatus?.("Thinking");
+          const id = `g${counter++}`;
+          const feed = thinkSplitter(onText, onThinking);
+          const sub = engine.addListener("onToken", (e) => {
+            if (e.id !== id) return;
+            said = true;
+            feed(e.text);
+          });
+          const stop = () => engine.stop();
+          signal.addEventListener("abort", stop);
+          try {
+            return await engine.generate(id, messages, maxTokens ?? 1024, temperature ?? 0.7, grammar ?? null);
+          } catch (err) {
+            // A helper left before the first word: carry on with the ones still there.
+            const lostHelper = engine.loadedModel() === null;
+            if (!lostHelper || said || attempt > 1 || signal.aborted) throw err;
+          } finally {
+            sub.remove();
+            signal.removeEventListener("abort", stop);
+          }
         }
       };
       const next = queue.then(run, run);

@@ -31,7 +31,8 @@ set(GGML_NATIVE OFF CACHE BOOL "Cross-compiling: never tune for the build host" 
 #    a coordinator spreads model layers across the workers it adds.
 option(LLAMA_ANDROID_VULKAN "Build the Vulkan GPU backend" ON)
 option(LLAMA_ANDROID_RPC "Build the RPC backend (phone cluster)" ON)
-if(ANDROID_ABI STREQUAL "arm64-v8a")
+# x86_64 is for emulators, so tests can run the cluster.
+if(ANDROID_ABI MATCHES "arm64-v8a|x86_64")
     set(GGML_BACKEND_DL ON CACHE BOOL "Load backends at runtime" FORCE)
     set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "Build every Arm CPU variant" FORCE)
     set(GGML_VULKAN ${LLAMA_ANDROID_VULKAN} CACHE BOOL "Enable Vulkan GPU backend" FORCE)

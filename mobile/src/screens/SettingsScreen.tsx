@@ -41,7 +41,7 @@ export function SettingsScreen({ app, connectors }: { app: CrewbitState; connect
         title="Reset agents & crews to defaults"
         kind="danger"
         onPress={() =>
-          Alert.alert("Reset agents and crews?", "Your custom agents and crews will be removed.", [
+          Alert.alert("Reset agents and crews?", "The built-in agents come back. Your own agents and all crews will be removed.", [
             { text: "Cancel", style: "cancel" },
             { text: "Reset", style: "destructive", onPress: app.resetPresets },
           ])

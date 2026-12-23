@@ -187,7 +187,7 @@ function Ios({ installed }: { installed: boolean }) {
           </li>
           <li>
             Open Crewbit → <strong>Local AI</strong> → <strong>Scan the main phone's code</strong>. The Android phone shows
-            it under Local AI → Phone cluster → Or use your Wi-Fi router → <strong>Show a code</strong>. Both need the same
+            it under Local AI → Set up this phone to run the model → Home Wi-Fi → <strong>Show a code</strong>. Both need the same
             Wi-Fi.
           </li>
         </ol>
@@ -285,10 +285,13 @@ function ComputerHelper() {
             </li>
           </>
         )}
-        <li>Leave the window open. It shows the memory it's lending and this computer's address.</li>
         <li>
-          On the main phone: <strong>Local AI → Phone cluster → Or use your Wi-Fi router → Find sharing phones and
-          computers</strong>, then tap <strong>Add</strong> next to the 💻. You can also type the address it shows.
+          Leave the window open. The computer stays awake to help overnight; you can lock it and turn the screen off.
+          Keep a laptop plugged in with the lid open.
+        </li>
+        <li>
+          On the main phone: <strong>Local AI → Set up this phone to run the model → Home Wi-Fi → Find sharing phones
+          and computers</strong>, then tap <strong>Add</strong> next to the 💻. You can also type the address it shows.
         </li>
       </ol>
       <p className="muted small">

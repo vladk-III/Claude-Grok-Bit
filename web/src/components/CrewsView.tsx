@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { newId, type Crew, type CrewMode } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
-import type { Nav } from "../shells/common";
+import type { Intent, Nav } from "../shells/common";
 import { CrewWizard } from "./CrewWizard";
 
 const MODES: { id: CrewMode; label: string; help: string }[] = [
@@ -12,22 +12,26 @@ const MODES: { id: CrewMode; label: string; help: string }[] = [
 
 export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const [editing, setEditing] = useState<Crew | null>(null);
-  const [wizard, setWizard] = useState<string[] | null>(null);
+  const [wizard, setWizard] = useState<{ agentIds: string[]; draft?: string } | null>(null);
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
 
   useEffect(() => {
     if (nav.intent?.kind === "new-crew") {
-      setWizard(nav.intent.agentIds ?? []);
+      setWizard({ agentIds: nav.intent.agentIds ?? [], draft: nav.intent.draft });
       nav.clearIntent();
     }
   }, [nav]);
 
   if (wizard) {
+    const draft: Intent | undefined = wizard.draft ? { kind: "draft", text: wizard.draft } : undefined;
     return (
       <CrewWizard
         app={app}
-        initialAgentIds={wizard}
-        onCancel={() => setWizard(null)}
+        initialAgentIds={wizard.agentIds}
+        onCancel={() => {
+          setWizard(null);
+          if (draft) nav.go("chat", draft);
+        }}
         onNewAgent={() => {
           setWizard(null);
           nav.go("agents", { kind: "new-agent" });
@@ -36,7 +40,7 @@ export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
           setWizard(null);
           if (chat) {
             app.newConversation(c.id);
-            nav.go("chat");
+            nav.go("chat", draft);
           }
         }}
       />
@@ -56,11 +60,11 @@ export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
         </p>
       </div>
       <div className="cards">
-        <button className="card create-card" onClick={() => setWizard([])}>
+        <button className="card create-card" onClick={() => setWizard({ agentIds: [] })}>
           <span className="create-plus">＋</span>
           <span>
             <span className="card-title">New crew</span>
-            <span className="muted small">Pick agents, choose how they work together</span>
+            <span className="muted small">Start from a suggestion or build your own</span>
           </span>
         </button>
         {app.crews.map((c) => (

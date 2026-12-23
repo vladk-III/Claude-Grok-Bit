@@ -49,7 +49,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 add_subdirectory("${CREWBIT_ENGINE}/ggml" ggml)
 
-add_executable(crewbit-helper src/main.cpp src/advertise.cpp src/net.cpp)
+add_executable(crewbit-helper src/main.cpp src/advertise.cpp src/awake.cpp src/net.cpp)
 target_include_directories(crewbit-helper PRIVATE "${CREWBIT_ENGINE}/ggml/include")
 target_link_libraries(crewbit-helper PRIVATE ggml ggml-rpc)
 if (WIN32)
@@ -57,6 +57,7 @@ if (WIN32)
   target_compile_definitions(crewbit-helper PRIVATE _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)
 elseif (APPLE)
   # dns_sd (Bonjour) is part of libSystem.
+  target_link_libraries(crewbit-helper PRIVATE "-framework IOKit" "-framework CoreFoundation")
 else()
   target_link_options(crewbit-helper PRIVATE -static-libstdc++ -static-libgcc)
 endif()

@@ -23,6 +23,12 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
   const [historyOpen, setHistoryOpen] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const inputRef = useRef<TextInput>(null);
+  useEffect(() => {
+    if (nav.intent?.kind === "draft") {
+      setDraft(nav.intent.text);
+      nav.clearIntent();
+    }
+  }, [nav]);
   const [focused, setFocused] = useState(false);
   // When the keyboard opens, bring the newest message into view above the box.
   useEffect(() => {
@@ -43,6 +49,8 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
 
   const submit = () => {
     if (!draft.trim() || app.running) return;
+    // Nobody to answer yet: set that up first, then come back to this message.
+    if (!crew) return nav.go("crews", { kind: "new-crew", draft });
     void app.send(draft);
     setDraft("");
   };
@@ -92,11 +100,11 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
               What's on your mind?
             </Text>
             <Text style={{ color: t.muted, textAlign: "center", marginBottom: 16 }}>
-              Type below to ask {crew?.name ?? "your crew"}, or set up something new.
+              {crew ? `Type below to ask ${crew.name}, or set up something new.` : "First pick who answers you. It takes a few taps."}
             </Text>
             <View style={{ alignSelf: "stretch", gap: 10 }}>
-              <QuickCard t={t} primary icon="💬" title={`Ask ${crew?.name ?? "a crew"}`} subtitle="Start typing below" onPress={() => inputRef.current?.focus()} />
-              <QuickCard t={t} icon="👥" title="Build a crew" subtitle="Several agents, one answer" onPress={() => nav.go("crews", { kind: "new-crew" })} />
+              {crew && <QuickCard t={t} primary icon="💬" title={`Ask ${crew.name}`} subtitle="Start typing below" onPress={() => inputRef.current?.focus()} />}
+              <QuickCard t={t} primary={!crew} icon="👥" title={crew ? "Build a crew" : "Set up your first crew"} subtitle="From a suggestion, or your own" onPress={() => nav.go("crews", { kind: "new-crew", draft })} />
               <QuickCard t={t} icon="⏰" title="Set up a daily report" subtitle="Looked up for you, ready when you wake up" onPress={() => nav.go("routines")} />
               <QuickCard t={t} icon="🤖" title="Create an agent" subtitle="Your own persona" onPress={() => nav.go("agents", { kind: "new-agent" })} />
             </View>

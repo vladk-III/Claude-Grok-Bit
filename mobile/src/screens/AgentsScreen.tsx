@@ -9,6 +9,7 @@ import {
   isStepwise,
   listModels,
   newId,
+  soloCrew,
   webSearchHint,
   type Agent,
   type Effort,
@@ -52,17 +53,9 @@ export function AgentsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
       <AgentCreated
         agent={created}
         onChat={() => {
-          const solo = app.crews.find((c) => c.agentIds.length === 1 && c.agentIds[0] === created.id);
-          const crewId = solo?.id ?? newId("crew");
-          if (!solo)
-            app.saveCrew({
-              id: crewId,
-              name: `Just ${created.name}`,
-              agentIds: [created.id],
-              mode: "relay",
-              rounds: 1,
-            });
-          app.newConversation(crewId);
+          const solo = soloCrew(created, app.crews, newId("crew"));
+          if (solo.isNew) app.saveCrew(solo.crew);
+          app.newConversation(solo.crew.id);
           setCreated(null);
           nav.go("chat");
         }}

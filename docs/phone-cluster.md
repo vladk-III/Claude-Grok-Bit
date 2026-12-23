@@ -78,7 +78,7 @@ every helper is one hop from the main phone.
 Implemented in `mobile/modules/llama-cluster/android/.../PrivateNetwork.kt` and exposed to JS from
 `LlamaClusterModule.kt`.
 
-**Host (main phone)**: Local AI → Phone cluster → *This phone runs it* → **Start a private network**.
+**Host (main phone)**: Local AI → *Set up this phone to run the model* → Private network → **Start a private network**.
 
 1. `removeGroup()` (clears any stale group), then `createGroup()` with a `WifiP2pConfig.Builder`
    (Android 10+): network name `DIRECT-cb-Crewbit-XXXX` (random 4 chars) and a random 10-char WPA2
@@ -94,7 +94,7 @@ Implemented in `mobile/modules/llama-cluster/android/.../PrivateNetwork.kt` and 
 4. The screen shows a **QR code** and a typed code (`XXXX-passphrase`). Stopping the network removes
    all `192.168.49.x` helpers from the cluster.
 
-**Helper**: *Help another phone* → **Scan the main phone's code** (or type the code).
+**Helper**: *Let this phone help another one* → **Scan the main phone's code** (or type the code).
 
 1. The QR payload is `crewbit-net:1?n=<name>&p=<pass>&h=<hostIp>` (`encodePairing` /
    `decodePairing` in `shared/src/pairing.ts`; the short typed form expands to the
@@ -113,7 +113,7 @@ on Android 12 and lower (Android requires it for Wi-Fi Direct there), `CHANGE_WI
 to the worker. On a shared home or office network that's a real exposure. The private network fixes
 this at the link layer: only phones that have the WPA2 passphrase (shown on the host's screen) can
 join, and the hello server ignores anything outside the group's subnet. The router path is still
-available under *Or use your Wi-Fi router* for compatibility with PrivateLM phones.
+available as *Home Wi-Fi* in the setup, and is the one to use overnight (below).
 
 ### Computers as helpers
 
@@ -149,6 +149,7 @@ builds ggml (Metal, CPU and RPC) from the same llama.cpp source into an xcframew
   encryption, so still use a network you trust.
 * **Private network**: a sideloaded app can't join a Wi-Fi network by itself (that needs a paid-account
   entitlement), so the app copies the password and asks the person to pick the network in Settings.
+* **Locked screen**: iOS pauses apps then, so an iPhone or iPad can't help overnight.
 * **One process**: iOS apps can't start a separate worker process, so
   `patches/rpc-server-control.patch` adds a way to stop the RPC server from another thread.
 * **Background**: iOS suspends sockets and GPU work, so helping pauses when the app leaves the screen
@@ -160,6 +161,41 @@ builds ggml (Metal, CPU and RPC) from the same llama.cpp source into an xcframew
 CI runs the app in an iPad simulator, pairs it with a stand-in main phone, and generates text with
 every layer of a small model on it (on the CPU: the simulator's GPU can't run ggml). It hasn't been
 tried on a real iPhone or iPad.
+
+### Overnight, with the screens locked
+
+For a routine that runs at night on a model shared across devices. Setup is step by step on both
+sides: on the main phone *Set up this phone to run the model*, on the helper *Let this phone help
+another one* → **Overnight**. Use home Wi-Fi: a private network ends when Crewbit closes.
+
+**Android helper** (`ClusterWorkerService`): a foreground service in its own process with a wake lock.
+
+* Android starts it again if it ends it (`START_STICKY`), and `ClusterWorkerReceiver` does after the
+  phone restarts or the app updates. *Stop* clears that.
+* It holds a multicast lock, so it still answers "who is there?" with the screen off.
+* Locking takes processor cores away from an app. The worker follows that every 2 s, because more
+  threads than cores makes every step wait (`patches/rpc-worker-control.patch`).
+* Unplugged and idle for 5 minutes, it pauses: it stops the RPC server and lets the phone sleep.
+  Charging starts it again. So it doesn't drain the battery or stay open to other networks by day.
+
+**Main phone**: routines already start by themselves in deep sleep. With a cluster it also:
+
+* looks for helpers that don't answer, for longer while locked, and follows them by id to a new
+  address (routers hand those out);
+* refuses a model that's too big without the missing helper, instead of running out of memory;
+* starts an answer once more, without the helper, if one leaves before the first word.
+
+**Wi-Fi**: Android's low-latency lock only works with the screen on, and since Android 14 the older
+high-performance lock is treated the same. A radio that has just sent something stays awake though,
+so both sides send a byte every 20 ms while working.
+
+**Computers**: Crewbit Helper keeps the computer awake while its window is open (Windows
+`SetThreadExecutionState`, macOS power assertion, Linux `systemd-inhibit`); the screen may lock and
+turn off. A laptop sleeps when its lid is closed. `--allow-sleep` turns this off.
+
+`mobile/test/overnight_check.py` runs both sides in an Android emulator in deep sleep: as the locked
+helper (also after being ended, unplugged and restarted) and as the locked main phone with a helper.
+An emulator has no real Wi-Fi radio, so speed with the screen locked still has to be tried on phones.
 
 ## 5. Latency measurement and unreachable helpers (▶ 0:37)
 

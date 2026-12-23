@@ -1,0 +1,145 @@
+diff -ruN a/jni_wrapper.cpp b/jni_wrapper.cpp
+--- a/jni_wrapper.cpp	2026-12-23 18:41:41.185562248 +0000
++++ b/jni_wrapper.cpp	2026-12-23 18:41:41.213875626 +0000
+@@ -79,6 +79,9 @@
+ // Pixel 8 (Tensor G3) the SVE2 repack path produced out-of-range values and
+ // aborted on the first decode, so they aren't shipped or loaded.
+ static const char* const kCpuVariants[] = {
++#if defined(__x86_64__)
++    "haswell", "x64",  // Crewbit: Android emulators, for tests
++#endif
+     "android_armv8.6_1", "android_armv8.2_2", "android_armv8.2_1",
+     "android_armv8.0_1",
+ };
+@@ -500,9 +503,35 @@
+     return g_worker_peer;
+ }
+ 
+-/// Runs this phone as a cluster worker. Blocks for as long as the server
+-/// runs (ggml has no way to stop it), so it lives in its own process; only
+-/// returns, with the reason, if the server couldn't start.
++/// Crewbit: a function of the RPC backend by name, or null while it isn't loaded.
++template <typename Fn>
++static Fn rpcServerFn(const char* name) {
++    std::lock_guard<std::mutex> lock(g_backend_mutex);
++    ggml_backend_reg_t rpc = ggml_backend_reg_by_name("RPC");
++    return rpc ? reinterpret_cast<Fn>(ggml_backend_reg_get_proc_address(rpc, name)) : nullptr;
++}
++
++/// Crewbit: makes nativeServe return, dropping the connected main phone.
++extern "C" JNIEXPORT void JNICALL
++Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeStopServing(JNIEnv*, jobject) {
++    if (auto stop = rpcServerFn<void (*)(bool)>("ggml_backend_rpc_server_stop")) stop(true);
++}
++
++/// Crewbit: threads the worker uses from its next step on.
++extern "C" JNIEXPORT void JNICALL
++Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeSetServeThreads(JNIEnv*, jobject, jint n) {
++    if (auto set = rpcServerFn<void (*)(size_t)>("ggml_backend_rpc_server_set_threads")) set((size_t)std::max<jint>(1, n));
++}
++
++/// Crewbit: threads the loaded model uses from its next step on.
++extern "C" JNIEXPORT void JNICALL
++Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeSetModelThreads(JNIEnv*, jobject, jint n) {
++    if (g_ctx) llama_set_n_threads(g_ctx, std::max<jint>(1, n), std::max<jint>(1, n));
++}
++
++/// Runs this phone as a cluster worker. Blocks until nativeStopServing; returns
++/// early, with the reason, if the server couldn't start. It lives in its own
++/// process, so a failure there doesn't end the app.
+ extern "C" JNIEXPORT jstring JNICALL
+ Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeServe(
+         JNIEnv* env, jobject /* this */, jstring lib_dir, jstring endpoint,
+@@ -527,6 +556,7 @@
+     const std::string ep = jstringToStd(env, endpoint);
+     const std::string cache = jstringToStd(env, cache_dir);
+     LOGI("Cluster worker listening on %s (cache %s)", ep.c_str(), cache.c_str());
++    if (auto stop = rpcServerFn<void (*)(bool)>("ggml_backend_rpc_server_stop")) stop(false);
+     g_worker_running = true;
+     std::thread([] { runRadioKeepAwake(g_worker_running, currentWorkerPeer); }).detach();
+     start(ep.c_str(), cache.empty() ? nullptr : cache.c_str(),
+diff -ruN a/llama.cpp/ggml/include/ggml-rpc.h b/llama.cpp/ggml/include/ggml-rpc.h
+--- a/llama.cpp/ggml/include/ggml-rpc.h	2026-12-23 18:41:41.189579626 +0000
++++ b/llama.cpp/ggml/include/ggml-rpc.h	2026-12-23 18:41:41.212449227 +0000
+@@ -33,6 +33,10 @@
+ GGML_BACKEND_API void ggml_backend_rpc_server_stop(bool stop);
+ // Crewbit: only accept clients from this IPv4 address (NULL or "" = anyone).
+ GGML_BACKEND_API void ggml_backend_rpc_server_allow(const char * ip);
++// Crewbit: CPU threads a running server uses from its next graph on (0 = as
++// started). Android takes cores away from an app when the screen locks, and
++// more threads than cores make every step wait.
++GGML_BACKEND_API void ggml_backend_rpc_server_set_threads(size_t n_threads);
+ 
+ // Crewbit: round trip in microseconds on the connection already open to this
+ // server, or -1 when there is none or it is broken. Opens no new connection:
+diff -ruN a/llama.cpp/ggml/src/CMakeLists.txt b/llama.cpp/ggml/src/CMakeLists.txt
+--- a/llama.cpp/ggml/src/CMakeLists.txt	2026-12-23 18:41:58.771591754 +0000
++++ b/llama.cpp/ggml/src/CMakeLists.txt	2026-12-23 18:41:58.786402631 +0000
+@@ -490,7 +490,11 @@
+     elseif (GGML_CPU_ARM_ARCH)
+         message(FATAL_ERROR "Cannot use both GGML_CPU_ARM_ARCH and GGML_CPU_ALL_VARIANTS")
+     endif()
+-    if (GGML_SYSTEM_ARCH STREQUAL "x86")
++    if (GGML_SYSTEM_ARCH STREQUAL "x86" AND ANDROID)
++        # Crewbit: emulators, only for tests.
++        ggml_add_cpu_backend_variant(x64)
++        ggml_add_cpu_backend_variant(haswell            SSE42 AVX F16C FMA AVX2 BMI2)
++    elseif (GGML_SYSTEM_ARCH STREQUAL "x86")
+         ggml_add_cpu_backend_variant(x64)
+         ggml_add_cpu_backend_variant(sse42              SSE42)
+         ggml_add_cpu_backend_variant(sandybridge        SSE42 AVX)
+diff -ruN a/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp b/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp
+--- a/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp	2026-12-23 18:41:41.193006762 +0000
++++ b/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp	2026-12-23 18:41:41.213428648 +0000
+@@ -1729,6 +1729,22 @@
+     return result;
+ }
+ 
++// Crewbit: see ggml_backend_rpc_server_set_threads.
++static std::atomic<size_t> g_server_threads{0};
++
++static void apply_server_threads(ggml_backend_t backend) {
++    const size_t n = g_server_threads;
++    ggml_backend_dev_t dev = n ? ggml_backend_get_device(backend) : nullptr;
++    ggml_backend_reg_t reg = dev ? ggml_backend_dev_backend_reg(dev) : nullptr;
++    if (!reg) return;
++    auto set = (ggml_backend_set_n_threads_t) ggml_backend_reg_get_proc_address(reg, "ggml_backend_set_n_threads");
++    if (set) set(backend, (int) n);
++}
++
++void ggml_backend_rpc_server_set_threads(size_t n_threads) {
++    g_server_threads = n_threads;
++}
++
+ bool rpc_server::graph_compute(const std::vector<uint8_t> & input) {
+     // serialization format:
+     // | device (4 bytes) | n_nodes (4 bytes) | nodes (n_nodes * sizeof(uint64_t) | n_tensors (4 bytes) | tensors (n_tensors * sizeof(rpc_tensor)) |
+@@ -1796,6 +1812,7 @@
+             graph->use_counts[hash_pos] = tensor_ptrs.at(id)->use_count;
+         }
+     }
++    apply_server_threads(backends[device]);
+     ggml_status status = ggml_backend_graph_compute(backends[device], graph);
+     GGML_ASSERT(status == GGML_STATUS_SUCCESS && "Unsuccessful graph computations are not supported with RPC");
+     stored_graphs[device].graph = graph;
+@@ -1812,6 +1829,7 @@
+     }
+     ggml_cgraph * graph = stored_graphs[device].graph;
+     LOG_DBG("[%s] device: %u\n", __func__, device);
++    apply_server_threads(backends[device]);
+     ggml_status status = ggml_backend_graph_compute(backends[device], graph);
+     GGML_ASSERT(status == GGML_STATUS_SUCCESS && "Unsuccessful graph computations are not supported with RPC");
+     return true;
+@@ -2338,6 +2356,12 @@
+     if (std::strcmp(name, "ggml_backend_rpc_connection_rtt_us") == 0) {
+         return (void *)ggml_backend_rpc_connection_rtt_us;
+     }
++    if (std::strcmp(name, "ggml_backend_rpc_server_stop") == 0) {
++        return (void *)ggml_backend_rpc_server_stop;
++    }
++    if (std::strcmp(name, "ggml_backend_rpc_server_set_threads") == 0) {
++        return (void *)ggml_backend_rpc_server_set_threads;
++    }
+     return NULL;
+ 
+     GGML_UNUSED(reg);

@@ -19,7 +19,8 @@ export interface ClusterPeer {
 }
 
 export interface WorkerStatus {
-  state: "stopped" | "starting" | "running" | "error";
+  /** "paused": overnight mode is on and the phone isn't charging. */
+  state: "stopped" | "starting" | "running" | "paused" | "error";
   error?: string | null;
   peer?: string | null;
   heldMb: number;
@@ -29,6 +30,9 @@ export interface WorkerStatus {
   port: number;
   id: string;
   batteryUnrestricted: boolean;
+  /** Android: keeps helping with the screen locked, whenever it's charging. */
+  overnight?: boolean;
+  charging?: boolean;
   /** iOS: why the main phone may not find this device by itself. */
   notice?: string | null;
 }
@@ -94,6 +98,7 @@ interface LlamaClusterNative extends HelperNative {
   startWifiPairing(): Promise<PrivateNetworkStatus>;
   privateNetworkPeers(): ClusterPeer[];
   requestBatteryUnrestricted(): void;
+  setOvernight(on: boolean): void;
   addListener(event: "onToken", cb: (e: { id: string; text: string }) => void): EventSubscription;
   addListener(event: "onLoadProgress", cb: (e: { progress: number }) => void): EventSubscription;
 }

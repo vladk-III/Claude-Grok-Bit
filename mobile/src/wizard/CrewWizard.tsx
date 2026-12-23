@@ -1,7 +1,18 @@
-// Guided "new crew" flow for the app: members → teamwork → name → review.
+// Guided "new crew" flow for the app: idea → members → teamwork → name → review.
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { CREW_MODES, CREW_STEPS, crewStepIssue, newId, suggestCrewName, suggestMode, type Crew } from "@crewbit/shared";
+import {
+  applyCrewSuggestion,
+  CREW_MODES,
+  CREW_STEPS,
+  crewKeysMissing,
+  crewStepIssue,
+  crewSuggestions,
+  newId,
+  suggestCrewName,
+  suggestMode,
+  type Crew,
+} from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
 import { CardGrid, PickCard, Wizard } from "./Wizard";
@@ -21,7 +32,8 @@ export function CrewWizard({
 }) {
   const t = useTheme();
   const [c, setC] = useState<Crew>(() => ({ id: newId("crew"), name: "", agentIds: initialAgentIds, mode: suggestMode(initialAgentIds.length), rounds: 2 }));
-  const [step, setStep] = useState(initialAgentIds.length ? 1 : 0);
+  const [step, setStep] = useState(initialAgentIds.length ? 2 : 0);
+  const [idea, setIdea] = useState<string | null>(null);
   const [touchedMode, setTouchedMode] = useState(false);
   const [touchedName, setTouchedName] = useState(false);
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
@@ -45,6 +57,15 @@ export function CrewWizard({
       [ids[i], ids[j]] = [ids[j], ids[i]];
       return { ...x, agentIds: ids };
     });
+  // A suggestion fills in everything, so it goes straight to the review; each step stays open to change.
+  const start = (id: string | null) => {
+    setC((x) => applyCrewSuggestion(x, id));
+    setIdea(id);
+    setTouchedMode(id !== null);
+    setTouchedName(id !== null);
+    setStep(id === null ? 1 : CREW_STEPS.length - 1);
+  };
+  const keysMissing = app.runMode === "direct" ? crewKeysMissing(c, app.agents, app.providers) : [];
   const create = (chat: boolean) => {
     const done = { ...c, name: c.name.trim() };
     app.saveCrew(done);
@@ -53,6 +74,16 @@ export function CrewWizard({
 
   const content = () => {
     switch (CREW_STEPS[step].id) {
+      case "idea":
+        return (
+          <>
+            <PickCard wide dashed onPress={() => start(null)} icon="＋" title="Build your own" subtitle="Pick the agents and how they work together" />
+            <Text style={{ color: t.muted, fontSize: 13 }}>Or start from a suggestion. You can change everything in it.</Text>
+            {crewSuggestions(app.agents).map((s) => (
+              <PickCard key={s.id} wide selected={idea === s.id} onPress={() => start(s.id)} icon={s.icon} title={s.name} subtitle={s.about} />
+            ))}
+          </>
+        );
       case "members":
         return (
           <>
@@ -157,6 +188,11 @@ export function CrewWizard({
                 </View>
               );
             })}
+            {keysMissing.length > 0 && (
+              <Text style={{ color: t.accent, fontSize: 13 }}>
+                Needs your API key for {keysMissing.map((p) => p.name).join(", ")}: add it in Settings before you chat.
+              </Text>
+            )}
           </View>
         );
     }

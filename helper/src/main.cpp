@@ -5,6 +5,7 @@
 #include "ggml-backend.h"
 #include "ggml-rpc.h"
 #include "ggml.h"
+#include "awake.h"
 #include "net.h"
 
 #include <algorithm>
@@ -24,7 +25,7 @@
 #include <windows.h>
 #endif
 
-static const char * kVersion = "1.0";
+static const char * kVersion = "1.1";
 static const int kDefaultPort = 50052;  // the same port Crewbit's phone helpers use
 
 struct Options {
@@ -34,6 +35,7 @@ struct Options {
     bool cpu_only = false;
     bool cache = true;
     bool advertise = true;
+    bool awake = true;
     std::string name;
 };
 
@@ -47,6 +49,7 @@ static void usage() {
         "  --cpu           use the CPU even if a GPU is available\n"
         "  --no-cache      don't keep a cache of model pieces on disk\n"
         "  --no-advertise  don't announce this computer on the network (add it by address instead)\n"
+        "  --allow-sleep   let the computer go to sleep by itself (it can't help while asleep)\n"
         "  --host ADDR     address to listen on (default 0.0.0.0, every network)\n",
         kVersion, kDefaultPort);
 }
@@ -68,6 +71,7 @@ static bool parse(int argc, char ** argv, Options & o) {
         else if (a == "--cpu") o.cpu_only = true;
         else if (a == "--no-cache") o.cache = false;
         else if (a == "--no-advertise") o.advertise = false;
+        else if (a == "--allow-sleep") o.awake = false;
         else if (a == "--version" || a == "-v") {
             std::printf("crewbit-helper %s (llama.cpp RPC protocol %d.%d.%d)\n", kVersion, RPC_PROTO_MAJOR_VERSION,
                         RPC_PROTO_MINOR_VERSION, RPC_PROTO_PATCH_VERSION);
@@ -197,6 +201,18 @@ int main(int argc, char ** argv) {
         };
         if (advertise(o.name, o.port, txt, error)) std::printf("\n  Announced on the network as \"%s\".\n", o.name.c_str());
         else std::printf("\n  Not announced automatically (%s); add it by address.\n", error.c_str());
+    }
+
+    std::string error;
+    if (!o.awake) {
+        std::printf("\n  This computer may go to sleep; it can't help then.\n");
+    } else if (keep_awake(error)) {
+        std::printf(
+            "\n  Overnight: this computer stays awake while this window is open. You can lock it\n"
+            "  and turn the screen off. Laptop: keep it plugged in and the lid open.\n");
+    } else {
+        std::printf("\n  Couldn't keep this computer awake (%s): turn off automatic sleep in its power\n"
+                    "  settings if it should help overnight.\n", error.c_str());
     }
 
     std::printf(

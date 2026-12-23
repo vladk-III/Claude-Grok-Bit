@@ -1,9 +1,12 @@
-// Guided "new crew" flow: members → teamwork → name → review.
+// Guided "new crew" flow: idea → members → teamwork → name → review.
 import { useState } from "react";
 import {
+  applyCrewSuggestion,
   CREW_MODES,
   CREW_STEPS,
+  crewKeysMissing,
   crewStepIssue,
+  crewSuggestions,
   newId,
   suggestCrewName,
   suggestMode,
@@ -33,7 +36,8 @@ export function CrewWizard({
     mode: suggestMode(initialAgentIds.length),
     rounds: 2,
   }));
-  const [step, setStep] = useState(initialAgentIds.length ? 1 : 0);
+  const [step, setStep] = useState(initialAgentIds.length ? 2 : 0);
+  const [idea, setIdea] = useState<string | null>(null);
   const [touchedMode, setTouchedMode] = useState(false);
   const [touchedName, setTouchedName] = useState(false);
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
@@ -60,6 +64,15 @@ export function CrewWizard({
       return { ...x, agentIds: ids };
     });
 
+  // A suggestion fills in everything, so it goes straight to the review; each step stays open to change.
+  const start = (id: string | null) => {
+    setC((x) => applyCrewSuggestion(x, id));
+    setIdea(id);
+    setTouchedMode(id !== null);
+    setTouchedName(id !== null);
+    setStep(id === null ? 1 : CREW_STEPS.length - 1);
+  };
+  const keysMissing = app.runMode === "direct" ? crewKeysMissing(c, app.agents, app.providers) : [];
   const create = (chat: boolean) => {
     const done = { ...c, name: c.name.trim() };
     app.saveCrew(done);
@@ -68,6 +81,28 @@ export function CrewWizard({
 
   const content = () => {
     switch (CREW_STEPS[step].id) {
+      case "idea":
+        return (
+          <div className="pick-list">
+            <button type="button" className="pick-row dashed" onClick={() => start(null)}>
+              <span className="pick-icon">＋</span>
+              <span className="grow">
+                <strong>Build your own</strong>
+                <span className="muted small">Pick the agents and how they work together</span>
+              </span>
+            </button>
+            <p className="muted small">Or start from a suggestion. You can change everything in it.</p>
+            {crewSuggestions(app.agents).map((s) => (
+              <button type="button" key={s.id} className={`pick-row ${idea === s.id ? "selected" : ""}`} onClick={() => start(s.id)}>
+                <span className="pick-icon">{s.icon}</span>
+                <span className="grow">
+                  <strong>{s.name}</strong>
+                  <span className="muted small">{s.about}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        );
       case "members":
         return (
           <>
@@ -202,6 +237,11 @@ export function CrewWizard({
                 </div>
               );
             })}
+            {keysMissing.length > 0 && (
+              <div className="small">
+                🔑 Needs your API key for {keysMissing.map((p) => p.name).join(", ")}: add it in Settings before you chat.
+              </div>
+            )}
           </div>
         );
     }

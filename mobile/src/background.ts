@@ -91,9 +91,12 @@ export async function backgroundTask(data?: { routineId?: string; dueAt?: number
   }
 }
 
+/** True as well where the app doesn't need to ask. */
+export const notificationsAllowed = () => !backgroundAgents || Number(Platform.Version) < 33 || backgroundAgents.notificationsAllowed();
+
 /** Notifications are asked for once by chats, and again whenever a routine is saved. */
 export async function askForNotifications(): Promise<void> {
-  if (!backgroundAgents || Number(Platform.Version) < 33 || backgroundAgents.notificationsAllowed()) return;
+  if (notificationsAllowed()) return;
   await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => {});
 }
 const ASKED_KEY = "crewbit:asked-notifications";

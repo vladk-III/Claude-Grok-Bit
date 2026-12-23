@@ -6,8 +6,10 @@ import {
   decodeWifiPairing,
   encodePairing,
   encodeWifiPairing,
+  followMoved,
   latencyRating,
   tokenOverheadMs,
+  tooBig,
   typedWifiPairing,
 } from "./pairing";
 
@@ -47,4 +49,18 @@ test("pairing: one scanner tells both kinds of code apart", () => {
   assert.equal(decodeAnyPairing("192.168.1.20-k3m9x2p7qa")?.kind, "wifi");
   assert.equal(decodeAnyPairing("ABCD-k3m9x2p7qa")?.kind, "private");
   assert.equal(decodeAnyPairing("https://example.com"), null);
+});
+
+test("helpers are followed to a new address by id, never by name or guess", () => {
+  const a = { host: "192.168.1.5", port: 50052, id: "aa", name: "Old phone" };
+  const b = { host: "192.168.1.6", port: 50052, name: "Typed in" };
+  assert.equal(followMoved([a, b], [{ host: "192.168.1.5", port: 50052, id: "aa" }]), null);
+  assert.equal(followMoved([a, b], [{ host: "192.168.1.9", port: 50052, id: "zz" }, { host: "192.168.1.8", port: 1 }]), null);
+  assert.deepEqual(followMoved([a, b], [{ host: "192.168.1.9", port: 50052, id: "aa" }]), [{ ...a, host: "192.168.1.9" }, b]);
+});
+
+test("a model that only fits with the helpers isn't tried without them", () => {
+  assert.equal(tooBig(4.7e9, 8000), false);
+  assert.equal(tooBig(8.5e9, 8000), true);
+  assert.equal(tooBig(0, 8000), false);
 });

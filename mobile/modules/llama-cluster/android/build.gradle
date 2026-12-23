@@ -19,8 +19,9 @@ android {
     versionName '0.1.0'
     minSdkVersion 28
     ndk {
-      // The cluster (RPC) and the per-CPU backend variants are arm64-only.
-      abiFilters "arm64-v8a"
+      // Phones are arm64. Emulator builds (reactNativeArchitectures=x86_64) get the engine too, for tests.
+      def archs = (project.findProperty("reactNativeArchitectures") ?: "arm64-v8a").split(",")
+      abiFilters(*(archs.contains("x86_64") ? ["arm64-v8a", "x86_64"].findAll { archs.contains(it) } : ["arm64-v8a"]))
     }
     externalNativeBuild {
       cmake {

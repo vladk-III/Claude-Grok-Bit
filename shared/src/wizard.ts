@@ -2,6 +2,7 @@
 // apps. Each step names what it needs; the apps keep "Next" locked until
 // `stepIssue` returns null, so nobody reaches the end with a half-made agent.
 import { CLAUDE_MODELS } from "./presets";
+import type { Routine } from "./routines";
 import type { Agent, Crew, CrewMode, Provider } from "./types";
 
 export interface WizardStep {
@@ -168,11 +169,48 @@ export function defaultModelFor(p: Provider | undefined, localModels: string[] =
 // ---- crews ------------------------------------------------------------------
 
 export const CREW_STEPS: WizardStep[] = [
+  { id: "idea", title: "Idea", hint: "Start from a suggestion, or build your own." },
   { id: "members", title: "Members", hint: "Pick the agents on this crew." },
   { id: "mode", title: "Teamwork", hint: "Choose how they take turns." },
   { id: "name", title: "Name", hint: "Name your crew." },
   { id: "review", title: "Review", hint: "Check the details, then start chatting." },
 ];
+
+/** Ideas for the first step: tap one and the rest is filled in, ready to change. */
+export const CREW_SUGGESTIONS: (Omit<Crew, "id"> & { id: string; icon: string; about: string })[] = [
+  { id: "quick", icon: "💬", name: "Quick answers", about: "One all-rounder for everyday questions", agentIds: ["bit"], mode: "relay", rounds: 1 },
+  { id: "planner", icon: "🗓️", name: "Personal planner", about: "Plans your day; can use your calendar and email", agentIds: ["sidekick"], mode: "relay", rounds: 1 },
+  { id: "facts", icon: "🔎", name: "Fact-checkers", about: "One finds sources, one doubts them, one decides", agentIds: ["researcher", "skeptic"], mode: "relay", rounds: 1, synthesizerId: "judge" },
+  { id: "debate", icon: "⚖️", name: "Debate room", about: "Argues both sides of a hard decision", agentIds: ["bit", "skeptic"], mode: "roundtable", rounds: 2, synthesizerId: "judge" },
+  { id: "ideas", icon: "💡", name: "Brainstorm", about: "Three different takes at the same time", agentIds: ["creative", "bit", "coder"], mode: "parallel", rounds: 1 },
+  { id: "news", icon: "📰", name: "News desk", about: "Looks things up; good for a daily report", agentIds: ["researcher"], mode: "relay", rounds: 1 },
+  { id: "code", icon: "💻", name: "Code review", about: "One writes the code, one looks for problems", agentIds: ["coder", "skeptic"], mode: "relay", rounds: 1 },
+];
+
+/** Suggestions whose agents the user still has. */
+export function crewSuggestions(agents: Agent[]) {
+  const has = new Set(agents.map((a) => a.id));
+  return CREW_SUGGESTIONS.filter((s) => [...s.agentIds, ...(s.synthesizerId ? [s.synthesizerId] : [])].every((id) => has.has(id)));
+}
+
+/** Fills a crew from a suggestion, keeping its id; null empties it to build from scratch. */
+export function applyCrewSuggestion(c: Crew, suggestionId: string | null): Crew {
+  const s = CREW_SUGGESTIONS.find((x) => x.id === suggestionId);
+  if (!s) return { id: c.id, name: "", agentIds: [], mode: "relay", rounds: 2 };
+  return { id: c.id, name: s.name, agentIds: [...s.agentIds], mode: s.mode, rounds: s.rounds, synthesizerId: s.synthesizerId };
+}
+
+/** The crew with only this agent, and whether it still has to be saved. */
+export function soloCrew(agent: Agent, crews: Crew[], id: string): { crew: Crew; isNew: boolean } {
+  const crew = crews.find((c) => c.agentIds.length === 1 && c.agentIds[0] === agent.id && !c.synthesizerId);
+  return crew ? { crew, isNew: false } : { crew: { id, name: `Just ${agent.name}`, agentIds: [agent.id], mode: "relay", rounds: 1 }, isNew: true };
+}
+
+/** Members (and who sums up) whose AI provider still needs an API key. */
+export function crewKeysMissing(c: Pick<Crew, "agentIds" | "synthesizerId">, agents: Agent[], providers: Provider[]): Provider[] {
+  const used = new Set(agents.filter((a) => c.agentIds.includes(a.id) || c.synthesizerId === a.id).map((a) => a.provider));
+  return providers.filter((p) => used.has(p.id) && providerNeedsKey(p));
+}
 
 export const CREW_MODES: { id: CrewMode; label: string; icon: string; help: string; bestFor: string }[] = [
   { id: "relay", label: "Relay", icon: "➡️", help: "Agents answer one after another; each sees what came before.", bestFor: "Build on each other: draft → critique → polish" },
@@ -207,4 +245,84 @@ export function suggestCrewName(c: Crew, agents: Agent[]): string {
 /** Suggested mode for a crew size: one agent relays, several debate or relay. */
 export function suggestMode(memberCount: number): CrewMode {
   return memberCount >= 3 ? "roundtable" : "relay";
+}
+
+// ---- routines ---------------------------------------------------------------
+
+export const ROUTINE_STEPS: WizardStep[] = [
+  { id: "topics", title: "What", hint: "What should it look up for you?" },
+  { id: "time", title: "When", hint: "When should the report be ready?" },
+  { id: "who", title: "Who", hint: "Who looks it up?" },
+  { id: "phone", title: "Phone", hint: "Let it work while your phone is locked." },
+  { id: "review", title: "Review", hint: "Check the details, then turn it on." },
+];
+
+/** Tap to add; ones ending in "…" are for the user to finish. */
+export const ROUTINE_TOPICS = ["Top world news today", "Latest AI news", "Weather today in …", "Stock price of …", "Latest scores of …", "New research on …"];
+
+/** One topic per line, without list marks. */
+export function parseTopics(text: string): string[] {
+  return text.split("\n").map((x) => x.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
+}
+
+export function routineStepIssue(step: string, r: Routine, crews: Crew[]): string | null {
+  switch (step) {
+    case "topics":
+      if (r.topics.length === 0) return "Add at least one topic to continue.";
+      if (r.topics.some((x) => x.endsWith("…"))) return "Fill in the part marked … to continue.";
+      return null;
+    case "time":
+      return r.days.length === 0 ? "Pick at least one day to continue." : null;
+    case "who":
+      return crews.some((c) => c.id === r.crewId) ? null : "Pick who looks it up to continue.";
+    default:
+      return null;
+  }
+}
+
+// ---- phone cluster ----------------------------------------------------------
+
+/** On the phone the user chats on. */
+export const CLUSTER_MAIN_STEPS: WizardStep[] = [
+  { id: "link", title: "Link", hint: "How should your devices connect?" },
+  { id: "helpers", title: "Helpers", hint: "Add the devices that help." },
+  { id: "model", title: "Model", hint: "Pick the model they run together." },
+  { id: "night", title: "Overnight", hint: "Make it work with the screens locked." },
+  { id: "done", title: "Done", hint: "Your devices are ready." },
+];
+
+/** On a device that lends itself. */
+export const CLUSTER_HELPER_STEPS: WizardStep[] = [
+  { id: "when", title: "When", hint: "When should this device help?" },
+  { id: "join", title: "Join", hint: "Link it to your main phone." },
+  { id: "ready", title: "Ready", hint: "Check that it can keep helping." },
+];
+
+export interface ClusterProgress {
+  /** Main phone: how helpers connect, once chosen. */
+  link: "wifi" | "private" | null;
+  onWifi: boolean;
+  helpers: number;
+  model: string | null;
+  /** Helper: when it helps, once chosen. */
+  when: "now" | "night" | null;
+  sharing: boolean;
+}
+
+export function clusterStepIssue(step: string, p: ClusterProgress): string | null {
+  switch (step) {
+    case "link":
+      if (!p.link) return "Pick one to continue.";
+      return p.link === "wifi" && !p.onWifi ? "Connect this phone to your Wi-Fi first." : null;
+    case "helpers":
+      return p.helpers === 0 ? "Add at least one helper to continue." : null;
+    case "model":
+      return p.model ? null : "Download and pick a model to continue.";
+    case "when":
+      return p.when ? null : "Pick one to continue.";
+    case "join":
+      return p.sharing ? null : "Scan the main phone's code to continue.";
+    default:
+      return null;
+  }
 }

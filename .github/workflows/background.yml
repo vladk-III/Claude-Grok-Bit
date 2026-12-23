@@ -1,5 +1,6 @@
-# Locks an Android emulator, puts it in deep sleep and closes the app, and checks
-# that agents finish their work and routines have their report ready on time.
+# Locks an Android emulator, puts it in deep sleep and closes the app, and checks that:
+# - agents finish their work and routines have their report ready on time (background)
+# - a phone helps a cluster overnight (helper), and runs its own routine with a helper (main)
 name: Check Android background work
 
 on:
@@ -9,8 +10,12 @@ on:
       - "mobile/index.ts"
       - "mobile/package.json"
       - "mobile/src/background.ts"
+      - "mobile/src/local/**"
+      - "mobile/src/wizard/ClusterWizard.tsx"
       - "mobile/modules/background-agents/**"
-      - "mobile/test/background_check.py"
+      - "mobile/modules/llama-cluster/android/**"
+      - "mobile/modules/llama-cluster/scripts/**"
+      - "mobile/test/**"
       - "shared/src/routines.ts"
       - "shared/src/react.ts"
       - ".github/workflows/background.yml"
@@ -24,18 +29,13 @@ permissions:
   contents: read
 
 jobs:
-  background:
+  app:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref || github.sha }}
-      # The check itself always comes from this commit, whichever app version it tests.
-      - uses: actions/checkout@v5
-        with:
-          path: check
-          sparse-checkout: mobile/test
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -54,17 +54,65 @@ jobs:
       - name: Build the app for the emulator
         working-directory: mobile/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 3
+
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the computer helper and a stand-in main phone
+        run: |
+          bash mobile/modules/llama-cluster/scripts/fetch-engine.sh
+          mkdir tools
+          for part in helper helper/test; do
+            cmake -S $part -B build/$part -DCMAKE_BUILD_TYPE=Release > build.log 2>&1 && cmake --build build/$part --parallel 4 >> build.log 2>&1 || { tail -40 build.log; exit 1; }
+          done
+          cp build/helper/crewbit-helper build/helper/test/cluster-check tools/
+          curl -fsSL -o tools/smol.gguf https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tools
+          path: tools
+          retention-days: 3
+
+  check:
+    needs: [app, tools]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: background
+            run: background_check.py app/app-release.apk
+          - name: helper
+            run: overnight_check.py helper app/app-release.apk tools/smol.gguf tools/cluster-check
+          - name: main
+            run: overnight_check.py main app/app-release.apk tools/smol.gguf tools/crewbit-helper
+    name: ${{ matrix.name }}
+    steps:
+      # The check itself always comes from this commit, whichever app version it tests.
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: mobile/test
+      - uses: actions/download-artifact@v5
+      - run: chmod +x tools/crewbit-helper tools/cluster-check
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: pip install pillow
-      - name: Lock the phone, close the app and wait for the agents
+      - name: Lock the phone, close the app and wait
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_7_pro
-          script: python3 check/mobile/test/background_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
+          script: python3 mobile/test/${{ matrix.run }}

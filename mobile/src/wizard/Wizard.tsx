@@ -86,7 +86,7 @@ export function Wizard({
         </View>
       </View>
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+      <ScrollView key={current.id} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
 
@@ -146,7 +146,7 @@ export function PickCard({
       })}
     >
       <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: iconBg ?? t.panel2, alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ fontSize: 20 }}>{icon}</Text>
+        <Text style={{ fontSize: 20, color: t.text }}>{icon}</Text>
       </View>
       <View style={{ flex: wide ? 1 : undefined, alignItems: wide ? "flex-start" : "center" }}>
         <Text style={{ color: t.text, fontWeight: "700" }}>{title}</Text>
@@ -181,4 +181,19 @@ export function PickCard({
 
 export function CardGrid({ children }: { children: ReactNode }) {
   return <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 }}>{children}</View>;
+}
+
+/** Something the phone needs for this: done, or a button that sorts it out. */
+export function CheckRow({ ok, title, help, action, onPress }: { ok: boolean; title: string; help: string; action?: string; onPress?: () => void }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: ok ? "#10b981" : t.border, backgroundColor: t.panel }}>
+      <Text style={{ fontSize: 18, color: ok ? "#10b981" : t.accent, fontWeight: "700" }}>{ok ? "✓" : "!"}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: t.text, fontWeight: "700" }}>{title}</Text>
+        <Text style={{ color: t.muted, fontSize: 12 }}>{help}</Text>
+      </View>
+      {!ok && action && onPress && <Button title={action} kind="primary" onPress={onPress} />}
+    </View>
+  );
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { newId, type Crew, type CrewMode } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
-import type { Nav } from "../nav";
+import type { Intent, Nav } from "../nav";
 import { Button, Chip, CreateCard, Field, Input, Row, useTheme } from "../ui";
 import { CrewWizard } from "../wizard/CrewWizard";
 
@@ -15,22 +15,26 @@ const MODES: { id: CrewMode; label: string; help: string }[] = [
 export function CrewsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const t = useTheme();
   const [editing, setEditing] = useState<Crew | null>(null);
-  const [wizard, setWizard] = useState<string[] | null>(null);
+  const [wizard, setWizard] = useState<{ agentIds: string[]; draft?: string } | null>(null);
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
 
   useEffect(() => {
     if (nav.intent?.kind === "new-crew") {
-      setWizard(nav.intent.agentIds ?? []);
+      setWizard({ agentIds: nav.intent.agentIds ?? [], draft: nav.intent.draft });
       nav.clearIntent();
     }
   }, [nav]);
 
   if (wizard) {
+    const draft: Intent | undefined = wizard.draft ? { kind: "draft", text: wizard.draft } : undefined;
     return (
       <CrewWizard
         app={app}
-        initialAgentIds={wizard}
-        onCancel={() => setWizard(null)}
+        initialAgentIds={wizard.agentIds}
+        onCancel={() => {
+          setWizard(null);
+          if (draft) nav.go("chat", draft);
+        }}
         onNewAgent={() => {
           setWizard(null);
           nav.go("agents", { kind: "new-agent" });
@@ -39,7 +43,7 @@ export function CrewsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           setWizard(null);
           if (chat) {
             app.newConversation(c.id);
-            nav.go("chat");
+            nav.go("chat", draft);
           }
         }}
       />
@@ -56,7 +60,7 @@ export function CrewsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
     <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Crews</Text>
       <Text style={{ color: t.muted }}>Pair agents together to research, debate and fact-check.</Text>
-      <CreateCard title="New crew" subtitle="Pick agents, choose how they work together" onPress={() => setWizard([])} />
+      <CreateCard title="New crew" subtitle="Start from a suggestion or build your own" onPress={() => setWizard({ agentIds: [] })} />
       {app.crews.map((c) => (
         <Pressable
           key={c.id}

@@ -5,7 +5,7 @@ import { applyRunEvent, runOnServer, type ServerSettings } from "./client";
 import type { FetchLike } from "./engine/adapter";
 import { runCrew, type RunOptions } from "./engine/run";
 import { DEFAULT_GITHUB, GitHubStore, pull, push, type GitHubSettings, type ShaMap, type SyncData } from "./github";
-import { DEFAULT_PROVIDERS, PRESET_AGENTS, PRESET_CREWS, newId, normalizeAgent } from "./presets";
+import { DEFAULT_PROVIDERS, PRESET_AGENTS, dropBuiltInCrews, newId, normalizeAgent } from "./presets";
 import { addToInbox, progressText, readInbox, removeFromInbox, type Routine } from "./routines";
 import type { Agent, ChatMessage, Conversation, Crew, Provider, RunEvent, RunRequest } from "./types";
 
@@ -37,7 +37,7 @@ export interface PersistedState {
   runMode: RunMode;
   server: ServerSettings;
   github: GitHubSettings;
-  /** Built-in agents/crews this device has already been offered (so deleted ones stay deleted). */
+  /** Built-in agents this device has already been offered (so deleted ones stay deleted). */
   seenPresets?: string[];
   /** Scheduled lookups. They belong to this device and aren't synced. */
   routines: Routine[];
@@ -58,32 +58,29 @@ function freshConversation(crewId: string): Conversation {
 }
 
 // Presets that existed before seenPresets was tracked.
-const ORIGINAL_PRESETS = ["bit", "researcher", "skeptic", "coder", "creative", "judge", "solo-bit", "fact-check", "debate", "brainstorm"];
+const ORIGINAL_PRESETS = ["bit", "researcher", "skeptic", "coder", "creative", "judge"];
 
 function load(raw: string, base: PersistedState): PersistedState {
   const saved = JSON.parse(raw) as Partial<PersistedState> & { connection?: { serverUrl?: string; token?: string } };
   // Offer built-ins added since this device last saved, without reviving deleted ones.
   const seen = new Set(saved.seenPresets ?? ORIGINAL_PRESETS);
   const agents = (saved.agents ?? base.agents).map(normalizeAgent);
-  const crews = saved.crews ?? base.crews;
   for (const a of PRESET_AGENTS) if (!seen.has(a.id) && !agents.some((x) => x.id === a.id)) agents.push(a);
-  for (const c of PRESET_CREWS) if (!seen.has(c.id) && !crews.some((x) => x.id === c.id)) crews.push(c);
   return {
     ...base,
     ...saved,
-    seenPresets: [...PRESET_AGENTS, ...PRESET_CREWS].map((x) => x.id),
-    crews,
+    seenPresets: PRESET_AGENTS.map((x) => x.id),
+    ...dropBuiltInCrews(saved.crews ?? base.crews, agents, saved.routines ?? base.routines),
     agents,
     providers: saved.providers?.length ? saved.providers : base.providers,
     server: saved.server ?? { url: saved.connection?.serverUrl ?? base.server.url, token: saved.connection?.token ?? "" },
     github: { ...DEFAULT_GITHUB, ...saved.github },
-    routines: saved.routines ?? base.routines,
   };
 }
 
 const initialState = (runMode: RunMode = "direct", serverUrl = ""): PersistedState => ({
   agents: PRESET_AGENTS,
-  crews: PRESET_CREWS,
+  crews: [],
   providers: DEFAULT_PROVIDERS,
   conversations: [],
   activeId: null,
@@ -211,10 +208,14 @@ export function useCrewbit(options: {
   const syncNow = useCallback(
     () =>
       enqueue(async (store) => {
-        const merged = await pull(store, syncData(stateRef.current));
+        const pulled = await pull(store, syncData(stateRef.current));
+        // A device with an older version may still have the built-in crews there.
+        const own = dropBuiltInCrews(pulled.crews, pulled.agents, stateRef.current.routines);
+        const merged = { ...pulled, crews: own.crews };
         setState((s) => ({
           ...s,
           ...merged,
+          routines: dropBuiltInCrews(pulled.crews, pulled.agents, s.routines).routines,
           activeId: merged.conversations.some((c) => c.id === s.activeId) ? s.activeId : null,
         }));
         await push(store, merged);
@@ -297,7 +298,7 @@ export function useCrewbit(options: {
       }
       const crew = s.crews.find((c) => c.id === conv.crewId) ?? activeCrew;
       if (!crew) {
-        setError("Create a crew first.");
+        setError("Set up a crew first, so someone can answer.");
         return;
       }
 
@@ -432,7 +433,7 @@ export function useCrewbit(options: {
       if (old.repo !== github.repo || old.folder !== github.folder) shasRef.current = {};
       setState((s) => ({ ...s, github }));
     },
-    resetPresets: () => setState((s) => ({ ...s, agents: PRESET_AGENTS, crews: PRESET_CREWS })),
+    resetPresets: () => setState((s) => ({ ...s, agents: PRESET_AGENTS, crews: [] })),
     /** Agents, crews, providers (without keys) and chats, for a backup file. */
     exportData: () => {
       const s = stateRef.current;

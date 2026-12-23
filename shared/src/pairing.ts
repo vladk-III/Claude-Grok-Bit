@@ -120,3 +120,23 @@ export function decodeAnyPairing(text: string): AnyPairing | null {
   const info = decodePairing(text);
   return info ? { kind: "private", info } : null;
 }
+
+/** Known helpers at their new addresses, matched by id; null when none moved. */
+export function followMoved<W extends { host: string; port: number; id?: string | null }>(
+  workers: W[],
+  found: { host: string; port: number; id?: string | null }[],
+): W[] | null {
+  let moved = false;
+  const next = workers.map((w) => {
+    const now = w.id ? found.find((p) => p.id === w.id) : undefined;
+    if (!now || (now.host === w.host && now.port === w.port)) return w;
+    moved = true;
+    return { ...w, host: now.host, port: now.port };
+  });
+  return moved ? next : null;
+}
+
+/** Whether a model can't sensibly run in `ramMb` of memory (all of it, not just what's free now). */
+export function tooBig(modelBytes: number, ramMb: number): boolean {
+  return modelBytes / 1e6 > ramMb * 0.7;
+}

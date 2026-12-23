@@ -419,7 +419,7 @@ function BackupSection({ app }: { app: CrewbitState }) {
         <button
           className="btn danger push"
           onClick={() =>
-            confirm("Restore the built-in agents and crews? Your custom ones will be removed.") && app.resetPresets()
+            confirm("Restore the built-in agents? Your own agents and all crews will be removed.") && app.resetPresets()
           }
         >
           Reset agents &amp; crews

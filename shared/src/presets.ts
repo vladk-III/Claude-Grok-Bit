@@ -243,33 +243,49 @@ const RAW_PRESET_AGENTS: Agent[] = [
 
 export const PRESET_AGENTS: Agent[] = RAW_PRESET_AGENTS.map(normalizeAgent);
 
-export const PRESET_CREWS: Crew[] = [
+/** Crews that older versions came with. Only used to recognise and remove them. */
+const OLD_BUILT_IN_CREWS: Crew[] = [
   { id: "solo-bit", name: "Just Bit", agentIds: ["bit"], mode: "relay", rounds: 1 },
   { id: "assistant", name: "My assistant", agentIds: ["sidekick"], mode: "relay", rounds: 1 },
-  {
-    id: "fact-check",
-    name: "Fact-check squad",
-    agentIds: ["researcher", "skeptic"],
-    mode: "relay",
-    rounds: 1,
-    synthesizerId: "judge",
-  },
-  {
-    id: "debate",
-    name: "Debate club",
-    agentIds: ["bit", "skeptic"],
-    mode: "roundtable",
-    rounds: 2,
-    synthesizerId: "judge",
-  },
-  {
-    id: "brainstorm",
-    name: "Brainstorm",
-    agentIds: ["creative", "bit", "coder"],
-    mode: "parallel",
-    rounds: 1,
-  },
+  { id: "fact-check", name: "Fact-check squad", agentIds: ["researcher", "skeptic"], mode: "relay", rounds: 1, synthesizerId: "judge" },
+  { id: "debate", name: "Debate club", agentIds: ["bit", "skeptic"], mode: "roundtable", rounds: 2, synthesizerId: "judge" },
+  { id: "brainstorm", name: "Brainstorm", agentIds: ["creative", "bit", "coder"], mode: "parallel", rounds: 1 },
 ];
+
+/**
+ * Removes the built-in crews of older versions, except ones the user changed.
+ * One that a routine uses stays, as a crew of the user's own (its new id is
+ * always the same, so doing this twice changes nothing).
+ */
+export function dropBuiltInCrews<R extends { crewId: string }>(
+  crews: Crew[],
+  agents: Agent[],
+  routines: R[],
+): { crews: Crew[]; routines: R[] } {
+  const exists = new Set(agents.map((a) => a.id));
+  const untouched = (c: Crew) => {
+    const old = OLD_BUILT_IN_CREWS.find((x) => x.id === c.id);
+    // Deleting an agent takes it out of its crews; that isn't a change to the crew.
+    const members = old?.agentIds.filter((id) => exists.has(id) || c.agentIds.includes(id));
+    return (
+      !!old &&
+      c.name === old.name &&
+      c.mode === old.mode &&
+      c.rounds === old.rounds &&
+      c.agentIds.join() === members!.join() &&
+      (c.synthesizerId === old.synthesizerId || (!c.synthesizerId && !exists.has(old.synthesizerId!)))
+    );
+  };
+  const kept = (id: string) => `${id}-kept`;
+  const used = new Set(routines.map((r) => r.crewId));
+  const removed = new Set(crews.filter(untouched).map((c) => c.id));
+  return {
+    crews: crews
+      .filter((c) => !removed.has(c.id) || (used.has(c.id) && !crews.some((x) => x.id === kept(c.id))))
+      .map((c) => (removed.has(c.id) ? { ...c, id: kept(c.id) } : c)),
+    routines: routines.map((r) => (removed.has(r.crewId) ? { ...r, crewId: kept(r.crewId) } : r)),
+  };
+}
 
 /** Defaults for a newly created agent. */
 export function blankAgent(id: string): Agent {

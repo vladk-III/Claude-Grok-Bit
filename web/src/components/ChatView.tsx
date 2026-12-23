@@ -23,6 +23,12 @@ export function ChatView({
   const [draft, setDraft] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (nav?.intent?.kind === "draft") {
+      setDraft(nav.intent.text);
+      nav.clearIntent();
+    }
+  }, [nav]);
   const messages = app.active?.messages ?? [];
   const crew = app.activeCrew;
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
@@ -49,6 +55,8 @@ export function ChatView({
 
   const submit = () => {
     if (!draft.trim() || app.running) return;
+    // Nobody to answer yet: set that up first, then come back to this message.
+    if (!crew && nav) return nav.go("crews", { kind: "new-crew", draft });
     void app.send(draft);
     setDraft("");
     // On phones, close the keyboard so the reply has the whole screen.
@@ -88,6 +96,7 @@ export function ChatView({
           value={crew?.id ?? ""}
           onChange={(e) => (e.target.value === "__new" ? nav?.go("crews", { kind: "new-crew" }) : pickCrew(e.target.value))}
         >
+          {!crew && <option value="">None yet</option>}
           {app.crews.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -122,22 +131,30 @@ export function ChatView({
             <div className="empty-mark">⚡</div>
             <h2>What's on your mind?</h2>
             <p className="muted">
-              Type below to ask <strong>{crew?.name ?? "your crew"}</strong>, or set up something new.
+              {crew ? (
+                <>
+                  Type below to ask <strong>{crew.name}</strong>, or set up something new.
+                </>
+              ) : (
+                "First pick who answers you. It takes a few clicks."
+              )}
             </p>
             {nav && (
               <div className="quick-start">
-                <button className="quick-card primary" onClick={() => inputRef.current?.focus()}>
-                  <span className="quick-icon">💬</span>
-                  <span>
-                    <strong>Ask {crew?.name ?? "a crew"}</strong>
-                    <span className="small">Start typing</span>
-                  </span>
-                </button>
-                <button className="quick-card" onClick={() => nav.go("crews", { kind: "new-crew" })}>
+                {crew && (
+                  <button className="quick-card primary" onClick={() => inputRef.current?.focus()}>
+                    <span className="quick-icon">💬</span>
+                    <span>
+                      <strong>Ask {crew.name}</strong>
+                      <span className="small">Start typing</span>
+                    </span>
+                  </button>
+                )}
+                <button className={`quick-card ${crew ? "" : "primary"}`} onClick={() => nav.go("crews", { kind: "new-crew", draft })}>
                   <span className="quick-icon">👥</span>
                   <span>
-                    <strong>Build a crew</strong>
-                    <span className="small muted">Several agents, one answer</span>
+                    <strong>{crew ? "Build a crew" : "Set up your first crew"}</strong>
+                    <span className="small muted">From a suggestion, or your own</span>
                   </span>
                 </button>
                 <button className="quick-card" onClick={() => nav.go("agents", { kind: "new-agent" })}>
