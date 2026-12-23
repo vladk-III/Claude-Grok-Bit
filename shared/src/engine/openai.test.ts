@@ -113,3 +113,28 @@ test("lists models", async () => {
   };
   assert.deepEqual(await listOpenAIModels(fetchImpl, provider), ["a-model", "b-model"]);
 });
+
+test("a grammar goes only to providers that accept one", async () => {
+  for (const grammar of [undefined, true]) {
+    let body: Record<string, unknown> = {};
+    const fetchImpl: FetchLike = async (_url, init) => {
+      body = JSON.parse(init!.body!);
+      return sseResponse(["[DONE]"]);
+    };
+    await openaiTurn({
+      agent: blankAgent("a"),
+      provider: { ...provider, grammar },
+      system: "",
+      messages: [{ role: "user", content: "hi" }],
+      fetch: fetchImpl,
+      signal: new AbortController().signal,
+      onText() {},
+      onThinking() {},
+      onSearch() {},
+      tools: [],
+      runTools: async () => [],
+      grammar: 'root ::= "yes"',
+    });
+    assert.equal(body.grammar, grammar ? 'root ::= "yes"' : undefined);
+  }
+});

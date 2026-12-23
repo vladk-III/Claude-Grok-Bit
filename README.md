@@ -222,6 +222,10 @@ No router is needed: the main phone can make its own private Wi-Fi network.
 2. On each helper phone: Local AI → **Let this phone help another one**, and scan the code
    (Android 10+). Helpers appear on the main phone by themselves, with how fast each one answers.
 
+**Run it on your laptop instead.** Open the website on the laptop → **This computer + phones**. It takes
+you through starting Crewbit Helper, scanning a code with each phone (Android, iPhone or iPad), picking a
+model and trying it. The laptop runs the model, the phones hold part of it, and you chat in the browser.
+
 **Overnight.** Choose *Overnight* on the helper and it helps whenever it's charging, with the screen
 locked and Crewbit closed, also after a restart. Together with a **routine** on the main phone, a big
 model can prepare your report while both phones are locked. Use home Wi-Fi for this.

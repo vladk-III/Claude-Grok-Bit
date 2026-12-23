@@ -1,0 +1,20 @@
+#pragma once
+#include <filesystem>
+#include <string>
+#include <vector>
+
+struct HostOptions {
+    int port = 50054;
+    int hello_port = 50053;  // where phones report in after scanning the code
+    int threads = 4;
+    bool cpu_only = false;
+    std::string version, name, id;
+    std::filesystem::path dir;      // settings
+    std::filesystem::path models;   // downloaded models
+    std::vector<std::string> origins;  // websites that may use it
+};
+
+/// Lets this computer be the main device: the Crewbit website, open in this
+/// computer's browser, picks a model and chats with it; phones hold part of it.
+/// Runs in the background. False when the port is taken.
+bool start_host(const HostOptions & o);

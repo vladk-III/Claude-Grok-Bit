@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { providerNeedsKey } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { useConnectors } from "../connectors/context";
 import { connectGoogle } from "../connectors/google";
@@ -43,7 +44,7 @@ export function ChatView({
   const missingKeys =
     app.runMode === "direct"
       ? app.providers.filter(
-          (p) => p.kind !== "local" && !p.apiKey && p.baseUrl.indexOf("localhost") === -1 && app.agents.some((a) => crewAgentIds.has(a.id) && a.provider === p.id),
+          (p) => providerNeedsKey(p) && app.agents.some((a) => crewAgentIds.has(a.id) && a.provider === p.id),
         )
       : [];
 

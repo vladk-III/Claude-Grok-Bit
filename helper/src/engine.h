@@ -1,0 +1,84 @@
+#pragma once
+// Runs a model on this computer, with part of its layers on helper phones.
+#include <atomic>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <vector>
+
+struct llama_model;
+struct llama_context;
+
+struct Helper {
+    std::string name, host, id;
+    int port = 50052;
+    double ram_mb = 0;
+    std::string endpoint() const { return host + ":" + std::to_string(port); }
+};
+
+/// What a model file needs, read from its header.
+struct ModelNeeds {
+    int layers = 0;
+    double layer_mb = 0;  // weights and chat memory per layer
+    double fixed_mb = 0;  // what always stays on this computer
+};
+bool read_needs(const std::string & path, ModelNeeds & out);
+
+struct Plan {
+    int local = 0;             // layers on this computer
+    std::vector<int> helpers;  // layers per helper, in the given order
+    std::string error;
+};
+/// This computer first, as it's the fastest; phones take what doesn't fit, or
+/// with `share` always a part that matches their memory.
+Plan plan_layers(const ModelNeeds & m, double local_mb, const std::vector<Helper> & helpers, bool share);
+
+struct ChatTurn {
+    std::string role, content;
+};
+struct ChatRequest {
+    std::vector<ChatTurn> messages;
+    int max_tokens = 1024;
+    float temperature = 0.7f;
+    std::string grammar;
+};
+struct ChatResult {
+    int prompt_tokens = 0, reply_tokens = 0;
+    double tokens_per_second = 0;
+    bool cut_off = false;
+};
+
+/// A helper left; `spoke` is whether part of the reply was already out.
+struct HelperLost {
+    std::string endpoint;
+    bool spoke;
+};
+
+class Engine {
+public:
+    Engine(int threads, bool cpu_only);
+    /// Loads a model; throws std::runtime_error with a message for the user.
+    void load(const std::string & path, const std::vector<Helper> & helpers, bool share, std::function<void(float)> progress);
+    void unload();
+    bool loaded() const { return model_ != nullptr; }
+    const std::string & path() const { return path_; }
+    /// Endpoint of a helper holding part of the model that is gone, or "".
+    std::string lost() const;
+    /// Writes a reply. `text(piece, thinking)` returns false to stop.
+    ChatResult chat(const ChatRequest & r, const std::function<bool(const std::string &, bool)> & text);
+    /// Memory a model may use here, in MB.
+    double local_mb() const;
+    double total_mb() const;
+
+    Plan plan;                    // of the loaded model
+    std::vector<Helper> helpers;  // of the loaded model, in the plan's order
+
+private:
+    int threads_;
+    bool cpu_only_;
+    std::string path_;
+    llama_model * model_ = nullptr;
+    llama_context * ctx_ = nullptr;
+    std::vector<int> cached_;  // tokens the context already holds
+    std::vector<std::string> registered_;
+};

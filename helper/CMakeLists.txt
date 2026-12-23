@@ -47,11 +47,29 @@ endif()
 # C++ standard library (Linux) are linked in.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+if (MSVC)
+  add_compile_options(/utf-8 /bigobj)
+endif()
 add_subdirectory("${CREWBIT_ENGINE}/ggml" ggml)
 
-add_executable(crewbit-helper src/main.cpp src/advertise.cpp src/awake.cpp src/net.cpp)
-target_include_directories(crewbit-helper PRIVATE "${CREWBIT_ENGINE}/ggml/include")
-target_link_libraries(crewbit-helper PRIVATE ggml ggml-rpc)
+# llama.cpp itself, for running a model on this computer.
+set(LLAMA_VERSION "crewbit")
+configure_file("${CREWBIT_ENGINE}/src/llama-version.h.in" "${CMAKE_CURRENT_BINARY_DIR}/gen/llama-version.h" @ONLY)
+file(GLOB LLAMA_SRC "${CREWBIT_ENGINE}/src/*.cpp" "${CREWBIT_ENGINE}/src/models/*.cpp")
+add_library(llama STATIC ${LLAMA_SRC})
+target_include_directories(llama PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/gen" "${CREWBIT_ENGINE}/include" "${CREWBIT_ENGINE}/src")
+target_link_libraries(llama PUBLIC ggml)
+
+# The web server the Crewbit website talks to: one header (MIT), pinned.
+set(HTTPLIB "${CMAKE_CURRENT_BINARY_DIR}/gen/httplib.h")
+file(DOWNLOAD https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.27.0/httplib.h "${HTTPLIB}"
+     EXPECTED_HASH SHA256=046e77d1e11f9ddaed5e2caf09445534e9437cb4b42ae016558137460685246d TLS_VERIFY ON)
+
+find_package(Threads REQUIRED)
+add_executable(crewbit-helper src/main.cpp src/advertise.cpp src/awake.cpp src/engine.cpp src/finder.cpp src/host.cpp
+                              src/net.cpp src/process.cpp)
+target_include_directories(crewbit-helper PRIVATE "${CREWBIT_ENGINE}/ggml/include" "${CREWBIT_ENGINE}/vendor")
+target_link_libraries(crewbit-helper PRIVATE llama ggml ggml-rpc Threads::Threads)
 if (WIN32)
   target_link_libraries(crewbit-helper PRIVATE ws2_32 iphlpapi dnsapi)
   target_compile_definitions(crewbit-helper PRIVATE _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)

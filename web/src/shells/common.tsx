@@ -1,6 +1,6 @@
 import type { CrewbitState } from "@crewbit/shared/react";
 
-export type Tab = "chat" | "agents" | "crews" | "settings" | "get-app";
+export type Tab = "chat" | "agents" | "crews" | "settings" | "get-app" | "computer";
 
 /**
  * A shortcut into a guided flow, e.g. from the chat screen's quick-start cards. `draft` is a
@@ -18,7 +18,7 @@ export interface Nav {
 /** Open a tab straight from a link such as …/#get-app or …/#settings. */
 export function initialTab(): Tab {
   const h = location.hash.slice(1);
-  return (["agents", "crews", "settings", "get-app"] as const).find((t) => t === h) ?? "chat";
+  return (["agents", "crews", "settings", "get-app", "computer"] as const).find((t) => t === h) ?? "chat";
 }
 
 export function SyncBadge({ app, compact }: { app: CrewbitState; compact?: boolean }) {

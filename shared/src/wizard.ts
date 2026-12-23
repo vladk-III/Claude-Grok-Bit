@@ -326,3 +326,35 @@ export function clusterStepIssue(step: string, p: ClusterProgress): string | nul
       return null;
   }
 }
+
+// ---- this computer as the main device ---------------------------------------
+
+/** On the website, on the computer that runs the model. */
+export const COMPUTER_STEPS: WizardStep[] = [
+  { id: "program", title: "Program", hint: "Open Crewbit Helper on this computer." },
+  { id: "phones", title: "Phones", hint: "Add the phones that help." },
+  { id: "model", title: "Model", hint: "Pick the model they run together." },
+  { id: "try", title: "Try it", hint: "Load the model and see that it works." },
+];
+
+export interface ComputerProgress {
+  connected: boolean;
+  /** Helpers that answer right now. */
+  online: number;
+  model: string | null;
+  loaded: boolean;
+}
+
+export function computerStepIssue(step: string, p: ComputerProgress): string | null {
+  if (!p.connected) return "Open Crewbit Helper on this computer to continue.";
+  switch (step) {
+    case "phones":
+      return p.online === 0 ? "Add at least one phone to continue." : null;
+    case "model":
+      return p.model ? null : "Download and pick a model to continue.";
+    case "try":
+      return p.loaded ? null : "Load the model to continue.";
+    default:
+      return null;
+  }
+}

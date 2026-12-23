@@ -20,7 +20,7 @@ const TABS = isInstalled() ? ALL_TABS.filter((t) => t.id !== "get-app") : ALL_TA
 
 /** Phone layout: header, one screen at a time, bottom tab bar. */
 export function MobileShell({ app }: { app: CrewbitState }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<Tab>(() => (initialTab() === "computer" ? "get-app" : initialTab()));
   const [intent, setIntent] = useState<Intent | null>(null);
   const nav: Nav = useMemo(
     () => ({

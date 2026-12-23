@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_PROVIDERS, PRESET_AGENTS, blankAgent, dropBuiltInCrews } from "./presets";
+import { COMPUTER_PROVIDER, DEFAULT_PROVIDERS, PRESET_AGENTS, blankAgent, dropBuiltInCrews } from "./presets";
 import { newRoutine } from "./routines";
 import type { Crew } from "./types";
 import {
@@ -10,6 +10,7 @@ import {
   applyRole,
   CREW_SUGGESTIONS,
   clusterStepIssue,
+  computerStepIssue,
   crewKeysMissing,
   crewStepIssue,
   crewSuggestions,
@@ -121,4 +122,20 @@ test("cluster wizard: each step waits for the devices", () => {
   assert.equal(clusterStepIssue("link", { ...p, link: "private" }), null);
   const done = { link: "wifi" as const, onWifi: true, helpers: 1, model: "m.gguf", when: "night" as const, sharing: true };
   for (const step of ["link", "helpers", "model", "night", "done", "when", "join", "ready"]) assert.equal(clusterStepIssue(step, done), null, step);
+});
+
+test("computer wizard: program, phones and model unlock in order", () => {
+  const p = { connected: false, online: 0, model: null as string | null, loaded: false };
+  assert.match(computerStepIssue("program", p)!, /Open Crewbit Helper/);
+  p.connected = true;
+  assert.equal(computerStepIssue("program", p), null);
+  assert.match(computerStepIssue("phones", p)!, /phone/);
+  p.online = 1;
+  assert.equal(computerStepIssue("phones", p), null);
+  assert.match(computerStepIssue("model", p)!, /model/);
+  p.model = "a.gguf";
+  assert.equal(computerStepIssue("model", p), null);
+  assert.match(computerStepIssue("try", p)!, /Load/);
+  assert.equal(computerStepIssue("try", { ...p, loaded: true }), null);
+  assert.equal(providerNeedsKey(COMPUTER_PROVIDER), false);
 });

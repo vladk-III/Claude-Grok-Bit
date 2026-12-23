@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import type { Agent, ChatMessage } from "@crewbit/shared";
+import { providerNeedsKey, type Agent, type ChatMessage } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Markdown } from "../Markdown";
 import type { Nav } from "../nav";
@@ -43,7 +43,7 @@ export function ChatScreen({ app, nav, onOpenSettings }: { app: CrewbitState; na
   const missingKeys =
     app.runMode === "direct"
       ? app.providers.filter(
-          (p) => p.kind !== "local" && !p.apiKey && !p.baseUrl.includes("localhost") && app.agents.some((a) => crewAgentIds.has(a.id) && a.provider === p.id),
+          (p) => providerNeedsKey(p) && app.agents.some((a) => crewAgentIds.has(a.id) && a.provider === p.id),
         )
       : [];
 

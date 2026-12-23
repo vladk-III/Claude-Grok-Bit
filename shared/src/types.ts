@@ -23,6 +23,10 @@ export interface Provider {
   apiKey: string;
   /** False for servers that ignore tool definitions (connectors are then not offered). */
   supportsTools?: boolean;
+  /** Accepts a `grammar` that the reply has to follow (llama.cpp's format). */
+  grammar?: boolean;
+  /** How much its models can read at once, for providers without tools. */
+  contextTokens?: number;
 }
 
 /** One persona: a system prompt plus model settings. */

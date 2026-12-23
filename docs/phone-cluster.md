@@ -197,6 +197,33 @@ turn off. A laptop sleeps when its lid is closed. `--allow-sleep` turns this off
 helper (also after being ended, unplugged and restarted) and as the locked main phone with a helper.
 An emulator has no real Wi-Fi radio, so speed with the screen locked still has to be tried on phones.
 
+### A computer as the main device
+
+Crewbit Helper (1.2 and later) can also run the model itself, for the Crewbit website open on that
+computer, with phones as helpers. `helper/src/host.cpp` serves it on `127.0.0.1:50054`:
+
+* `/v1/chat/completions` and `/v1/models`: OpenAI's API, so agents use it like any provider
+  ("This computer + phones"). It also takes a llama.cpp `grammar`, which the search steps use.
+* `/api/…`: status, phones, downloads (with `curl`, resumable) and loading, for the setup screens
+  (`web/src/components/ComputerView.tsx`).
+
+Only that computer can connect, and only from the Crewbit website: it checks `Origin`, the `Host`
+name (against sites that point their own name at 127.0.0.1) and the content type. Your own copy of the
+website needs `--origin https://…`. Browsers may ask before a website reaches the computer; Safari
+doesn't allow it at all.
+
+**Pairing** is the phones' existing Wi-Fi code (`crewbit-wifi:1?h=…&t=…`), so phone apps need no change:
+they say hello on port 50053 with the code's token every 5 s. The program keeps the token and phones, and
+finds ones that moved by their id with its own small mDNS search (`finder.cpp`).
+
+**Splitting** (`plan_layers` in `engine.cpp`): layers by free memory, chat memory included. With *Only
+use the phones when a model doesn't fit*, the computer takes all it can and the roomiest phones the
+rest, as each phone adds two round trips to every word. A phone that leaves before the first word is
+left out and the reply starts again; later than that, the chat says so.
+
+`helper/test/main_computer.py` checks all this with two stand-in phones, on Windows, macOS and Linux in
+CI. `web/test/computer_flow.mjs` clicks through the setup with the real program.
+
 ## 5. Latency measurement and unreachable helpers (▶ 0:37)
 
 * `latency(endpoints)` (native) measures the **median TCP connect time** over several samples per

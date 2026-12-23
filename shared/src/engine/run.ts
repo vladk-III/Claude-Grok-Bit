@@ -218,8 +218,8 @@ async function stepwiseTurn(
   const local = input.provider.kind === "local";
   if (local && !options.local) throw new ProviderError(NO_RUNTIME);
   const generate = makeGenerate(input, options.local);
-  const contextTokens = (local ? options.local?.contextTokens : undefined) ?? SMALL_CONTEXT_TOKENS;
-  const answerTokens = Math.min(SMALL_ANSWER_TOKENS, Math.floor(contextTokens / 4));
+  const contextTokens = (local ? options.local?.contextTokens : input.provider.contextTokens) ?? SMALL_CONTEXT_TOKENS;
+  const answerTokens = Math.min(contextTokens > SMALL_CONTEXT_TOKENS ? 2 * SMALL_ANSWER_TOKENS : SMALL_ANSWER_TOKENS, Math.floor(contextTokens / 4));
   const budget = charsFor(contextTokens - answerTokens) - 200;
   const research = researchTools.length > 0 && !othersShared;
   let usage = { inputTokens: 0, outputTokens: 0 };
@@ -308,6 +308,7 @@ function makeGenerate(base: TurnInput, runtime: LocalRuntime | undefined): Gener
       tools: [],
       maxTokens: req.maxTokens,
       temperature: req.temperature,
+      grammar: req.grammar,
       onText,
       onThinking,
     });

@@ -5,6 +5,7 @@ import {
   fetchServerInfo,
   listModels,
   newId,
+  providerNeedsKey,
   type GitHubSettings,
   type Provider,
 } from "@crewbit/shared";
@@ -13,13 +14,24 @@ import { ConnectorsSection } from "./ConnectorsSection";
 import { LocalModelsSection } from "./LocalModelsSection";
 import { ResearchSection } from "./ResearchSection";
 
-export function SettingsView({ app }: { app: CrewbitState }) {
+export function SettingsView({ app, onOpenComputer }: { app: CrewbitState; onOpenComputer?: () => void }) {
   return (
     <div className="page form">
       <ProvidersSection app={app} />
       <ResearchSection />
       <ConnectorsSection />
       <LocalModelsSection app={app} />
+      {onOpenComputer && (
+        <section className="section">
+          <h3>This computer + phones</h3>
+          <p className="muted small">
+            Run a bigger model on this computer, with your phones holding part of it. Chats stay on your own devices.
+          </p>
+          <button className="btn" onClick={onOpenComputer}>
+            💻 Set up or manage
+          </button>
+        </section>
+      )}
       <GitHubSection app={app} />
       <RunModeSection app={app} />
       <BackupSection app={app} />
@@ -58,7 +70,7 @@ function ProvidersSection({ app }: { app: CrewbitState }) {
               </div>
             </div>
             <span className="inline">
-              {p.kind === "local" ? (
+              {p.kind === "local" || (!p.apiKey && !providerNeedsKey(p)) ? (
                 <span className="muted small">no key needed</span>
               ) : p.apiKey ? (
                 <span className="key-ok">✓ key set</span>

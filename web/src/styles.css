@@ -444,3 +444,13 @@ hr { border: 0; border-top: 1px solid var(--border); width: 100%; }
 .m-app .wizard-footer { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 .m-app .wizard-footer .btn.lg { flex: 1; }
 .m-app .card-action { padding: 8px 14px; }
+
+.scan-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.scan-row > div { flex: 1; min-width: 260px; }
+.scan-row ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.qr { border-radius: 8px; flex-shrink: 0; }
+.model-line { display: flex; gap: 8px; align-items: center; }
+.model-line .pick-row { flex: 1; }
+.share-row { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr 44px; gap: 10px; align-items: center; }
+.wizard-content .inline input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); }
+a.btn { text-decoration: none; text-align: center; }

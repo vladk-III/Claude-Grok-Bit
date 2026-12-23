@@ -61,7 +61,28 @@ std::vector<std::string> lan_addresses() {
         freeifaddrs(ifs);
     }
 #endif
+    // The address this computer uses for the internet is on the real network, not on
+    // a virtual one (WSL, VirtualBox, …), so it goes first. Connecting UDP sends nothing.
+    std::string route;
+    auto s = socket(AF_INET, SOCK_DGRAM, 0);
+    sockaddr_in to{}, me{};
+    to.sin_family = AF_INET;
+    to.sin_port = htons(53);
+    inet_pton(AF_INET, "8.8.8.8", &to.sin_addr);
+    socklen_t len = sizeof(me);
+    if (connect(s, reinterpret_cast<sockaddr *>(&to), sizeof(to)) == 0 &&
+        getsockname(s, reinterpret_cast<sockaddr *>(&me), &len) == 0) {
+        char text[INET_ADDRSTRLEN] = {};
+        inet_ntop(AF_INET, &me.sin_addr, text, sizeof(text));
+        route = text;
+    }
+#ifdef _WIN32
+    closesocket(s);
+#else
+    close(s);
+#endif
     std::stable_sort(out.begin(), out.end(), [](const std::string & a, const std::string & b) { return rank(a) < rank(b); });
+    std::stable_partition(out.begin(), out.end(), [&](const std::string & a) { return a == route; });
     out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;
 }

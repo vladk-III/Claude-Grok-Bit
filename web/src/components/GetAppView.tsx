@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { deviceKind, isInstalled, useInstallPrompt, type DeviceKind } from "../install";
 import { formatBytes } from "./LocalModelsSection";
 
@@ -28,7 +28,7 @@ function useRelease(tag: string, file: string): Release | null | "missing" {
   return rel;
 }
 
-export function GetAppView() {
+export function GetAppView({ onOpenComputer }: { onOpenComputer?: () => void }) {
   const [kind, setKind] = useState<DeviceKind>(deviceKind);
   const installed = isInstalled();
 
@@ -48,7 +48,7 @@ export function GetAppView() {
       {kind === "desktop" && (
         <>
           <Desktop installed={installed} />
-          <ComputerHelper />
+          <ComputerHelper onOpenComputer={onOpenComputer} />
         </>
       )}
       <Compare />
@@ -226,18 +226,12 @@ function guessOs(): HelperOs {
   return /Mac/i.test(ua) ? "mac" : /Linux|X11/i.test(ua) && !/Android/i.test(ua) ? "linux" : "windows";
 }
 
-/** The desktop program that lets a computer join the Android phone cluster. */
-function ComputerHelper() {
+/** Download button and how to start Crewbit Helper, for each kind of computer. */
+export function HelperSteps({ children, main }: { children?: ReactNode; main?: boolean }) {
   const [os, setOs] = useState<HelperOs>(guessOs);
   const [label, file] = HELPER_FILES[os];
   return (
-    <section className="section">
-      <h3>Lend this computer to your phone cluster</h3>
-      <p className="muted small">
-        Crewbit Helper lets a Windows PC, Mac or Linux computer hold part of a big model for the Android app, the same way
-        a helper phone does. Computers have much more memory than phones, so one helper can make room for a far bigger
-        model. A Mac also lends its graphics chip. It shares memory and processing only; your chats stay on the phone.
-      </p>
+    <>
       <div className="seg" role="tablist" aria-label="Computer">
         {(Object.keys(HELPER_FILES) as HelperOs[]).map((k) => (
           <button key={k} role="tab" aria-selected={os === k} className={os === k ? "active" : ""} onClick={() => setOs(k)}>
@@ -279,12 +273,38 @@ function ComputerHelper() {
             <li>
               In a terminal: <code>chmod +x {file} &amp;&amp; ./{file}</code>
             </li>
-            <li>
-              To be found automatically, install Avahi first (<code>sudo apt install avahi-utils</code>). Without it,
-              type the address it prints into the phone.
-            </li>
+            {!main && (
+              <li>
+                To be found automatically, install Avahi first (<code>sudo apt install avahi-utils</code>). Without it,
+                type the address it prints into the phone.
+              </li>
+            )}
           </>
         )}
+        {children}
+      </ol>
+    </>
+  );
+}
+
+/** The desktop program that joins a computer to the phones, either way round. */
+function ComputerHelper({ onOpenComputer }: { onOpenComputer?: () => void }) {
+  return (
+    <section className="section">
+      <h3>Use this computer with your phones</h3>
+      <p className="muted small">
+        Together they can run a bigger model than either could alone. It's private: your chats stay on your own devices.
+      </p>
+      {onOpenComputer && (
+        <button className="btn primary" onClick={onOpenComputer}>
+          💻 Run a model here, phones help →
+        </button>
+      )}
+      <h4>Or lend this computer to your phone</h4>
+      <p className="muted small">
+        You chat on the Android app, and this computer holds part of the model. A Mac also lends its graphics chip.
+      </p>
+      <HelperSteps>
         <li>
           Leave the window open. The computer stays awake to help overnight; you can lock it and turn the screen off.
           Keep a laptop plugged in with the lid open.
@@ -293,7 +313,7 @@ function ComputerHelper() {
           On the main phone: <strong>Local AI → Set up this phone to run the model → Home Wi-Fi → Find sharing phones
           and computers</strong>, then tap <strong>Add</strong> next to the 💻. You can also type the address it shows.
         </li>
-      </ol>
+      </HelperSteps>
       <p className="muted small">
         The phone and computer must be on the same Wi-Fi. Only run the helper on networks you trust (home, not a café):
         anything on the network can use it while it's open. Close the window to stop.

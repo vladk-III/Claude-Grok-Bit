@@ -1,6 +1,7 @@
 // Any OpenAI-compatible `/chat/completions` API: OpenAI, DeepSeek, Gemini,
 // OpenRouter, Fireworks, DeepInfra, Groq, Together, Ollama, ...
 import { inputJsonSchema } from "../connectors";
+import { COMPUTER_PROVIDER } from "../presets";
 import type { Provider } from "../types";
 import { MAX_TOOL_ROUNDS, ProviderError, type FetchLike, type TurnInput, type TurnResult } from "./adapter";
 import { sseData } from "./sse";
@@ -51,6 +52,9 @@ async function request(fetchImpl: FetchLike, provider: Provider, url: string, in
     res = await fetchImpl(url, init);
   } catch (err) {
     if (init?.signal?.aborted) throw err;
+    if (provider.id === COMPUTER_PROVIDER.id) {
+      throw new ProviderError("Crewbit Helper isn't answering on this computer. Open it, then send your message again.");
+    }
     throw new ProviderError(
       `Couldn't reach ${provider.name}. Check the URL and your connection. In the web app, some ` +
         "providers block requests from browsers - if so, use the mobile app or a Crewbit server.",
@@ -96,6 +100,7 @@ export async function openaiTurn(input: TurnInput): Promise<TurnResult> {
         ...(tools.length > 0 && { tools }),
         ...(input.maxTokens && { max_tokens: input.maxTokens }),
         ...(input.temperature !== undefined && { temperature: input.temperature }),
+        ...(input.grammar && provider.grammar && { grammar: input.grammar }),
       }),
     });
     if (!res.body) throw new ProviderError(`${provider.name} returned no stream.`);

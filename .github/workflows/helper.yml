@@ -1,4 +1,4 @@
-# Builds Crewbit Helper (lets a computer join a phone cluster) for Windows,
+# Builds Crewbit Helper (joins a computer to a phone cluster, as helper or main device) for Windows,
 # macOS and Linux, and publishes it as the "helper-latest" release, which the
 # web app's "Get the app" page links to.
 name: Build computer helper
@@ -68,6 +68,17 @@ jobs:
           ' "$PWD/${{ matrix.exe }}"
           echo "PASS: keeps the computer awake while it runs"
           timeout 180 ./check/connection-check smol.gguf 127.0.0.1:50052 "$PWD/${{ matrix.exe }}" --host 127.0.0.1 --no-advertise --no-cache
+      # This computer as the main device, with two stand-in phones, on each system.
+      - name: Check running a model here with phones helping
+        run: |
+          [ -f smol.gguf ] || curl -fsSL -o smol.gguf https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
+          PY=$(command -v python3 || command -v python)
+          "$PY" helper/test/main_computer.py "${{ matrix.exe }}" smol.gguf --cpu
+      # The Macs here only have an imitation graphics chip, so this one may fail.
+      - name: Try it on a Mac's graphics chip too
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: python3 helper/test/main_computer.py "${{ matrix.exe }}" smol.gguf
       - name: Package
         run: |
           mkdir -p dist
@@ -78,7 +89,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="Crewbit Helper build ${{ github.run_number }} from ${GITHUB_SHA::7}, $(date -u +%F). Lets a Windows PC, Mac or Linux computer lend its memory to a Crewbit phone cluster on the same Wi-Fi. See the Get the app page for how to run it."
+          notes="Crewbit Helper build ${{ github.run_number }} from ${GITHUB_SHA::7}, $(date -u +%F). Runs a model on a Windows PC, Mac or Linux computer with phones helping, or lends the computer to a phone. See the Get the app page for how to run it."
           if ! gh release view helper-latest >/dev/null 2>&1; then
             gh release create helper-latest --title "Crewbit Helper for computers (latest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA" || true
           fi

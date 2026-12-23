@@ -36,6 +36,8 @@ export interface TurnInput {
   maxTokens?: number;
   /** Sampling temperature (default: the provider's). */
   temperature?: number;
+  /** Grammar the reply has to follow, for providers that accept one. */
+  grammar?: string;
 }
 
 export interface ToolCall {

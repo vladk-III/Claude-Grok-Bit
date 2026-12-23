@@ -116,6 +116,19 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   { id: "custom", name: "Other (OpenAI-compatible)", kind: "openai-compatible", baseUrl: "" },
 ];
 
+/** Models that Crewbit Helper runs on this computer, with phones helping (see helper/src/host.cpp). */
+export const COMPUTER_URL = "http://127.0.0.1:50054";
+export const COMPUTER_PROVIDER: Provider = {
+  id: "this-computer",
+  name: "This computer + phones",
+  kind: "openai-compatible",
+  baseUrl: `${COMPUTER_URL}/v1`,
+  apiKey: "",
+  supportsTools: false,
+  grammar: true,
+  contextTokens: 8192,
+};
+
 export const DEFAULT_PROVIDERS: Provider[] = [
   { id: ANTHROPIC_PROVIDER_ID, name: "Anthropic (Claude)", kind: "anthropic", baseUrl: "", apiKey: "" },
 ];
