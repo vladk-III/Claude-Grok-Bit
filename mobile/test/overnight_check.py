@@ -25,9 +25,10 @@ SERVICE_LOCK = "Crewbit:ClusterWorker"
 
 
 def swipe_to(text, tries=12):
+    height = int(shell("wm size").split("x")[-1])
     for _ in range(tries):
         at = find(text=text)
-        if at:
+        if at and at[1] < height * 0.85:  # not behind the tab bar
             return at
         shell("input swipe 500 1800 500 700 200")
         time.sleep(1)
