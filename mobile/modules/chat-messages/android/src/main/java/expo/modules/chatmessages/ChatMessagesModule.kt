@@ -20,6 +20,16 @@ class ChatMessagesModule : Module() {
 
   private fun open(intent: Intent) = context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
+  private fun openAccessSettings() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      val own = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listener.flattenToString())
+      // Not every phone has this page; the full list has the switch too.
+      if (runCatching { open(own) }.isSuccess) return
+    }
+    open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+  }
+
   override fun definition() = ModuleDefinition {
     Name("ChatMessages")
 
@@ -37,20 +47,7 @@ class ChatMessagesModule : Module() {
     }
 
     /** The phone's switch for this app. */
-    Function("openAccessSettings") {
-      val list = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val own = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-          .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listener.flattenToString())
-        try {
-          open(own)
-          return@Function
-        } catch (_: Exception) {
-          // Not on this phone; the full list has it too.
-        }
-      }
-      open(list)
-    }
+    Function("openAccessSettings") { openAccessSettings() }
 
     /** App info, where "Allow restricted settings" is for apps installed from a file. */
     Function("openAppInfo") {

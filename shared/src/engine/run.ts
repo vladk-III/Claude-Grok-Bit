@@ -374,7 +374,8 @@ async function askForSource(
   const { text } = await generate({
     system:
       "You decide where the answer to a user's question is. Reply with one word.\n" +
-      `${offered.map(([w, , use]) => `${w}: ${use}`).join("\n")}\nOTHER: anything else, such as advice, general knowledge, news or the web`,
+      `${offered.map(([w, , use]) => `${w}: ${use}`).join("\n")}\nOTHER: anything else, such as advice, general knowledge, news or the web\n` +
+      "Examples: 'when are Ann and I meeting?' CALENDAR. 'what did we agree about the car?' MESSAGES. 'when does my parcel come?' EMAIL. 'is my knee pain serious?' OTHER. 'who is taller, me or Tom Cruise?' OTHER",
     messages: [{ role: "user", content: `Question: ${message.slice(0, 400)}\n\nOne word:${noThink ? " /no_think" : ""}` }],
     maxTokens: noThink ? 16 : 8,
     temperature: 0,

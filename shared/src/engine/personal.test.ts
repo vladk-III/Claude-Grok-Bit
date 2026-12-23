@@ -5,7 +5,7 @@ import { connectorOffer } from "../connect";
 import { blankAgent } from "../presets";
 import type { Agent, Provider, RunEvent } from "../types";
 import type { LocalGenerateOptions, LocalRuntime } from "./local";
-import { isPerson, personalPlan, sourcesNamed, timeRange } from "./personal";
+import { aboutTheUser, isPerson, personalPlan, sourcesNamed, timeRange } from "./personal";
 import { runCrew } from "./run";
 
 const now = new Date(2026, 11, 23, 10, 0); // a Wednesday
@@ -22,6 +22,11 @@ test("questions about the user's life go to the right source, others to none", (
     ["what's the latest in my whatsapp", "messages"],
     ["search my messages for the wifi password", "messages"],
     ["have I heard back from the landlord?", "messages"],
+    ["did my landlord agree to fix the sink?", "messages"],
+    ["did the plumber confirm we are on for tomorrow?", "messages"],
+    ["where did Anna say we would meet?", "messages"],
+    ["what did I write about the garden project?", "files"],
+    ["what time is my train?", "email"],
     ["Am I free on Friday?", "calendar"],
     ["What's on my calendar tomorrow", "calendar"],
     ["what do I have today?", "calendar"],
@@ -86,6 +91,12 @@ test("contact names match the person asked about", () => {
   assert.ok(isPerson("Alexander Smith", "Alex"));
   assert.ok(!isPerson("Alex", "Al"));
   assert.ok(!isPerson("Thomas", "Mom"));
+});
+
+test("asking for advice isn't asking about the user's data", () => {
+  for (const t of ["give me tips for my job interview", "what should I cook for my kids tonight?", "how can I sleep better?", "what is the best phone for me?", "help me learn Spanish", "why does my laptop get hot?"])
+    assert.ok(!aboutTheUser(t), t);
+  for (const t of ["when are Sam and I eating together?", "what do I need to bring on Saturday?", "how much was my bill?"]) assert.ok(aboutTheUser(t), t);
 });
 
 // ---- the whole way through a run ---------------------------------------------------------

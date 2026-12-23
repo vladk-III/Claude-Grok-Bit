@@ -33,6 +33,8 @@ export interface AppService {
   icon: string;
   description: string;
   url: string;
+  /** The service turns browsers away, so only the phone app can reach it. */
+  phoneOnly?: boolean;
   /** How the user signs in: in a browser window, or with a key they paste. */
   auth: { kind: "oauth" } | { kind: "key"; header: string; prefix?: string; keyUrl: string; steps: string[]; looksLike?: RegExp };
 }
@@ -62,6 +64,7 @@ export const APP_SERVICES: AppService[] = [
     icon: "⚡",
     description: "Thousands of apps, if you use Zapier. Actions count towards your Zapier plan.",
     url: "https://mcp.zapier.com/api/v1/connect",
+    phoneOnly: true,
     auth: { kind: "oauth" },
   },
   {

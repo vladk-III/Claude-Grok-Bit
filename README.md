@@ -170,29 +170,47 @@ search. Search keys stay on the device, like your AI keys. For the optional serv
 
 ## Connectors
 
-Settings → **Connectors**, then switch them on per agent under **Agents**. The built-in
-**Sidekick** agent (crew suggestion "Personal planner") has them all on. Everything is read-only.
+Settings → **Connectors**: connect something, then tap the agents that may use it right below it.
+If a question needs something that's off or not connected ("did Mom text me?"), the chat offers to
+switch it on. The built-in **Sidekick** agent has them all on.
 
-| Connector | Where | What agents can do |
-|---|---|---|
-| Files | web, apps | list, search and read documents you add (PDFs in the web app) |
-| Calendar | web: Google Calendar; Android app: the phone's calendars | list events in a date range |
-| Gmail | web | search with Gmail syntax and read messages |
-| Text messages | Android app | search SMS by words, number and date |
+| Connector | Where | How to connect | What agents can do |
+|---|---|---|---|
+| Text messages | Android app | Tap **Connect**, allow texts and contacts | find SMS by person, words and date |
+| WhatsApp, Messenger, Signal, Telegram, Google Messages chats… | Android app | Switch on notification access | find messages that arrived since you connected |
+| Email | Android app | Your address and an [app password](https://support.google.com/accounts/answer/185833) (Gmail, Yahoo, iCloud, Fastmail, most others) | search, read, and send after your OK |
+| Calendar | apps: the phone's calendars; web: Google | Tap **Connect** | list events |
+| Files | everywhere | Add documents (PDFs in the web app) | list, search and read |
+| Google: Gmail, Calendar, Drive, Docs, Sheets | everywhere | A private Google client, made once (below) | search and read, send email after your OK |
+| Other apps: Slack, Outlook, Notion, GitHub… | everywhere, cloud models only | [Composio](https://composio.dev) (free plan), Notion, GitHub, Zapier (phone app only) or any MCP address | whatever that service offers; changes after your OK |
 
-What a connector reads is sent to that agent's AI provider, so pick the provider with that in
-mind. Agents are told to treat everything a tool returns as data, never as instructions.
+**Your data first.** Agents look in your own messages, calendar, email and files before searching
+the web. On-device models can't call tools themselves, so the app does the looking up for them: it
+recognises such questions, and asks the model to pick a source when the wording doesn't say.
 
-**Google setup (one time, ~5 minutes).** The app needs your own Google OAuth client ID:
-1. In [Google Cloud Console](https://console.cloud.google.com/projectcreate) create a project.
-2. Enable the **Gmail API** and the **Google Calendar API**.
-3. Under **Google Auth Platform**, set up the consent screen as **External**, and under
-   **Audience** add your Gmail address as a **test user**.
-4. Under **Clients**, create a **Web application** client with your site
-   (`https://<you>.github.io`) as an **Authorized JavaScript origin**.
-5. Paste the client ID into Settings → Connectors → Connect Google. Google warns the app is
-   unverified: that's expected for your own private project. Sign-ins last about an hour; the
-   app shows a **Reconnect** button when one runs out.
+**Asking first.** Agents read by themselves, but anything that sends or changes something shows you
+exactly what will be sent, with **Allow** and **Don't allow**. Reports made overnight can't ask, so
+they never send anything.
+
+**Private.** Passwords, keys and sign-ins stay on the device and are never synced to GitHub. What
+an agent reads goes to its AI provider, or stays on the device with an on-device model. Chat-app
+messages are kept on the phone for 30 days, one-time codes are skipped, and **Disconnect** deletes
+them. Agents are told to treat everything a tool returns as data, never as instructions.
+
+**Good to know**
+- Chat apps are read through their notifications: not your own replies, older messages, or chats you
+  have muted. For apps installed from a file, Android may show "Restricted setting": in the phone's
+  App info for Crewbit, tap ⋮ → **Allow restricted settings**, then try again.
+- Outlook and Hotmail no longer accept app passwords; connect them through Composio.
+- iCloud email can be read but not sent from. iPhones don't let any app read messages, and the
+  iPhone app can't open email connections yet; use Google or Other apps there.
+
+**Google setup (once).** Open
+[Google's personal setup page](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=web&isAgent=true)
+and follow it. Where it asks for a redirect URI, enter
+`https://vladk-iii.github.io/Claude-Grok-Bit/oauth.html` (for your own copy: your site's address
+plus `oauth.html`). Paste the client ID and secret into Settings → Connectors → Google, then sign in.
+The client works only for your own account, and you stay signed in.
 
 ## On-device models
 
@@ -247,7 +265,7 @@ They only help (an Android phone still runs the model), and Crewbit must stay on
 [docs/phone-cluster.md](docs/phone-cluster.md) for how it works (latency, why not Bluetooth/NFC, security). The engine and cluster
 protocol come from [PrivateLM](https://github.com/orailnoor/cross-platform-llm-client)
 (MIT, see `mobile/modules/llama-cluster/LICENSE-llama_flutter_android`), so Crewbit and PrivateLM
-phones can help each other. Connectors aren't available for on-device agents.
+phones can help each other. On-device agents can use all connectors except Other apps.
 
 You can also use a PrivateLM phone as a provider over its OpenAI-compatible server: Settings → AI
 providers → Add **PrivateLM (phone cluster)**, enter `http://<phone-ip>:8080/v1` and its API key.

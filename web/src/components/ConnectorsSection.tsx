@@ -261,7 +261,7 @@ function CopyText({ text }: { text: string }) {
 function AppsConnector({ app }: { app: CrewbitState }) {
   const { apps } = useConnectors().accounts;
   const [open, setOpen] = useState<string | null>(null);
-  const left = APP_SERVICES.filter((s) => !apps.some((a) => a.id === s.id));
+  const left = APP_SERVICES.filter((s) => !s.phoneOnly && !apps.some((a) => a.id === s.id));
 
   return (
     <div className="form">

@@ -44,6 +44,7 @@ const MESSAGES = new RegExp(
     `\\bwho (has )?(texted|messaged|wrote|replied)\\b`,
     `\\bwhat (did|does|has|was) (?!you\\b|the\\b|it\\b|this\\b|that\\b)[\\w'’. -]{2,30} (say|said|saying|want|write|written|text|send|sent|ask|tell) ?(me|us|to me|about|when|yesterday|today|last|earlier|this|\\?|$)`,
     `\\b(did|has|have) (?!you\\b|the\\b|it\\b)[\\w'’. -]{2,30} (repl(y|ied)|respond(ed)?|text(ed)?|message(d)?|get back|got back|gotten back|written back|write back|answer(ed)?)\\b`,
+    `\\bdid (?!you\\b|it\\b|we\\b|i\\b)[\\w'’. -]{2,30} (agree|confirm|decide|promise|mention|accept|cancel|let me know|tell me|say|ask)\\b`,
     `\\b(heard|hear) (back )?from\\b`,
     `\\b(in|on|from) (my )?(${CHAT_APPS})\\b`,
     `\\bmy (${CHAT_APPS})\\b`,
@@ -69,11 +70,11 @@ const EMAIL = new RegExp(
     `\\be-?mailed (me|us)\\b`,
     `\\b(did|has) [\\w'’. -]{2,30} e-?mail(ed)?\\b`,
     `\\b(in|check|search|through) (my )?(inbox|gmail|outlook|e-?mails?)\\b`,
-    `\\bmy (\\w+ ){0,2}(order|package|parcel|delivery|flight|booking|reservation|receipt|invoice|bill|tracking number|subscription|tickets?)\\b`,
+    `\\bmy (\\w+ ){0,2}(order|package|parcel|delivery|flight|train|bus|hotel|booking|reservation|receipt|invoice|bill|tracking number|subscription|tickets?)\\b`,
   ].join("|"),
   "i",
 );
-const FILES = /\b(my|our) (\w+ ){0,2}(files?|documents?|docs?|notes|pdfs?|spreadsheets?|sheets?|slides|drive|resume|cv|contract|lease)\b|\b(file|document|doc|pdf|spreadsheet) (i|that i|we|called|named)\b|\b(google )?(drive|docs|sheets)\b.*\b(find|open|read|check)\b|\b(in|check|search) (my )?(google )?drive\b/i;
+const FILES = /\b(my|our) (\w+ ){0,2}(files?|documents?|docs?|notes|pdfs?|spreadsheets?|sheets?|slides|drive|resume|cv|contract|lease)\b|\b(did|have) i (write|written|note|noted|jot|jotted)( down)?\b|\b(file|document|doc|pdf|spreadsheet) (i|that i|we|called|named)\b|\b(google )?(drive|docs|sheets)\b.*\b(find|open|read|check)\b|\b(in|check|search) (my )?(google )?drive\b/i;
 
 /** Sources a message clearly points to, by its own words. */
 export function sourcesNamed(message: string): PersonalSource[] {
@@ -139,9 +140,13 @@ export function asksToConnect(message: string): ConnectorId[] | null {
   return null;
 }
 
+/** Asks for advice, ideas or an explanation: about the user, but not something written down anywhere. */
+const ADVICE =
+  /^\W*(please |can you |could you |hey |hi )*(give me|help me|teach me|show me how|explain|recommend|suggest|plan me|make me|why (do|does|is|are|am)|how (can|do|should|could|would) (i|we)|should (i|we)|(what|which|where|when) (\w+ )?(should|could|can|would) (i|we))\b|\b(tips|ideas|advice|recommendations?|best|cheapest|good|better)\b.{0,60}\b(for|to) (me|my|us|our)\b/i;
+
 /** True when a message is about the user, though not clearly about one source. */
 export function aboutTheUser(message: string): boolean {
-  return /\b(i|i'm|my|me|mine|we|our|us)\b/i.test(message) && !ON_THE_WEB.test(message) && !WRITES.test(message);
+  return /\b(i|i'm|my|me|mine|we|our|us)\b/i.test(message) && !ON_THE_WEB.test(message) && !WRITES.test(message) && !ADVICE.test(message);
 }
 
 // ---- who, what and when ----------------------------------------------------------------
