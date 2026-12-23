@@ -6,6 +6,7 @@ Usage: background_check.py path/to/app.apk
    whole slow reply to arrive, be saved and be announced.
 2. A routine: closes the app, keeps the phone asleep, and expects Android to
    start it, and one report to be announced at the set time.
+3. The next day's report is planned, also after the phone restarts.
 
 A stand-in AI service on this computer answers the app.
 """
@@ -161,6 +162,12 @@ def announced(text):
     return any("agents-ready" in block and text in block for block in notifications().split("NotificationRecord(")[1:])
 
 
+def next_start():
+    """Date the routine's pending alarm goes off, or None."""
+    found = re.search(r"tag=\*walarm\*:expo\.modules\.backgroundagents\.RUN\s+type=\S+ origWhen=(\S+)", shell("dumpsys alarm"))
+    return found and found.group(1)
+
+
 def service_running():
     return "AgentService" in shell(f"dumpsys activity services {PKG}")
 
@@ -192,6 +199,7 @@ now = int(shell("date +%s"))
 hour, minute = map(int, shell("date +%H:%M").strip().split(":"))
 due_minutes = (hour * 60 + minute + 9) % 1440
 due = now - now % 60 + 9 * 60
+tomorrow = shell(f"date -d @{due + 86400 - 300} +%Y-%m-%d").strip()
 agent = {
     "id": "a", "name": "Tester", "emoji": "T", "color": "#3b82f6", "tagline": "", "systemPrompt": "Be brief.",
     "provider": "fake", "model": "fake", "effort": "low", "webSearch": False,
@@ -275,6 +283,15 @@ time.sleep(2)
 screenshot("report")
 if len(requests) != asked + 3:
     fail("the routine ran twice")
-alarm = shell(f"dumpsys alarm | grep -c '{PKG}.*backgroundagents'")
-print("  alarms set for the next report:", alarm.strip())
+
+print("== The next report")
+wait_for("the next report is planned for tomorrow", lambda: next_start() == tomorrow, 20)
+# A restart clears all alarms, like a force stop does; then Android sends this message.
+shell(f"am force-stop {PKG}")
+if next_start():
+    fail("the alarm should be gone after a force stop")
+shell(f"am broadcast --include-stopped-packages -a android.intent.action.BOOT_COMPLETED -n {PKG}/expo.modules.backgroundagents.RoutineReceiver")
+wait_for("the next report is planned again after a restart", lambda: next_start() == tomorrow, 20)
+if len(requests) != asked + 3:
+    fail("the restart ran the routine again")
 print("PASS")

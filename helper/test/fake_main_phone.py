@@ -4,7 +4,7 @@ import json, socket, sys, time
 
 token = sys.argv[1]
 server = socket.create_server(("0.0.0.0", 50053))
-deadline = time.time() + 90
+deadline = time.time() + 300  # a cold simulator can take minutes to open the app
 while time.time() < deadline:
     server.settimeout(max(1, deadline - time.time()))
     try:
