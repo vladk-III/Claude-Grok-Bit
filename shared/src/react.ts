@@ -352,9 +352,20 @@ export function useCrewbit(options: {
       } finally {
         abortRef.current = null;
         setRunningId(null);
-        // The app was swiped away meanwhile: leave the chat for when it's opened again.
-        if (!mountedRef.current) {
-          await addToInbox(storage, { ...conv, title, messages, updatedAt: Date.now() }).catch(() => {});
+        // Save before finishing: with the phone locked, the timer of the usual
+        // save stands still once no agents work.
+        const updatedAt = Date.now();
+        try {
+          if (mountedRef.current) {
+            const now = stateRef.current;
+            const conversations = now.conversations.map((c) => (c.id === convId ? { ...c, messages, updatedAt } : c));
+            await storage.setItem(STORAGE_KEY, JSON.stringify({ ...now, conversations }));
+          } else {
+            // The app was swiped away meanwhile: leave the chat for when it's opened again.
+            await addToInbox(storage, { ...conv, title, messages, updatedAt });
+          }
+        } catch {
+          /* storage full or unavailable */
         }
         const reply = messages.slice(history.length).filter((m) => m.text.trim()).pop()?.text ?? "";
         watched?.finish({ reply, stopped: controller.signal.aborted });
