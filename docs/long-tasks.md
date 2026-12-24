@@ -89,7 +89,7 @@ A chain is **thorough** unless you choose **Quick** (Teamwork → How detailed?)
 | Notes per source | the finding | the finding, then a second look for amounts, duration, comparison, side effects and limits |
 | Report | one paragraph per question | several paragraphs, what each answer rests on, a table of the sources side by side |
 
-Thorough research stops early when a round finds no gap, or brings no new note. On a phone's own model it can take hours. A scheduled
+Thorough research stops early when no gap is left, or when the last open question brings no new note. On a phone's own model it can take hours. A scheduled
 report starts two hours ahead per topic the first time, and afterwards one and a half times as long ahead as the last one took. Android lets it
 work for up to eight hours at a time. If it is cut off, it goes on where it was.
 
@@ -142,6 +142,7 @@ If the agent asks for a cleared result again, the app hands it over without a se
 - Many papers have only their abstract for free. The source list says which ones.
 - It takes a while. With Qwen3 1.7B on a 4-core computer without a graphics card, a trial review took about
   4 minutes in 24 steps, and a helper chain on a broader topic about 7 minutes in 38 steps, none with a prompt of more than
-  4,000 characters. Putting the text before the question took the same review from 381 to 244 seconds; that is one run of
+  4,000 characters. The same question on **thorough** took 8 to 13 minutes in three trials (51 to 66 steps), with only 15 papers to find. With the
+  whole of OpenAlex to search, expect longer. Putting the text before the question took the same review from 381 to 244 seconds; that is one run of
   each, and the two wrote different notes. A phone will differ.
 - A larger model writes better text. The steps stay the same.

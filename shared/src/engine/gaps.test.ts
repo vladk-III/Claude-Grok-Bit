@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { glyphPath, splitGlyph } from "../glyphs";
 import { AGENT_EMOJIS, AGENT_ROLES, CREW_MODES, CREW_SUGGESTIONS } from "../wizard";
 import { CONNECTORS } from "../connectors";
-import { findGaps, studyKind, studySize, type GapInput } from "./gaps";
+import { alsoAnswers, findGaps, studyKind, studySize, type GapInput } from "./gaps";
 
 const base: GapInput = { topic: "creatine", questions: ["Does creatine improve memory?"], notes: [], conflicts: [], kindOf: () => "", papers: true };
 const note = (source: number, finding: string, question = 0) => ({ source, finding, question });
@@ -44,4 +44,13 @@ test("everything the app offers has a line icon", () => {
   for (const icon of [...AGENT_EMOJIS, ...AGENT_ROLES.map((r) => r.emoji), ...CREW_MODES.map((m) => m.icon), ...CREW_SUGGESTIONS.map((c) => c.icon), ...CONNECTORS.map((c) => c.icon)]) assert.ok(glyphPath(icon), icon);
   assert.deepEqual(splitGlyph("🗂️ Planner"), { icon: "🗂️", text: "Planner" });
   assert.deepEqual(splitGlyph("Planner"), { icon: "", text: "Planner" });
+});
+
+test("a finding counts for every question it answers, and family counts as an age group", () => {
+  assert.ok(alsoAnswers("What is the optimal dose?", "They took 5 g four times a day."));
+  assert.ok(alsoAnswers("Who should avoid it?", "Side effects were more common than with placebo."));
+  assert.ok(!alsoAnswers("Does it improve memory?", "They took 5 g four times a day."));
+  const dad = { ...base, focus: "Memory, it's for my dad who is 70" };
+  assert.ok(!findGaps({ ...dad, notes: [note(1, "Memory improved in older adults.")] }).some((g) => g.kind === "focus"));
+  assert.match(findGaps({ ...dad, notes: [note(1, "Strength improved in rowers.")] })[0].missing, /older/);
 });

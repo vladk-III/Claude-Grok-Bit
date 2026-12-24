@@ -92,9 +92,26 @@ const FACETS: { key: string; covered: RegExp; missing: string; question: (t: str
 const STRONG = /meta-analysis|systematic review|randomi[sz]ed trial/;
 const GENERAL = /^(want|know|like|need|most|mostly|interested|about|mainly|please|matter|matters|years?|old)$/;
 
+/** The part of the checklist a question is about, if any. */
+const facetOf = (question: string) => (/\bavoid\b/i.test(question) ? FACETS[0] : FACETS.find((f) => f.covered.test(question)));
+
+/** Whether a finding made for another question also answers this one: a dose noted while reading about effects. */
+export const alsoAnswers = (question: string, finding: string): boolean => {
+  const facet = facetOf(question);
+  return !!facet && ["harms", "amount", "duration"].includes(facet.key) && facet.covered.test(finding);
+};
+
 /** Search words for looking further into a question: "who should avoid it" finds little, "adverse effects" does. */
 const better = (question: string) =>
-  (/\bavoid\b/i.test(question) ? FACETS[0] : FACETS.find((f) => f.covered.test(question)))?.words ?? keywords(question).slice(0, 4).join(" ");
+  facetOf(question)?.words ?? keywords(question).slice(0, 4).join(" ");
+
+/** "My dad, who is 70" is in no study; "older adults" is. */
+const plainFocus = (focus: string) => {
+  const age = Number(focus.match(/\b([6-9]\d)\b/)?.[1] ?? 0);
+  return `${focus
+    .replace(/\b\w+['’]\w+\b/g, " ")
+    .replace(/\b(dad|mom|mum|father|mother|(grand)?parents?|grand(ma|pa|mother|father)|wife|husband|partner|son|daughter|kids?|friend|brother|sister|myself|\d+)\b/gi, " ")}${age ? " older" : ""}`;
+};
 
 /** Everything missing that hasn't been tried, the most important first. */
 export function findGaps(g: GapInput, tried: string[] = []): Gap[] {
@@ -104,7 +121,7 @@ export function findGaps(g: GapInput, tried: string[] = []): Gap[] {
 
   // Not the right information: what the user cares about doesn't come up.
   if (g.focus) {
-    const wanted = keywords(g.focus).filter((w) => !GENERAL.test(w) && !g.topic.toLowerCase().includes(w));
+    const wanted = keywords(plainFocus(g.focus)).filter((w) => !GENERAL.test(w) && !g.topic.toLowerCase().includes(w));
     const absent = wanted.filter((w) => !low.includes(w.slice(0, Math.max(4, w.length - 2))));
     if (absent.length > 0 && absent.length >= wanted.length / 2) {
       gaps.push({ key: "focus", kind: "focus", missing: `what you asked about: ${absent.slice(0, 4).join(", ")}`, question: `What is known about ${g.topic} and ${absent.slice(0, 3).join(" ")}?`, words: `${g.topic} ${absent.slice(0, 3).join(" ")}` });

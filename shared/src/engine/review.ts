@@ -10,7 +10,7 @@
 // the text it came from, and every sentence against the notes it cites.
 import type { ToolSpec } from "../connectors";
 import { keywords, relevantPassages } from "./compact";
-import { findGaps, studyKind, studySize } from "./gaps";
+import { alsoAnswers, findGaps, studyKind, studySize } from "./gaps";
 import { currentQuestion, sameSearch, tidyQuery, type ChatLine } from "./intent";
 import { afterEmptyThink, availableKinds, parseResults, sourcesFooter, type Generate, type Source, type SourceKind } from "./scout";
 
@@ -224,7 +224,7 @@ const ABSENT = /\b(texts?|notes?|abstract|passages?|excerpt|sources?)\b.{0,30}\b
 /** "The dose is not specified": says what is missing, not what was found. */
 const UNSAID = /\b(not|n['’]t|never) (\w+ )?(specif(y|ied)|state[ds]?|provided?|mention(ed)?|report(ed)? (the|any|on)|detailed|given|indicated)\b/i;
 /** What a study set out to do, without what it found. */
-const PLAN = /\b(purpose|aims?|objectives?|goal) of (this|the|our) (\w+ )?(study|review|trial|paper|analysis)\b|\binclusion criteria\b|\bincluded peer-reviewed\b|\b(databases?|PubMed)\b.{0,60}\bsearched\b|\bwas to (examine|investigate|determine|assess|evaluate|test)\b/i;
+const PLAN = /\b(purpose|aims?|objectives?|goal) of (this|the|our) (\w+ )?(study|review|trial|paper|analysis)\b|\binclusion criteria\b|\b(was|were) (examined|included|investigated|searched)\b[^.;]{0,60}[.;]?$|\b(review|meta-analysis|study|trial)\b.{0,60}\bwas (conducted|performed|carried out)\b|\bwe (conducted|performed|reviewed|searched)\b|\bthis is the (largest|first)\b|\bincluded peer-reviewed\b|\b(databases?|PubMed)\b.{0,60}\bsearched\b|\bwas to (examine|investigate|determine|assess|evaluate|test)\b/i;
 /** A sentence that lost its subject or its end. */
 const BROKEN = /\b(while|but|and|or|because|although) (and|or|but)\b|\b(and|or|but|with|while|the|of|than|because|although)[\s.,]*$/i;
 /** The headings inside an abstract: "CONCLUSIONS: …". */
@@ -663,7 +663,8 @@ export async function writeReview(input: ReviewInput): Promise<void> {
       if (part) added.push({ ...part, extra: true, missing: g.missing });
     }
     // Nothing on the list: what does the model still want to know?
-    if (gaps.length === 0 && (s.round ?? 0) < 2) {
+    if (gaps.length === 0 && !s.tried?.includes("open")) {
+      (s.tried ??= []).push("open");
       const room = Math.floor((who.budget * 0.4) / s.notes.length);
       const part = await wordOne(`Notes:\n${s.notes.map((n) => `- ${n.finding.slice(0, room)}`).join("\n")}\n\nWhat important question about ${topic} is still open?`);
       if (part) added.push({ ...part, extra: true });
@@ -679,8 +680,8 @@ export async function writeReview(input: ReviewInput): Promise<void> {
     handTo("read");
     await lookUp();
     if (stopped()) return;
-    // A round that brought nothing new means there is little left to find.
-    if (s.notes.length === before) s.gapsDone = true;
+    // The list is done and the last question brought nothing new: there is little left to find.
+    if (gaps.length === 0 && s.notes.length === before) s.gapsDone = true;
   }
   // An added question that led nowhere isn't worth a heading.
   s.parts = s.parts.filter((p, i) => !p.extra || notesFor(i).length > 0 || s.parts.slice(i + 1).some((_, k) => notesFor(i + 1 + k).length > 0));
@@ -730,16 +731,23 @@ export async function writeReview(input: ReviewInput): Promise<void> {
       if (best.kept >= Math.min(2, notes.length)) break;
     }
     s.dropped += best.dropped;
+    // A side effect mentioned earlier still belongs under "who should avoid it".
+    const direct = (finding: string) => !!input.thorough && alsoAnswers(p.question, finding);
     // What was already said is left out, as long as something remains.
     const before = sentencesOf(said);
-    const fresh = sentencesOf(best.text).filter((c) => !before.some((e) => overlap(c, e) > 0.85 && overlap(e, c) > 0.85));
+    const fresh = sentencesOf(best.text).filter((c) => direct(c) || !before.some((e) => overlap(c, e) > 0.85 && overlap(e, c) > 0.85));
     if (fresh.length > 0) best.text = fresh.join(" ");
     // Findings the paragraph left out still count.
     const used = new Set(refsIn(best.text));
     const rest = notes
-      .filter((n) => (input.thorough ? overlap(n.finding, best.text) < 0.6 : !used.has(n.source)) && overlap(sentencesOf(n.finding)[0], said) < (input.thorough ? 0.85 : 0.95))
+      .filter((n) => (input.thorough ? overlap(sentencesOf(n.finding)[0], best.text) < 0.6 : !used.has(n.source)) && (direct(sentencesOf(n.finding)[0]) || overlap(sentencesOf(n.finding)[0], said) < (input.thorough ? 0.85 : 0.95)))
       .map((n) => cite(sentencesOf(n.finding)[0], [n.source]));
-    return [best.text, ...rest].filter(Boolean).join(" ");
+    const all: string[] = [];
+    for (const c of sentencesOf([best.text, ...rest].filter(Boolean).join(" "))) {
+      const again = all.some((e) => overlap(c, e) > 0.8 && !contradicts(c, e) && refsIn(c).every((n) => refsIn(e).includes(n)));
+      if (!again) all.push(c);
+    }
+    return all.join(" ");
   };
   /** What an answer rests on: counted by the app, not judged by the model. */
   const strength = (p: Part, notes: Note[]) => {
@@ -751,13 +759,16 @@ export async function writeReview(input: ReviewInput): Promise<void> {
     const disagree = mine.some((a, k) => mine.slice(k + 1).some((b) => b.source !== a.source && overlap(a.finding, b.finding) >= 0.5 && contradicts(a.finding, b.finding)));
     const previews = used.filter((n) => s.sources.find((x) => x.n === n)?.depth !== "full").length;
     return (
-      `Based on ${plural(used.length, "source")}${best.length > 0 ? `, including ${best.map(([n, k]) => plural(n, k)).join(" and ")}` : ""}` +
+      `Based on ${plural(used.length, "source")}${best.length > 0 ? `, including ${best.map(([n, k]) => plural(n, k)).join(", ").replace(/, ([^,]*)$/, " and $1")}` : ""}` +
       `${previews === used.length ? "; only abstracts were free to read" : ""}${disagree ? "; findings differ" : ""}${used.length === 1 ? ". One source is thin evidence" : ""}.`
     );
   };
   who.onText(`# ${topic[0].toUpperCase()}${topic.slice(1)}\n`);
   for (const [i, p] of s.parts.entries()) {
-    const notes = notesFor(i);
+    const own = notesFor(i);
+    // A dose noted while reading about effects belongs in the answer about doses, too.
+    const others = input.thorough ? s.notes.filter((n) => n.question !== i && alsoAnswers(p.question, n.finding) && !own.some((o) => o.finding === n.finding)) : [];
+    const notes = [...own, ...others.slice(0, PER_PARAGRAPH)];
     if (p.text === undefined && notes.length > 0) {
       who.onStatus?.(`Writing part ${i + 1} of ${s.parts.length}`);
       const paragraphs: string[] = [];
