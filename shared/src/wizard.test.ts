@@ -139,3 +139,9 @@ test("computer wizard: program, phones and model unlock in order", () => {
   assert.equal(computerStepIssue("try", { ...p, loaded: true }), null);
   assert.equal(providerNeedsKey(COMPUTER_PROVIDER), false);
 });
+
+test("a helper chain needs someone who can look things up", () => {
+  const crew = { id: "c", name: "Team", agentIds: ["skeptic", "judge"], mode: "chain" as const, rounds: 1 };
+  assert.match(crewStepIssue("mode", crew, PRESET_AGENTS)!, /look things up/);
+  assert.equal(crewStepIssue("mode", { ...crew, agentIds: ["skeptic", "researcher"] }, PRESET_AGENTS), null);
+});

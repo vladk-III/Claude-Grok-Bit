@@ -46,7 +46,9 @@ The app runs the job, and the model does one small thing at a time. No step sees
 1. **Plan.** The model splits the topic into up to four questions with search words.
 2. **Search.** The app searches papers (and the web, if you allow it), and sorts the results by how well they fit.
 3. **Read.** For each question it opens up to four sources: the free full text if there is one, otherwise the abstract. Only the
-   passages about the question go to the model, which writes a note of one or two sentences.
+   passages about the questions go to the model, which writes a note of one or two sentences per question. All questions about
+   one source follow each other, and the text comes *before* the question: the engine keeps what it has read as long as a prompt
+   starts the same, so the text is read once.
 4. **Check the note.** Every number has to be in the text, and the note may not say the opposite of the sentence it came
    from. If it fails, the source's own sentence takes its place. A finding that was bent
    towards the question (blood pressure where the source says triglycerides) is caught the same way.
@@ -58,6 +60,42 @@ The app runs the job, and the model does one small thing at a time. No step sees
 The number of steps is limited from the start, so it can't go round in circles. Everything is saved on the device after each
 step: if the app is closed or you tap Stop, say **continue** in the same chat within a week and it picks up where it was.
 
+## Helper chains
+
+A crew whose teamwork is **Helper chain** gives each step to an agent of its own:
+
+1. **Asks what's unclear, then plans** (the first member). At most one round of questions, and only when the request could mean
+   very different things. "Go ahead" skips it. Scheduled reports never ask.
+2. **Looks things up** (every other member who can search). Each question is separate work with an empty context: a reader
+   sees the brief and its question, not the conversation or what the others found.
+3. **Finds gaps** (a member with no other job). Missing parts, contradictions and weak sources lead to at most two more questions,
+   once.
+4. **Writes the answer** (whoever is chosen for the final answer, otherwise the first member), from the notes alone.
+5. **Checks it.** The one who looked for gaps compares the draft with the notes, the writer corrects it, and the app removes links
+   that aren't in the notes.
+
+The chat shows one short line per step. The notes are under *thinking*, and aren't sent along with later messages. One agent can also
+play every part. If a member uses a small on-device model, the whole crew follows the fixed steps above, with the checks done by
+the app.
+
+Why the app passes the work on, and why there are checks in between: in
+[one comparison of 180 setups](https://arxiv.org/html/2512.08296v2), agents working independently amplified errors about 17 times,
+against about 4 times with a coordinator. [Another study](https://arxiv.org/abs/2604.02460) found that a single agent often
+does as well for the same amount of thinking. A chain is for questions with several parts, not for quick ones.
+
+## Agents that call tools
+
+Claude and other online models decide for themselves what to look up, and every result used to be sent again with each further
+step. Once the results add up (30,000 characters, or 25,000 tokens of input with Claude), older ones are now
+cleared:
+
+- With **Claude**, by the API's own [context editing](https://platform.claude.com/docs/en/build-with-claude/context-editing). Its
+  thinking is tied to the conversation as it was sent, so the app doesn't change earlier messages itself. It covers tools the app runs,
+  not Claude's built-in web search.
+- With **other providers**, by the app. The start of each old result stays, with a note on how to see the rest.
+
+If the agent asks for a cleared result again, the app hands it over without a second lookup.
+
 ## What it can't do
 
 - The checks catch made-up numbers, sources and turned-around findings. They compare words, so a **subtle misreading can
@@ -65,6 +103,8 @@ step: if the app is closed or you tap Stop, say **continue** in the same chat wi
 - It reads a handful of sources, not everything. It is a starting point, **not a systematic review**, and no basis for
   medical decisions.
 - Many papers have only their abstract for free. The source list says which ones.
-- It takes a while. With Qwen3 1.7B on a 4-core computer without a graphics card, trial reviews took 4 to 6 minutes, in 17 to
-  23 steps, none with a prompt of more than 4,000 characters. A phone will differ.
+- It takes a while. With Qwen3 1.7B on a 4-core computer without a graphics card, a trial review took about
+  4 minutes in 24 steps, and a helper chain on a broader topic about 7 minutes in 38 steps, none with a prompt of more than
+  4,000 characters. Putting the text before the question took the same review from 381 to 244 seconds; that is one run of
+  each, and the two wrote different notes. A phone will differ.
 - A larger model writes better text. The steps stay the same.

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import {
   applyCrewSuggestion,
+  chainSteps,
   CREW_MODES,
   CREW_STEPS,
   crewKeysMissing,
@@ -10,11 +11,26 @@ import {
   newId,
   suggestCrewName,
   suggestMode,
+  type Agent,
   type Crew,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Wizard } from "./Wizard";
 import { tint } from "./Icon";
+
+/** Who does which step of a helper chain. */
+export function ChainSteps({ crew, agents }: { crew: Pick<Crew, "agentIds" | "synthesizerId">; agents: Agent[] }) {
+  return (
+    <ol className="chain-steps">
+      {chainSteps(crew, agents).map((s) => (
+        <li key={s.step}>
+          <span className="muted small">{s.step}</span>
+          <span>{s.who.map((a) => `${a.emoji} ${a.name}`).join(", ")}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export function CrewWizard({
   app,
@@ -179,11 +195,12 @@ export function CrewWizard({
                 </span>
               </div>
             )}
+            {c.mode === "chain" && <ChainSteps crew={c} agents={app.agents} />}
             {c.agentIds.length > 1 && (
               <label className="field">
                 Who writes the final answer? <span className="muted small">(optional)</span>
                 <select value={c.synthesizerId ?? ""} onChange={(e) => setC({ ...c, synthesizerId: e.target.value || undefined })}>
-                  <option value="">Nobody: show each agent's reply</option>
+                  <option value="">{c.mode === "chain" ? "The first member" : "Nobody: show each agent's reply"}</option>
                   {app.agents.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.emoji} {a.name}
@@ -217,9 +234,10 @@ export function CrewWizard({
             <div className="muted small">
               {CREW_MODES.find((m) => m.id === c.mode)?.label}
               {c.mode === "roundtable" ? ` × ${c.rounds} rounds` : ""}
-              {c.synthesizerId && agentsById.get(c.synthesizerId) ? ` · ${agentsById.get(c.synthesizerId)!.name} sums up` : ""}
+              {c.mode !== "chain" && c.synthesizerId && agentsById.get(c.synthesizerId) ? ` · ${agentsById.get(c.synthesizerId)!.name} sums up` : ""}
             </div>
-            {c.agentIds.map((id, i) => {
+            {c.mode === "chain" && <ChainSteps crew={c} agents={app.agents} />}
+            {c.mode !== "chain" && c.agentIds.map((id, i) => {
               const a = agentsById.get(id);
               if (!a) return null;
               return (

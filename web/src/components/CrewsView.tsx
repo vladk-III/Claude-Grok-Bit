@@ -1,14 +1,8 @@
 import { useEffect, useState } from "react";
-import { newId, type Crew, type CrewMode } from "@crewbit/shared";
+import { chainIssue, CREW_MODES as MODES, newId, type Crew } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Intent, Nav } from "../shells/common";
-import { CrewWizard } from "./CrewWizard";
-
-const MODES: { id: CrewMode; label: string; help: string }[] = [
-  { id: "relay", label: "Relay", help: "Agents answer one after another; each sees what came before." },
-  { id: "parallel", label: "Parallel", help: "Everyone answers independently at the same time." },
-  { id: "roundtable", label: "Roundtable", help: "Agents discuss in turn for several rounds - great for debates." },
-];
+import { ChainSteps, CrewWizard } from "./CrewWizard";
 
 export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const [editing, setEditing] = useState<Crew | null>(null);
@@ -89,7 +83,7 @@ export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
               <div className="muted small">
                 {MODES.find((m) => m.id === c.mode)?.label}
                 {c.mode === "roundtable" ? ` × ${c.rounds} rounds` : ""}
-                {c.synthesizerId && agentsById.get(c.synthesizerId)
+                {c.mode !== "chain" && c.synthesizerId && agentsById.get(c.synthesizerId)
                   ? ` · ${agentsById.get(c.synthesizerId)!.name} sums up`
                   : ""}
               </div>
@@ -210,6 +204,12 @@ function CrewEditor({
             />
           </label>
         )}
+        {c.mode === "chain" && c.agentIds.length > 0 && (
+          <>
+            <ChainSteps crew={c} agents={app.agents} />
+            {chainIssue(c, app.agents) && <span className="small">{chainIssue(c, app.agents)}</span>}
+          </>
+        )}
       </fieldset>
 
       <label className="field">
@@ -218,7 +218,7 @@ function CrewEditor({
           value={c.synthesizerId ?? ""}
           onChange={(e) => setC({ ...c, synthesizerId: e.target.value || undefined })}
         >
-          <option value="">Nobody - just show each agent's reply</option>
+          <option value="">{c.mode === "chain" ? "The first member" : "Nobody - just show each agent's reply"}</option>
           {app.agents.map((a) => (
             <option key={a.id} value={a.id}>
               {a.emoji} {a.name}

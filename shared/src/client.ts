@@ -85,6 +85,8 @@ export function applyRunEvent(messages: ChatMessage[], event: RunEvent): ChatMes
       }));
     case "app":
       return update(messages, event.turnId, (m) => ({ ...m, appId: event.appId }));
+    case "asks":
+      return update(messages, event.turnId, (m) => ({ ...m, asks: true }));
     case "turn_end":
       return update(messages, event.turnId, (m) => ({
         ...m,

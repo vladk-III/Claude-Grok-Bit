@@ -69,11 +69,32 @@ export async function anthropicTurn(input: TurnInput): Promise<TurnResult> {
     }),
     ...(FALLBACK_MODELS.has(agent.model) && {
       // On a safety decline, let the API retry on Anthropic's recommended model.
-      betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
     }),
     ...(tools.length > 0 && { tools }),
+    // Old tool results are cleared by the API: Claude's thinking is tied to the
+    // conversation as it was sent, so the app mustn't change earlier messages itself.
+    ...(input.tools.length > 0 && {
+      context_management: {
+        edits: [
+          {
+            type: "clear_tool_uses_20250919",
+            trigger: { type: "input_tokens", value: 25_000 },
+            keep: { type: "tool_uses", value: 3 },
+            clear_at_least: { type: "input_tokens", value: 5_000 },
+          },
+        ],
+      },
+    }),
   };
+  const setBetas = () => {
+    params.betas = [
+      ...(params.fallbacks ? (["server-side-fallback-2026-07-01"] as const) : []),
+      ...(params.context_management ? (["context-management-2025-06-27"] as const) : []),
+    ];
+    if (params.betas.length === 0) delete params.betas;
+  };
+  setBetas();
 
   let client: Anthropic;
   try {
@@ -111,6 +132,13 @@ export async function anthropicTurn(input: TurnInput): Promise<TurnResult> {
       final = await stream.finalMessage();
       jsonRetries = 0;
     } catch (err) {
+      // Clearing only saves room: a model or account without it goes on as before.
+      if (err instanceof Anthropic.BadRequestError && params.context_management && /context.?management|clear_tool_uses/i.test(err.message)) {
+        delete params.context_management;
+        setBetas();
+        round--;
+        continue;
+      }
       // With eager input streaming, a tool input that isn't valid JSON rejects
       // the stream (not as an APIError). Re-issue that round a couple of times;
       // API errors are reported as they are.

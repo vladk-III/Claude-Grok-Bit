@@ -60,8 +60,10 @@ export interface Agent {
  * - parallel:   everyone answers the user independently, at the same time.
  * - relay:      agents answer one after another, each seeing earlier answers.
  * - roundtable: like relay, repeated for several rounds - a discussion/debate.
+ * - chain:      each does one step of a piece of research (engine/chain.ts):
+ *               clear up the request, plan, look things up, find gaps, write.
  */
-export type CrewMode = "parallel" | "relay" | "roundtable";
+export type CrewMode = "parallel" | "relay" | "roundtable" | "chain";
 
 export interface Crew {
   id: string;
@@ -92,6 +94,8 @@ export interface ChatMessage {
   status?: string;
   /** An app it built or changed, to open from the chat. */
   appId?: string;
+  /** It asked the user something it needs before the work starts (helper chains). */
+  asks?: boolean;
   error?: string;
   inputTokens?: number;
   outputTokens?: number;
@@ -128,7 +132,10 @@ export interface RunRequest {
   agents: Agent[];
   /** Providers those agents use (keys may be blank when a server fills them in). */
   providers: Provider[];
-  crew: Pick<Crew, "agentIds" | "mode" | "rounds" | "synthesizerId">;
+  crew: Pick<Crew, "agentIds" | "mode" | "rounds" | "synthesizerId"> & {
+    /** Nobody is there to answer, as in scheduled reports: don't ask, get on with it. */
+    noQuestions?: boolean;
+  };
   /** Full history, ending with the new user message. */
   history: ChatMessage[];
   /** What the user had remembered, for every agent's prompt. */
@@ -143,6 +150,7 @@ export type RunEvent =
   | { type: "search"; turnId: string; query: string }
   | { type: "tool"; turnId: string; label: string; ok: boolean }
   | { type: "app"; turnId: string; appId: string }
+  | { type: "asks"; turnId: string }
   /** What's happening now ("Searching the web"), until the reply starts. */
   | { type: "status"; turnId: string; text: string }
   | {

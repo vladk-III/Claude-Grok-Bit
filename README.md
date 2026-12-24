@@ -153,6 +153,11 @@ can't get it wrong. The web app can't enforce one, so it reads the reply loosely
 to searching the words of your message. The same loop serves providers marked as having no tool
 support, such as PrivateLM.
 
+**Helper chain.** One of the ways a crew can work together (Crews → New crew → **Research team**, or choose
+**Helper chain** under Teamwork). Each agent does one step: one asks what's unclear and plans, others look things up, one finds
+gaps and sends them out once more, one writes the answer, and it is checked against the notes. Works with online models, on-device
+models and a mix. [How it works](docs/long-tasks.md#helper-chains).
+
 **Crew scout.** Mark one agent as a scout (or pick the **Scout** role in the wizard): it answers
 first on every message, always looks things up, and posts numbered sources. The rest of the
 crew reads those instead of each searching again, which matters when every search costs a

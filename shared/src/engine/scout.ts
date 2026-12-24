@@ -54,7 +54,8 @@ export type Action =
 export interface GenerateRequest {
   system: string;
   messages: TranscriptTurn[];
-  maxTokens: number;
+  /** Left out: as long as the model likes. */
+  maxTokens?: number;
   temperature?: number;
   grammar?: string;
   /** Stream the reply (the final answer); planning steps are collected silently. */

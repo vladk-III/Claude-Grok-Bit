@@ -3,6 +3,7 @@
 // `stepIssue` returns null, so nobody reaches the end with a half-made agent.
 import { CLAUDE_MODELS } from "./presets";
 import type { Routine } from "./routines";
+import { chainIssue } from "./engine/chain";
 import type { Agent, Crew, CrewMode, Provider } from "./types";
 
 export interface WizardStep {
@@ -181,6 +182,7 @@ export const CREW_SUGGESTIONS: (Omit<Crew, "id"> & { id: string; icon: string; a
   { id: "quick", icon: "💬", name: "Quick answers", about: "One all-rounder for everyday questions", agentIds: ["bit"], mode: "relay", rounds: 1 },
   { id: "planner", icon: "🗓️", name: "Personal planner", about: "Plans your day; can use your calendar and email", agentIds: ["sidekick"], mode: "relay", rounds: 1 },
   { id: "facts", icon: "🔎", name: "Fact-checkers", about: "One finds sources, one doubts them, one decides", agentIds: ["researcher", "skeptic"], mode: "relay", rounds: 1, synthesizerId: "judge" },
+  { id: "research", icon: "🔗", name: "Research team", about: "A helper chain: asks, plans, looks things up, fills gaps, writes", agentIds: ["bit", "researcher", "skeptic"], mode: "chain", rounds: 1, synthesizerId: "judge" },
   { id: "debate", icon: "⚖️", name: "Debate room", about: "Argues both sides of a hard decision", agentIds: ["bit", "skeptic"], mode: "roundtable", rounds: 2, synthesizerId: "judge" },
   { id: "ideas", icon: "💡", name: "Brainstorm", about: "Three different takes at the same time", agentIds: ["creative", "bit", "coder"], mode: "parallel", rounds: 1 },
   { id: "news", icon: "📰", name: "News desk", about: "Looks things up; good for a daily report", agentIds: ["researcher"], mode: "relay", rounds: 1 },
@@ -216,6 +218,7 @@ export const CREW_MODES: { id: CrewMode; label: string; icon: string; help: stri
   { id: "relay", label: "Relay", icon: "➡️", help: "Agents answer one after another; each sees what came before.", bestFor: "Build on each other: draft → critique → polish" },
   { id: "parallel", label: "Parallel", icon: "⚡", help: "Everyone answers at the same time, independently.", bestFor: "Quick second opinions, fastest replies" },
   { id: "roundtable", label: "Roundtable", icon: "🔁", help: "Agents discuss in turn for several rounds.", bestFor: "Debates and hard decisions" },
+  { id: "chain", label: "Helper chain", icon: "🔗", help: "Each does one step: clear up your request, look things up, find gaps, write the answer.", bestFor: "Research on a topic; takes a few minutes" },
 ];
 
 export function crewStepIssue(step: string, c: Crew, agents: Agent[]): string | null {
@@ -225,6 +228,7 @@ export function crewStepIssue(step: string, c: Crew, agents: Agent[]): string | 
       return c.agentIds.filter((id) => known.has(id)).length === 0 ? "Pick at least one agent to continue." : null;
     case "mode":
       if (c.mode === "roundtable" && (c.rounds < 1 || c.rounds > 5)) return "Choose 1 to 5 rounds.";
+      if (c.mode === "chain") return chainIssue(c, agents);
       return null;
     case "name":
       return c.name.trim() ? null : "Type a name to continue.";

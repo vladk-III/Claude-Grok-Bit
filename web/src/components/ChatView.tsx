@@ -7,7 +7,7 @@ import { Icon } from "./Icon";
 import { MemoryCard } from "./Memory";
 import { MessageBubble } from "./MessageBubble";
 
-const MODE_LABEL = { parallel: "all at once", relay: "in turn", roundtable: "roundtable" } as const;
+const MODE_LABEL = { parallel: "all at once", relay: "in turn", roundtable: "roundtable", chain: "helper chain" } as const;
 
 export function ChatView({
   app,
@@ -149,7 +149,7 @@ export function ChatView({
               </span>
             )}
             {crew.synthesizerId && agentsById.get(crew.synthesizerId) && (
-              <span className="muted small">→ {agentsById.get(crew.synthesizerId)!.name} sums up</span>
+              <span className="muted small">→ {agentsById.get(crew.synthesizerId)!.name} {crew.mode === "chain" ? "writes the answer" : "sums up"}</span>
             )}
           </span>
         )}

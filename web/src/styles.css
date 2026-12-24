@@ -218,6 +218,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .field textarea { resize: vertical; font-family: inherit; }
 .check { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; padding: 4px 0; }
 .member-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; color: var(--text); }
+.chain-steps { margin: 4px 0; padding-left: 22px; display: grid; gap: 8px; }
+.chain-steps li > span { display: block; }
+.chain-steps li > span:last-child { color: var(--text); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .actions .push { margin-left: auto; }
 hr { border: 0; border-top: 1px solid var(--border); width: 100%; }
@@ -476,7 +479,8 @@ hr { border: 0; border-top: 1px solid var(--border); width: 100%; }
 .m-app .pick-card > span:nth-child(2) { align-items: center; }
 .m-app .pick-badge { position: absolute; top: 6px; right: 6px; }
 .m-app .wizard-footer { bottom: -24px; margin: 0 -16px; padding: 12px 16px; background: var(--bg); border-top: 1px solid var(--border); z-index: 2; }
-.m-app .wizard-footer .btn.lg { flex: 1; }
+.m-app .wizard-footer { flex-wrap: wrap; }
+.m-app .wizard-footer .btn.lg { flex: 1; white-space: nowrap; }
 .m-app .card-action { padding: 8px 14px; }
 
 .scan-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }

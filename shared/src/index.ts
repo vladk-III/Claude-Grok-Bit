@@ -18,6 +18,7 @@ export * from "./connect";
 export * from "./memory";
 export * from "./accounts";
 export { REVIEW_START } from "./engine/review";
+export { chainIssue, chainSteps } from "./engine/chain";
 export { isPerson } from "./engine/personal";
 export * from "./icons";
 export * from "./apps/spec";

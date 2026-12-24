@@ -1,6 +1,7 @@
 // Any OpenAI-compatible `/chat/completions` API: OpenAI, DeepSeek, Gemini,
 // OpenRouter, Fireworks, DeepInfra, Groq, Together, Ollama, ...
 import { inputJsonSchema } from "../connectors";
+import { clearOldResults } from "./trim";
 import { COMPUTER_PROVIDER } from "../presets";
 import type { Provider } from "../types";
 import { MAX_TOOL_ROUNDS, ProviderError, type FetchLike, type TurnInput, type TurnResult } from "./adapter";
@@ -164,7 +165,9 @@ export async function openaiTurn(input: TurnInput): Promise<TurnResult> {
         function: { name: c.name, arguments: c.args || "{}" },
       })),
     });
+    const newest = messages.length;
     for (const o of outcomes) messages.push({ role: "tool", tool_call_id: o.id, content: o.content });
+    clearOldResults(messages, newest);
     input.onText("\n\n");
   }
   return result;

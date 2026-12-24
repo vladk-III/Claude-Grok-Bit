@@ -32,6 +32,7 @@ const message = z.object({
   text: z.string().max(200_000),
   thinking: z.string().optional(),
   searches: z.array(z.string()).optional(),
+  asks: z.boolean().optional(),
   error: z.string().optional(),
   inputTokens: z.number().optional(),
   outputTokens: z.number().optional(),
@@ -44,9 +45,10 @@ export const runRequestSchema = z
     providers: z.array(provider).max(20),
     crew: z.object({
       agentIds: z.array(z.string()).min(1).max(8),
-      mode: z.enum(["parallel", "relay", "roundtable"]),
+      mode: z.enum(["parallel", "relay", "roundtable", "chain"]),
       rounds: z.number().int().min(1).max(5),
       synthesizerId: z.string().optional(),
+      noQuestions: z.boolean().optional(),
     }),
     history: z.array(message).min(1).max(500),
     memories: z

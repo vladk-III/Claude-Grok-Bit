@@ -186,7 +186,7 @@ export async function runRoutine(routine: Routine, data: RoutineData, deps: Rout
   const lookUp = async (topic: string, i: number): Promise<{ text: string; complete: boolean; error?: string }> => {
     const label = topics.length > 1 ? `${i + 1} of ${topics.length}, ${topic.slice(0, 40)}` : topic.slice(0, 40);
     try {
-      const messages = await ask(topicAgents, crew, topic, label);
+      const messages = await ask(topicAgents, { ...crew, noQuestions: true }, topic, label);
       const answers = messages.filter((m) => m.text.trim());
       const everyone = crew.mode === "parallel" && !synthesizer && answers.length > 1;
       const text = everyone ? answers.map((m) => `**${m.agentName}:** ${m.text.trim()}`).join("\n\n") : (answers[answers.length - 1]?.text.trim() ?? "");

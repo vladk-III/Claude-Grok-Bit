@@ -13,15 +13,17 @@ import {
 import { anthropicTurn } from "./anthropic";
 import { RESEARCH_TOOL_NAMES } from "../research";
 import { memoryPrompt, REVIEWER, staysHome } from "../memory";
-import { compactTurns, charsFor, SUMMARY_PROMPT } from "./compact";
+import { chainAsk, chainIssue, chainRoles, chainTopic, CLARIFY, clarifyQuestions, isVague, runChain, type Desk } from "./chain";
+import { clipMiddle, compactTurns, charsFor, SUMMARY_PROMPT } from "./compact";
 import { ACTION_TOOL, actionConnector, actionIn, perform } from "./actions";
-import { asksForSearch, searchIntent } from "./intent";
+import { asksForSearch, searchIntent, withoutSources, type ChatLine } from "./intent";
 import { aboutTheUser, lookUp, personalPlan, planFor, SOURCE_CONNECTORS, type PersonalPlan, type PersonalSource } from "./personal";
 import { NO_RUNTIME, type LocalRuntime } from "./local";
 import { afterEmptyThink, fitTurns, scoutTurn, sharedSourcesSince, type Generate } from "./scout";
 import { appAsk, appToolsFor, performApp, runAppTool, tableText, type AppAccess } from "../apps/build";
 import type { MiniAppStore } from "../apps/store";
-import { reviewTopic, unfinishedReview, writeReview, type ReviewStorage } from "./review";
+import { reviewTopic, unfinishedReview, writeReview, type Helper, type HelperRole, type ReviewStorage } from "./review";
+import { CLEARED_NOTE, Results } from "./trim";
 import { listOpenAIModels, openaiTurn } from "./openai";
 import { buildSystemPrompt, buildTranscript, type TranscriptTurn } from "./transcript";
 
@@ -90,6 +92,11 @@ export async function runCrew(
     );
   };
 
+  if (req.crew.mode === "chain") {
+    await chainCrew({ req, providers, history, emit, signal, fetchImpl, options: shared, access, asked });
+    return;
+  }
+
   // Scouts research first, once per message; everyone else then sees their sources.
   const scouts = members.filter((a) => a.scout);
   const rest = members.filter((a) => !a.scout);
@@ -105,6 +112,224 @@ export async function runCrew(
     }
   }
   if (synthesizer) await runTurn(synthesizer, history, "synthesizer");
+}
+
+interface ChainDesk extends Desk {
+  turnId: string;
+  /** Whether the user has seen any text from it. */
+  said: boolean;
+  tool(label: string, ok: boolean): void;
+  used(r: { inputTokens: number; outputTokens: number }): void;
+}
+
+interface ChainRun {
+  req: RunRequest;
+  providers: Map<string, Provider>;
+  history: ChatMessage[];
+  emit: Emit;
+  signal: AbortSignal;
+  fetchImpl: FetchLike;
+  options: TurnOptions;
+  access: AppAccess | undefined;
+  asked: string;
+}
+
+/** A helper chain (chain.ts). With a small model among them, all follow the fixed steps of review.ts. */
+async function chainCrew(run: ChainRun): Promise<void> {
+  const { req, providers, history, emit, signal, fetchImpl, options } = run;
+  const roles = chainRoles(req.crew, req.agents);
+  if (!roles) return;
+  const { lead, readers, critic, writer } = roles;
+  const everyone = new Set([lead, ...readers, critic, writer]);
+
+  const desks: ChainDesk[] = [];
+  const open = (agent: Agent): ChainDesk => {
+    const turnId = newId("turn");
+    let ended = false;
+    const usage = { inputTokens: 0, outputTokens: 0 };
+    emit({ type: "turn_start", turnId, agentId: agent.id, agentName: agent.name, model: agent.model });
+    const desk: ChainDesk = {
+      turnId,
+      said: false,
+      text: (text: string) => {
+        desk.said = true;
+        emit({ type: "text", turnId, text });
+      },
+      thinking: (text: string) => emit({ type: "thinking", turnId, text }),
+      status: (text: string) => emit({ type: "status", turnId, text }),
+      tool: (label: string, ok: boolean) => emit({ type: "tool", turnId, label, ok }),
+      used: (r: { inputTokens: number; outputTokens: number }) => {
+        usage.inputTokens += r.inputTokens;
+        usage.outputTokens += r.outputTokens;
+      },
+      end: () => {
+        if (!ended) emit({ type: "turn_end", turnId, stopReason: "end_turn", ...usage });
+        ended = true;
+      },
+    };
+    desks.push(desk);
+    return desk;
+  };
+  const generatorFor = (agent: Agent, desk: ChainDesk): Generate => {
+    const provider = providers.get(agent.provider);
+    if (!provider) throw new ProviderError(`${agent.name} uses a provider that no longer exists - edit the agent.`);
+    const generate = makeGenerate(
+      { agent, provider, system: "", messages: [], fetch: fetchImpl, signal, onText: () => {}, onThinking: () => {}, onSearch: () => {}, onStatus: desk.status, tools: [], runTools: async () => [] },
+      options.local,
+    );
+    return async (r) => {
+      const out = await generate(r);
+      desk.used(out);
+      return out;
+    };
+  };
+  const alone = (view: ChatMessage[], agent: Agent, send: Emit, system: string, access?: AppAccess) =>
+    agentTurn(agent, providers.get(agent.provider), system, view, send, signal, fetchImpl, options, access);
+  const memory = (agent: Agent) => memoryPrompt(req.memories, run.asked, isStepwise(providers.get(agent.provider)) ? 1000 : 6000);
+  /** The lead answers as in an ordinary chat, in the message it has already started. */
+  const answer = async (desk?: ChainDesk) => {
+    const send: Emit = desk ? (e) => (e.type === "turn_start" || e.type === "turn_end" ? undefined : emit("turnId" in e && e.turnId ? { ...e, turnId: desk.turnId } : e)) : emit;
+    const msg = await alone(history, lead, send, [lead.systemPrompt, memory(lead)].filter(Boolean).join("\n\n"), run.access);
+    desk?.used({ inputTokens: msg.inputTokens ?? 0, outputTokens: msg.outputTokens ?? 0 });
+    desk?.end();
+  };
+  const cantSearch = chainIssue(req.crew, req.agents);
+  const ask = chainAsk(history);
+
+  try {
+    if (![...everyone].some((a) => isStepwise(providers.get(a.provider)))) {
+      if (cantSearch) return void (await answer());
+      await runChain({
+        roles,
+        ask,
+        before: history
+          .slice(0, history.map((m) => m.text.trim()).lastIndexOf(ask.request))
+          .filter((m) => m.text.trim())
+          .slice(-6)
+          .map((m) => `${m.role === "user" ? "User" : (m.agentName ?? "Agent")}: ${clipMiddle(withoutSources(m.text), 2000)}`)
+          .join("\n\n"),
+        memory: memory(writer),
+        mayAsk: !req.crew.noQuestions,
+        signal,
+        open,
+        say: async (agent, desk, r) => {
+          const out = await generatorFor(agent, desk as ChainDesk)({ system: r.system, messages: [{ role: "user", content: r.prompt }], onThinking: desk.thinking });
+          return out.text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+        },
+        lookUp: async (agent, r, summary) => {
+          let raw = "";
+          let failed = false;
+          // The notes are for the crew: the user finds them under "thinking", which later messages don't carry along.
+          const send: Emit = (e) => {
+            if (e.type === "text") {
+              raw += e.text;
+              return emit({ type: "thinking", turnId: e.turnId, text: e.text });
+            }
+            if (e.type === "error") failed = true;
+            if (e.type === "turn_end" && !failed && !signal.aborted) emit({ type: "text", turnId: e.turnId, text: summary(raw) });
+            emit(e);
+          };
+          const reader = { ...agent, scout: false, connectors: agent.connectors?.filter((c) => c === "research" || c === "web") };
+          const view: ChatMessage[] = [{ id: newId("msg"), role: "user", text: r.prompt, createdAt: Date.now() }];
+          const msg = await alone(view, reader, send, `${agent.systemPrompt}\n\n${r.system}`);
+          return msg.text;
+        },
+        asks: (desk) => emit({ type: "asks", turnId: (desk as ChainDesk).turnId }),
+        answer: (desk: Desk) => answer(desk as ChainDesk),
+      });
+      return;
+    }
+
+    // Small models: the app decides what it can, and they fill in the rest.
+    const lines = (view: ChatMessage[]): ChatLine[] => view.filter((m) => m.text.trim()).map((m) => ({ role: m.role, text: m.text }));
+    const unfinished = ask.answers === undefined ? await unfinishedReview(lines(history), options.storage, chainTopic) : null;
+    const upTo = ask.answers === undefined ? history : history.slice(0, -2);
+    let topic = unfinished?.topic ?? chainTopic(lines(upTo));
+    if (topic === null && ask.answers === undefined) return void (await answer());
+    let focus = ask.answers || undefined;
+    if (!topic && focus) [topic, focus] = [focus.split("\n")[0].slice(0, 200), undefined];
+
+    const specs = [...new Map(readers.flatMap((a) => toolsFor([...(a.connectors ?? []), ...(a.webSearch ? ["web"] : [])], options.tools)).map((t) => [t.name, t])).values()].filter((t) =>
+      (RESEARCH_TOOL_NAMES as readonly string[]).includes(t.name),
+    );
+    const mayAsk = !req.crew.noQuestions && ask.answers === undefined && !unfinished;
+    if (specs.length === 0 || !topic || (mayAsk && isVague(topic))) {
+      const desk = open(lead);
+      if (specs.length === 0) {
+        desk.text(
+          cantSearch ??
+            (options.tools
+              ? `To look things up, ${readers[0].name} needs **Research papers** or **Search the web**. Switch one on under Agents → ${readers[0].name}, then ask again.`
+              : "Looking things up with this model only works in the Crewbit app."),
+        );
+      } else if (!topic) {
+        desk.text("What should we look into? For example: *creatine and memory*.");
+        emit({ type: "asks", turnId: desk.turnId });
+      } else {
+        desk.status("Thinking about your request");
+        const noThink = /qwen3/i.test(lead.model);
+        const raw = await generatorFor(lead, desk)({
+          system: CLARIFY.system,
+          messages: [{ role: "user", content: CLARIFY.prompt(topic) + (noThink ? " /no_think" : "") }],
+          maxTokens: 48,
+          temperature: 0,
+          grammar: noThink ? afterEmptyThink(CLARIFY.grammar) : CLARIFY.grammar,
+        });
+        desk.text(clarifyQuestions(topic, raw.text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim()));
+        emit({ type: "asks", turnId: desk.turnId });
+      }
+      return desk.end();
+    }
+
+    const several = everyone.size > 1;
+    let current: { key: string; desk: ChainDesk; helper: Helper } | null = null;
+    const helper = (role: HelperRole, n: number): Helper => {
+      const key = several ? `${role}${n}` : "all";
+      if (current?.key === key) return current.helper;
+      if (current && !current.desk.said && !signal.aborted) current.desk.text("There was nothing new to read.");
+      current?.desk.end();
+      const agent = role === "plan" ? lead : role === "gaps" ? critic : role === "write" ? writer : readers[n % readers.length];
+      const desk = open(agent);
+      const provider = providers.get(agent.provider);
+      const made: Helper = {
+        onText: desk.text,
+        onThinking: desk.thinking,
+        onStatus: desk.status,
+        onTool: desk.tool,
+        generate: generatorFor(agent, desk),
+        budget: roomFor(provider, options.local).budget,
+        noThink: isStepwise(provider) && /qwen3/i.test(agent.model),
+        say: (text) => (several ? desk.text(desk.said ? `\n\n${text}` : text) : desk.thinking(`${text}\n`)),
+      };
+      current = { key, desk, helper: made };
+      return made;
+    };
+    const context = { conversation: history.map((m) => m.text).join("\n") };
+    await writeReview({
+      ...helper("plan", 0),
+      topic,
+      focus,
+      state: unfinished,
+      helper,
+      readers: readers.length,
+      gaps: true,
+      tools: specs,
+      runTool: async (name, args) => {
+        const parsed = specs.find((t) => t.name === name)?.schema.safeParse(args);
+        if (!parsed?.success) throw new Error(`Bad input for ${name}`);
+        return clip(await untilStopped(options.tools!.run(name, parsed.data, context), signal));
+      },
+      signal,
+      storage: options.storage,
+    });
+  } catch (err) {
+    if (!signal.aborted) {
+      const message = err instanceof Error ? err.message : String(err);
+      emit({ type: "error", turnId: desks[desks.length - 1]?.turnId, message });
+    }
+  } finally {
+    for (const d of desks) d.end();
+  }
 }
 
 /** What the turns of one run share. */
@@ -162,16 +387,23 @@ async function agentTurn(
   const where = stepwise ? "" : whereToLook(agent.name, connectorIds, options.tools);
   const system =
     baseSystem +
-    (granted.length > 0 && !stepwise ? `\n\n## Tools\n${TOOL_SAFETY_PROMPT}` : "") +
+    (granted.length > 0 && !stepwise ? `\n\n## Tools\n${TOOL_SAFETY_PROMPT} ${CLEARED_NOTE}` : "") +
     (building ? `\n\n## Building apps\n${building.prompt}` : "") +
     (where ? `\n\n## Where to look\n${where}` : "");
 
+  // An older result may have been cleared to save room (trim.ts); asking again brings it back.
+  const results = new Results();
   const runTools = async (calls: ToolCall[]): Promise<ToolOutcome[]> =>
     Promise.all(
       calls.map(async (call) => {
         const spec = tools.find((t) => t.name === call.name);
         if (!spec) return { id: call.id, content: `Unknown tool: ${call.name}`, isError: true };
+        const readOnly = !spec.confirm && spec.connector !== "built";
+        const before = readOnly ? results.get(spec.name, call.input) : undefined;
+        if (before !== undefined) return { id: call.id, content: before, isError: false };
         const { content, done } = await useTool(spec, call.input);
+        if (!readOnly) results.forget();
+        else if (done) results.add(spec.name, call.input, content);
         return { id: call.id, content, isError: !done };
       }),
     );
@@ -272,6 +504,14 @@ async function agentTurn(
 const SMALL_CONTEXT_TOKENS = 4096;
 const SMALL_ANSWER_TOKENS = 1024;
 
+/** What fits a prompt for this provider's models, in characters, and what is left for the reply. */
+function roomFor(provider: Provider | undefined, local: LocalRuntime | undefined) {
+  const known = provider?.kind === "local" ? local?.contextTokens : provider?.contextTokens;
+  const contextTokens = known ?? (isStepwise(provider) ? SMALL_CONTEXT_TOKENS : 4 * SMALL_CONTEXT_TOKENS);
+  const answerTokens = Math.min(contextTokens > SMALL_CONTEXT_TOKENS ? 2 * SMALL_ANSWER_TOKENS : SMALL_ANSWER_TOKENS, Math.floor(contextTokens / 4));
+  return { contextTokens, answerTokens, budget: charsFor(contextTokens - answerTokens) - 200 };
+}
+
 /**
  * A turn for models without tool calling: the chat is compacted to fit the
  * model's context, and research (if the agent has it) runs step by step.
@@ -300,9 +540,7 @@ async function stepwiseTurn(
   const local = input.provider.kind === "local";
   if (local && !options.local) throw new ProviderError(NO_RUNTIME);
   const generate = makeGenerate(input, options.local);
-  const contextTokens = (local ? options.local?.contextTokens : input.provider.contextTokens) ?? SMALL_CONTEXT_TOKENS;
-  const answerTokens = Math.min(contextTokens > SMALL_CONTEXT_TOKENS ? 2 * SMALL_ANSWER_TOKENS : SMALL_ANSWER_TOKENS, Math.floor(contextTokens / 4));
-  const budget = charsFor(contextTokens - answerTokens) - 200;
+  const { contextTokens, answerTokens, budget } = roomFor(input.provider, options.local);
   let research = researchTools.length > 0 && !othersShared;
   let usage = { inputTokens: 0, outputTokens: 0 };
 
@@ -612,8 +850,9 @@ function makeGenerate(base: TurnInput, runtime: LocalRuntime | undefined): Gener
       });
       return { text, ...u };
     }
-    const r = await openaiTurn({
+    const r = await (base.provider.kind === "anthropic" ? anthropicTurn : openaiTurn)({
       ...base,
+      agent: { ...base.agent, webSearch: false },
       system: req.system,
       messages: req.messages,
       tools: [],

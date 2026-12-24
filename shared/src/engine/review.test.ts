@@ -241,3 +241,11 @@ test("the chat offers to switch research on when a review needs it", () => {
   assert.equal(connectorOffer(messages, [agent], host, "web")?.connector.id, "research");
   assert.equal(connectorOffer(messages, [{ ...agent, connectors: ["research"] }], host, "web"), null);
 });
+
+test("search words in another script and sentences without an end are left out", () => {
+  const plan = planFrom("Is creatine safe for older adults? | creatine, safety, older成年人s\nDoes creatine help memory? | creatine memory 人群差异", "creatine");
+  assert.deepEqual(plan.map((p) => p.queries[0]), ["creatine safety older", "creatine memory"]);
+  const notes = [{ source: 1, question: 0, finding: "Creatine may benefit memory in older adults with and without training.", quote: "" }];
+  assert.equal(checkDraft("Creatine may benefit memory in older adults, but the [1]. Creatine may benefit older adults while and memory [1].", notes).kept, 0);
+  assert.equal(checkDraft("Creatine may benefit memory in older adults with and without training [1].", notes).kept, 1);
+});

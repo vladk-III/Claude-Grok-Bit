@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
   applyCrewSuggestion,
+  chainSteps,
   CREW_MODES,
   CREW_STEPS,
   crewKeysMissing,
@@ -11,11 +12,30 @@ import {
   newId,
   suggestCrewName,
   suggestMode,
+  type Agent,
   type Crew,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
 import { CardGrid, PickCard, Wizard } from "./Wizard";
+
+/** Who does which step of a helper chain. */
+export function ChainSteps({ crew, agents }: { crew: Pick<Crew, "agentIds" | "synthesizerId">; agents: Agent[] }) {
+  const t = useTheme();
+  return (
+    <View style={{ gap: 10, paddingVertical: 6 }}>
+      {chainSteps(crew, agents).map((s, i) => (
+        <View key={s.step} style={{ flexDirection: "row", gap: 10 }}>
+          <Text style={{ color: t.muted, fontSize: 15, width: 16 }}>{i + 1}</Text>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: t.text, fontSize: 15 }}>{s.who.map((a) => `${a.emoji} ${a.name}`).join(", ")}</Text>
+            <Text style={{ color: t.muted, fontSize: 13 }}>{s.step}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export function CrewWizard({
   app,
@@ -134,10 +154,11 @@ export function CrewWizard({
                 </View>
               </Field>
             )}
+            {c.mode === "chain" && <ChainSteps crew={c} agents={app.agents} />}
             {c.agentIds.length > 1 && (
               <Field label="Who writes the final answer? (optional)">
                 <Row>
-                  <Chip label="Nobody" selected={!c.synthesizerId} onPress={() => setC({ ...c, synthesizerId: undefined })} />
+                  <Chip label={c.mode === "chain" ? "The first member" : "Nobody"} selected={!c.synthesizerId} onPress={() => setC({ ...c, synthesizerId: undefined })} />
                   {app.agents.map((a) => (
                     <Chip key={a.id} label={`${a.emoji} ${a.name}`} selected={c.synthesizerId === a.id} onPress={() => setC({ ...c, synthesizerId: a.id })} />
                   ))}
@@ -169,9 +190,10 @@ export function CrewWizard({
             <Text style={{ color: t.muted, fontSize: 12 }}>
               {CREW_MODES.find((m) => m.id === c.mode)?.label}
               {c.mode === "roundtable" ? ` × ${c.rounds} rounds` : ""}
-              {c.synthesizerId && agentsById.get(c.synthesizerId) ? ` · ${agentsById.get(c.synthesizerId)!.name} sums up` : ""}
+              {c.mode !== "chain" && c.synthesizerId && agentsById.get(c.synthesizerId) ? ` · ${agentsById.get(c.synthesizerId)!.name} sums up` : ""}
             </Text>
-            {c.agentIds.map((id, i) => {
+            {c.mode === "chain" && <ChainSteps crew={c} agents={app.agents} />}
+            {c.mode !== "chain" && c.agentIds.map((id, i) => {
               const a = agentsById.get(id);
               if (!a) return null;
               return (
