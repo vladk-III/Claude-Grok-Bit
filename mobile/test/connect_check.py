@@ -130,7 +130,9 @@ if "123456" in got:
 ask("Any new emails", "accept the password")
 
 print("== What Settings shows")
-tap(wait_for("the Settings tab", lambda: find(text="Settings"), 20))
+shell(f"am force-stop {PKG}")  # the keyboard covers the tabs
+launch()
+tap(wait_for("the Settings tab", lambda: find(text="Settings"), 60))
 time.sleep(2)
 for i in range(5):
     shell("input swipe 500 1800 500 500 300")
