@@ -8,7 +8,7 @@
 // implementations through a ToolHost.
 import { z } from "zod";
 
-export type ConnectorId = "files" | "calendar" | "gmail" | "texts" | "messages" | "drive" | "apps" | "research" | "web";
+export type ConnectorId = "files" | "calendar" | "gmail" | "texts" | "messages" | "drive" | "apps" | "built" | "research" | "web";
 export type Platform = "web" | "android" | "ios";
 
 export interface ConnectorInfo {
@@ -84,6 +84,14 @@ export const CONNECTORS: ConnectorInfo[] = [
     toggleLabel: "Can use your other connected apps (Slack, Notion…)",
     icon: "🧩",
     description: "Slack, Notion, Outlook and many more, through a connector service. Changes always ask you first.",
+    platforms: ["web", "android", "ios"],
+  },
+  {
+    id: "built",
+    name: "Data in apps you build",
+    toggleLabel: "Can read and add to the data in your own apps",
+    icon: "🧱",
+    description: "What you store in the apps your agents build for you. Agents on your own devices can always use it.",
     platforms: ["web", "android", "ios"],
   },
 ];
@@ -487,7 +495,7 @@ export function isStepwise(p: { kind: string; supportsTools?: boolean } | undefi
 
 /** Connectors that can be switched on for an agent on this provider. */
 export function connectorsFor(p: { kind: string; supportsTools?: boolean } | undefined): ConnectorInfo[] {
-  return isStepwise(p) ? CONNECTORS.filter((c) => c.id !== "apps") : CONNECTORS;
+  return isStepwise(p) ? CONNECTORS.filter((c) => c.id !== "apps" && c.id !== "built") : CONNECTORS;
 }
 
 /** One-line hint under "Search the web" for this provider. */

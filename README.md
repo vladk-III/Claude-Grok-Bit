@@ -205,6 +205,33 @@ delete the data repository and connect a new one.
   services. Leave them off for agents that shouldn't.
 - The Android app is left out of Google's phone backup, so a new phone starts empty.
 
+## Apps your agents build
+
+Ask for something like *"Build me a spending tracker with a monthly total"*, or open **Apps**
+(the grid icon in the chat, or the sidebar) and pick an idea. The agent designs the app and it
+runs right there, on your phone or in the browser, with nothing to install or publish.
+
+- **The back end is part of it.** Every app has its own tables. Each entry is checked against
+  them, saved on this device and still there after a restart. Changing the app keeps the entries.
+- **Widgets** are the pieces the screen is made of: lists, forms, totals, charts, timers and
+  calculators, all wired to those tables. Agents can also write a page of their own (HTML, CSS
+  and JavaScript) for games, quizzes and small sites.
+- **Change it by asking** ("add a field for the shop"), or with **Edit**, where you switch parts
+  on and off. **Undo last change** takes either back.
+- **Talk to your data.** "Log 12.50 for lunch" adds an entry; "how much have I spent this
+  month?" is answered from what's stored, with sums the app works out itself.
+- **Save as web page** gives you one HTML file with the app and its entries, for any browser.
+
+Agents on your own devices can use the data in your apps. An online agent can build apps, but
+sees what's stored in them only after you switch on "Can read and add to the data in your own
+apps" for it. Apps and their data are not synced to GitHub; **Settings → Backup** in the web app
+includes them. An app's page runs in a closed frame that has no internet access and can't reach
+your chats, keys or other apps.
+
+Small on-device models don't write the app's code. They fill in a short design, and Crewbit
+turns it into a working app, so trackers, lists and calculators work even with a 1.7B model.
+Pages they write themselves (games, sites) depend on the model: use a bigger one for those.
+
 ## Connectors
 
 Settings → **Connectors**: connect something, then tap the agents that may use it right below it.

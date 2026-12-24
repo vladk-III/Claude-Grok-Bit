@@ -5,6 +5,7 @@ import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-
 import type { IconName, ToolHost } from "@crewbit/shared";
 import { useCrewbit } from "@crewbit/shared/react";
 import { AgentsScreen } from "./src/screens/AgentsScreen";
+import { AppsScreen } from "./src/screens/AppsScreen";
 import { ChatScreen } from "./src/screens/ChatScreen";
 import { CrewsScreen } from "./src/screens/CrewsScreen";
 import { LocalScreen } from "./src/screens/LocalScreen";
@@ -151,6 +152,7 @@ function Main() {
             <Appear key={tab} style={{ flex: 1 }}>
               {tab === "agents" && <AgentsScreen app={app} nav={nav} />}
               {tab === "crews" && <CrewsScreen app={app} nav={nav} />}
+              {tab === "apps" && <AppsScreen app={app} nav={nav} />}
               {tab === "routines" && <RoutinesScreen app={app} nav={nav} />}
               {tab === "local" && <LocalScreen app={app} nav={nav} />}
               {tab === "settings" && <SettingsScreen app={app} nav={nav} connectors={connectors} />}

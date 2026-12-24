@@ -12,13 +12,15 @@ import {
 } from "./adapter";
 import { anthropicTurn } from "./anthropic";
 import { RESEARCH_TOOL_NAMES } from "../research";
-import { memoryPrompt, REVIEWER } from "../memory";
+import { memoryPrompt, REVIEWER, staysHome } from "../memory";
 import { compactTurns, charsFor, SUMMARY_PROMPT } from "./compact";
 import { ACTION_TOOL, actionConnector, actionIn, perform } from "./actions";
 import { asksForSearch, searchIntent } from "./intent";
 import { aboutTheUser, lookUp, personalPlan, planFor, SOURCE_CONNECTORS, type PersonalPlan, type PersonalSource } from "./personal";
 import { NO_RUNTIME, type LocalRuntime } from "./local";
 import { afterEmptyThink, fitTurns, scoutTurn, sharedSourcesSince, type Generate } from "./scout";
+import { appAsk, appToolsFor, performApp, runAppTool, tableText, type AppAccess } from "../apps/build";
+import type { MiniAppStore } from "../apps/store";
 import { listOpenAIModels, openaiTurn } from "./openai";
 import { buildSystemPrompt, buildTranscript, type TranscriptTurn } from "./transcript";
 
@@ -35,6 +37,8 @@ export interface RunOptions {
   confirm?(request: Approval & { agentName: string }): Promise<boolean>;
   /** Runs downloaded models on this device. */
   local?: LocalRuntime;
+  /** The apps agents build for the user, kept on this device. */
+  apps?: MiniAppStore;
 }
 
 /** Longest tool result handed back to a model, in characters. */
@@ -54,6 +58,14 @@ export async function runCrew(
   const everyone = synthesizer && !members.includes(synthesizer) ? [...members, synthesizer] : members;
   const history = [...req.history];
 
+  const access: AppAccess | undefined = options.apps && { store: options.apps, chatApps: [], home: staysHome(req.agents, req.providers) };
+  await options.apps?.ready;
+  if (access) {
+    // The apps this chat made, and those the user names.
+    const said = history.map((m) => (m.role === "user" ? m.text.toLowerCase() : "")).join("\n");
+    access.chatApps = access.store.list().filter((a) => history.some((m) => m.appId === a.id) || said.includes(a.name.toLowerCase())).map((a) => a.id);
+  }
+
   const asked = history.filter((m) => m.role === "user").pop()?.text ?? "";
 
   const runTurn = async (agent: Agent, view: ChatMessage[], role: "member" | "synthesizer") => {
@@ -69,6 +81,7 @@ export async function runCrew(
         signal,
         fetchImpl,
         options,
+        access,
       ),
     );
   };
@@ -100,6 +113,7 @@ async function agentTurn(
   signal: AbortSignal,
   fetchImpl: FetchLike,
   options: RunOptions,
+  access: AppAccess | undefined,
 ): Promise<ChatMessage> {
   const turnId = newId("turn");
   const msg: ChatMessage = {
@@ -121,7 +135,15 @@ async function agentTurn(
   // them step by step (see scout.ts).
   const stepwise = isStepwise(provider);
   const granted = toolsFor(connectorIds, options.tools);
-  const tools = stepwise ? [] : granted;
+  // Building apps is for every agent; what's stored in them only when every
+  // model in the crew runs on the user's own devices, or when the user switched it on for this agent.
+  const mayRead = !!provider && (!!access?.home || !!agent.connectors?.includes("built"));
+  const building = access && !stepwise && agent.id !== REVIEWER ? appToolsFor(access, mayRead) : null;
+  const onApp = (appId: string) => {
+    msg.appId = appId;
+    emit({ type: "app", turnId, appId });
+  };
+  const tools = stepwise ? [] : [...granted, ...(building?.tools ?? [])];
   const researchTools = stepwise ? granted.filter((t) => (RESEARCH_TOOL_NAMES as readonly string[]).includes(t.name)) : [];
   const context = { conversation: view.map((m) => m.text).join("\n") };
   const personalTools = stepwise ? granted.filter((t) => !researchTools.includes(t) && !t.confirm && t.connector !== "apps") : [];
@@ -130,7 +152,8 @@ async function agentTurn(
   const where = stepwise ? "" : whereToLook(agent.name, connectorIds, options.tools);
   const system =
     baseSystem +
-    (tools.length > 0 ? `\n\n## Tools\n${TOOL_SAFETY_PROMPT}` : "") +
+    (granted.length > 0 && !stepwise ? `\n\n## Tools\n${TOOL_SAFETY_PROMPT}` : "") +
+    (building ? `\n\n## Building apps\n${building.prompt}` : "") +
     (where ? `\n\n## Where to look\n${where}` : "");
 
   const runTools = async (calls: ToolCall[]): Promise<ToolOutcome[]> =>
@@ -174,7 +197,10 @@ async function agentTurn(
       }
     }
     try {
-      const out = await untilStopped(options.tools!.run(spec.name, parsed.data, context), signal);
+      const out = await untilStopped(
+        spec.connector === "built" && access ? runAppTool(spec.name, parsed.data, access, mayRead, onApp) : options.tools!.run(spec.name, parsed.data, context),
+        signal,
+      );
       emit({ type: "tool", turnId, label, ok: true });
       return { content: clip(out), done: true, asked: !!approval };
     } catch (err) {
@@ -211,6 +237,7 @@ async function agentTurn(
       ? await stepwiseTurn(input, view, options, researchTools, personalTools, !agent.scout && sharedSourcesSince(view), context, (label, ok) =>
           emit({ type: "tool", turnId, label, ok }),
           { tools: actionTools, use: useTool },
+          access && { access, onApp, mayRead },
         )
       : provider.kind === "anthropic"
         ? await anthropicTurn(input)
@@ -249,6 +276,7 @@ async function stepwiseTurn(
   context: { conversation: string },
   onTool: (label: string, ok: boolean) => void,
   actions: { tools: ToolSpec[]; use(spec: ToolSpec, input: unknown): Promise<{ content: string; done: boolean; asked: boolean }> },
+  apps?: { access: AppAccess; onApp(id: string): void; mayRead: boolean },
 ): Promise<TurnResult> {
   const chat = view.filter((m) => m.text.trim()).map((m) => ({ role: m.role === "user" ? ("user" as const) : ("agent" as const), text: m.text }));
   // Asked to search while search is off: have the agent say how to turn it on.
@@ -290,6 +318,55 @@ async function stepwiseTurn(
     if (!parsed?.success) throw new Error(`Bad input for ${name}`);
     return clip(await untilStopped(options.tools!.run(name, parsed.data, context), input.signal));
   };
+
+  // "Build me a spending tracker", "log 12 euros for lunch": the app builder does it with the model.
+  if (apps && input.agent.id !== REVIEWER) {
+    const { store, chatApps } = apps.access;
+    const mine = store.list().filter((a) => apps.mayRead || chatApps.includes(a.id));
+    // The app this chat was last about, if that wasn't long ago.
+    const recent = view.slice(-9, -1).reverse().find((m) => m.appId)?.appId;
+    const ask = view[view.length - 1]?.role === "user" ? appAsk(chat, mine, mine.find((a) => a.id === recent)) : null;
+    const system = input.system;
+    if (ask?.do === "read" && apps.mayRead) {
+      const each = Math.floor(((budget - system.length) * 0.5) / ask.app.tables.length);
+      const data = ask.app.tables.map((t) => {
+        const rows = store.dataOf(ask.app.id).rows[t.name] ?? [];
+        let n = 40;
+        while (n > 3 && tableText(t, rows, n).length > each) n = Math.floor(n / 2);
+        return tableText(t, rows, n);
+      });
+      apps.onApp(ask.app.id);
+      research = false;
+      input = { ...input, system: `${system}\n\n## The user's app "${ask.app.name}", read just now\n${data.join("\n\n")}\n\nAnswer from this. The sums are already worked out: use them, don't add up yourself. If it isn't there, say so.` };
+      const last = turns[turns.length - 1];
+      const final = await generate({ system: input.system, messages: fitTurns([...turns.slice(0, -1), last], Math.max(600, budget - input.system.length)), maxTokens: answerTokens, onText: input.onText, onThinking: input.onThinking });
+      return { stopReason: "end_turn", inputTokens: usage.inputTokens + final.inputTokens, outputTokens: usage.outputTokens + final.outputTokens };
+    }
+    if (ask && ask.do !== "read" && (ask.do !== "add" || apps.mayRead)) {
+      const text = await performApp(ask, {
+        access: apps.access,
+        onApp: apps.onApp,
+        onStatus: input.onStatus,
+        noThink: /qwen3/i.test(input.agent.model),
+        contextTokens,
+        generate: async (req) => {
+          const r = await generate(req);
+          usage = { inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
+          return r.text;
+        },
+      });
+      if (text !== null) {
+        input.onText(text);
+        return { stopReason: "end_turn", ...usage };
+      }
+    }
+    // Another agent of the crew has built it already: talk about that, don't look things up.
+    if (apps.access.built) {
+      research = false;
+      const app = store.get(apps.access.built);
+      if (app) input = { ...input, system: `${system}\n\nThe app "${app.name}" was just built for the user and is on their screen. In two or three sentences, suggest the one change that would help most. Don't write code.` };
+    }
+  }
 
   // "Email Sam that I'm late": the model writes, the app does the rest after the user's OK.
   const action = options.tools && input.agent.id !== REVIEWER ? actionIn(chat) : null;

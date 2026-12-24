@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
+import { AppsView } from "../components/AppsView";
 import { ChatView } from "../components/ChatView";
 import { ComputerView } from "../components/ComputerView";
 import { CrewsView } from "../components/CrewsView";
@@ -82,6 +83,9 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
           <button className={tab === "crews" ? "active" : ""} onClick={() => setTab("crews")}>
             <Icon name="crews" /> Crews <span className="count">{app.crews.length}</span>
           </button>
+          <button className={tab === "apps" ? "active" : ""} onClick={() => nav.go("apps")}>
+            <Icon name="apps" /> Apps <span className="count">{app.apps.length}</span>
+          </button>
           <button className={tab === "computer" ? "active" : ""} onClick={() => setTab("computer")}>
             <Icon name="computer" /> This computer + phones
           </button>
@@ -98,6 +102,7 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
         {tab === "chat" && <ChatView app={app} nav={nav} onOpenSettings={() => setTab("settings")} />}
         {tab === "agents" && <AgentsView app={app} nav={nav} />}
         {tab === "crews" && <CrewsView app={app} nav={nav} />}
+        {tab === "apps" && <AppsView app={app} nav={nav} />}
         {tab === "settings" && <SettingsView app={app} nav={nav} onOpenComputer={() => setTab("computer")} />}
         {tab === "computer" && <ComputerView app={app} nav={nav} />}
         {tab === "get-app" && <GetAppView onOpenComputer={() => setTab("computer")} />}

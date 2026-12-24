@@ -1,19 +1,24 @@
 import { useMemo } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { outlineOf, type Agent, type ChatMessage } from "@crewbit/shared";
-import { tint } from "./Icon";
+import { outlineOf, type Agent, type ChatMessage, type MiniApp } from "@crewbit/shared";
+import { Icon, tint } from "./Icon";
 
 export function MessageBubble({
   message,
   agent,
   streaming,
   onKeepLayout,
+  madeApp,
+  onOpenApp,
 }: {
   message: ChatMessage;
   agent?: Agent;
   streaming: boolean;
   onKeepLayout(id: string): void;
+  /** An app this message built or changed. */
+  madeApp?: MiniApp;
+  onOpenApp?(id: string): void;
 }) {
   const hasLayout = useMemo(() => !streaming && message.role === "agent" && outlineOf(message.text) !== null, [streaming, message.role, message.text]);
   if (message.role === "user") {
@@ -68,6 +73,14 @@ export function MessageBubble({
           streaming && !message.error && <div className="muted small">{message.status ?? "thinking"}…</div>
         )}
         {message.error && <div className="msg-error">⚠️ {message.error}</div>}
+        {madeApp && (
+          <button className="app-card" onClick={() => onOpenApp?.(madeApp.id)}>
+            <span className="app-icon">{madeApp.icon}</span>
+            <strong>{madeApp.name}</strong>
+            <span className="app-open">Open</span>
+            <Icon name="next" size={18} />
+          </button>
+        )}
         <div className="msg-actions">
         {message.text && !streaming && (
           <button className="link-btn" onClick={() => void navigator.clipboard?.writeText(message.text)}>

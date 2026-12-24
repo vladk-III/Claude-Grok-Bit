@@ -90,6 +90,8 @@ export interface ChatMessage {
   tools?: { label: string; ok: boolean }[];
   /** What the agent is doing right now, shown until its reply starts. */
   status?: string;
+  /** An app it built or changed, to open from the chat. */
+  appId?: string;
   error?: string;
   inputTokens?: number;
   outputTokens?: number;
@@ -140,6 +142,7 @@ export type RunEvent =
   | { type: "thinking"; turnId: string; text: string }
   | { type: "search"; turnId: string; query: string }
   | { type: "tool"; turnId: string; label: string; ok: boolean }
+  | { type: "app"; turnId: string; appId: string }
   /** What's happening now ("Searching the web"), until the reply starts. */
   | { type: "status"; turnId: string; text: string }
   | {

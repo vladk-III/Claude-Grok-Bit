@@ -27,8 +27,10 @@ export function ChatView({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (nav?.intent?.kind === "draft") {
-      setDraft(nav.intent.text);
+      const { text, send } = nav.intent;
       nav.clearIntent();
+      if (send && app.activeCrew && !app.running) void app.send(text);
+      else setDraft(text);
     }
   }, [nav]);
   const messages = app.active?.messages ?? [];
@@ -178,6 +180,13 @@ export function ChatView({
                     <span className="small muted">From a suggestion, or your own</span>
                   </span>
                 </button>
+                <button className="quick-card" onClick={() => nav.go("apps")}>
+                  <span className="quick-icon"><Icon name="apps" /></span>
+                  <span>
+                    <strong>Build an app</strong>
+                    <span className="small muted">Describe it, and use it right here</span>
+                  </span>
+                </button>
                 <button className="quick-card" onClick={() => nav.go("agents", { kind: "new-agent" })}>
                   <span className="quick-icon"><Icon name="agents" /></span>
                   <span>
@@ -196,6 +205,8 @@ export function ChatView({
             agent={m.agentId ? agentsById.get(m.agentId) : undefined}
             streaming={app.running && i > lastUserIndex}
             onKeepLayout={app.keepLayout}
+            madeApp={m.appId ? app.apps.find((a) => a.id === m.appId) : undefined}
+            onOpenApp={(id) => nav?.go("apps", { kind: "app", id })}
           />
         ))}
         {app.running && messages[messages.length - 1]?.role === "user" && (

@@ -1,0 +1,598 @@
+// "Build me a spending tracker": how agents turn an idea into a working app.
+// Models that call tools hand in the whole design. Small on-device models are asked
+// for one short, fixed format at a time (first the tables, then which of the possible
+// widgets), and the app puts it together, so what comes out always works.
+import { z } from "zod";
+import type { ToolSpec } from "../connectors";
+import { clipMiddle } from "../engine/compact";
+import type { ChatLine } from "../engine/intent";
+import { afterEmptyThink, type GenerateRequest } from "../engine/scout";
+import { describeTable, inOrder, isNumeric, localDate, makeApp, possibleWidgets, usualWidgets, widgetTitle, withEdits, type AppDraft, type AppField, type AppTable, type MiniApp, type Row, type Widget } from "./spec";
+import type { MiniAppStore } from "./store";
+
+/** Starting points offered to the user; the nearest one also shows a small model what a good design looks like. */
+export const APP_IDEAS: { icon: string; name: string; ask: string; words: RegExp; design: string }[] = [
+  { icon: "💸", name: "Spending tracker", ask: "a spending tracker with categories and a monthly total", words: /spend|expens|budget|money|cost|bill/, design: "NAME: Spending\nTABLE expenses: what (text); amount (money); category (choice: Food/Home/Transport/Fun/Other); date (date)" },
+  { icon: "🔥", name: "Habit tracker", ask: "a habit tracker where I log each habit I did today", words: /habit|streak|daily|routine|mood/, design: "NAME: Habits\nTABLE log: habit (choice: Exercise/Read/Water/Sleep early); date (date); note (text)" },
+  { icon: "🏋️", name: "Workout log", ask: "a workout log with exercise, sets, reps, weight and a progress chart", words: /workout|gym|exercise|fitness|lift|run|training/, design: "NAME: Workouts\nTABLE sets: exercise (text); reps (number); weight (number); date (date)" },
+  { icon: "🛒", name: "Shopping list", ask: "a shopping list app with quantities and things to tick off", words: /shop|grocer|buy|pack/, design: "NAME: Shopping\nTABLE items: item (text); quantity (number); shop (text); bought (yes/no)" },
+  { icon: "✅", name: "Task board", ask: "a task app with due dates and priorities", words: /task|to-?do|chore|project|homework|assignment/, design: "NAME: Tasks\nTABLE tasks: task (text); due (date); priority (choice: High/Medium/Low); done (yes/no)" },
+  { icon: "🎓", name: "Study timer", ask: "a study timer that saves minutes per subject", words: /study|focus|timer|time|hours|practice|pomodoro/, design: "NAME: Study time\nTABLE sessions: subject (text); minutes (number); date (date)" },
+  { icon: "🧮", name: "Tip calculator", ask: "a tip calculator that splits the bill", words: /tip|calcul/, design: "" },
+  { icon: "👥", name: "Client list", ask: "a client list with contact details and a log of jobs with prices", words: /client|customer|contact|business|invoice|job/, design: "NAME: Clients\nTABLE clients: name (text); phone (text); email (text); notes (long text)\nTABLE jobs: client (text); what (text); price (money); date (date); paid (yes/no)" },
+];
+
+/** What the Apps screen sends for an idea typed there, worded so it is always taken as a request to build. */
+export function buildRequest(idea: string): string {
+  const what = idea.trim().replace(/^(?:please )?(?:build|make|create)(?: me)? /i, "");
+  const text = `Build me ${/^(an?|the|my|some) /i.test(what) ? "" : "a "}${what}`;
+  return appAsk([{ role: "user", text }], [])?.do === "build" ? text : `Build me an app: ${what}`;
+}
+
+// ---- what the user asks for ---------------------------------------------------------
+
+const POLITE = /^\W*(?:(?:please|can you|could you|will you|would you|hey|hi|ok(?:ay)?|now|then|and|so|i(?:'d| would) (?:like|love) (?:you to|for you to)?|i (?:want|need) you to|i (?:want|need)|help me(?: to)?|let's)[, ]+)*/i;
+const MAKE = "(?:build|make|create|design|code|develop|program|write|generate|set up|give me|get me)";
+const THING = "(?:app|application|tracker|website|web ?site|web ?page|web ?app|html(?: (?:page|site|file|app))?|widget|calculator|converter|dashboard|logger|game|timer|database|mini ?app)";
+
+export type AppKind = "data" | "calc" | "page";
+export type AppAsk =
+  | { do: "build"; kind: AppKind; request: string }
+  | { do: "change"; app: MiniApp; request: string }
+  | { do: "add"; app: MiniApp; request: string }
+  | { do: "read"; app: MiniApp; request: string };
+
+/** What the latest message wants from the app builder, or null. `apps`: newest first; `recent`: the app this chat is about. */
+export function appAsk(chat: ChatLine[], apps: MiniApp[], recent?: MiniApp): AppAsk | null {
+  const last = [...chat].reverse().find((m) => m.role === "user")?.text.trim() ?? "";
+  if (!last || last.length > 8000) return null;
+  const message = last.replace(POLITE, "");
+  const lower = message.toLowerCase();
+
+  const build =
+    lower.match(/^build (?:me |us )?(?:an? |my )((?:[\p{L}\p{N}'’&/+-]+ ){0,4}?)(?:list|log|planner|board|journal|diary)\b/u) ??
+    lower.match(new RegExp(`^${MAKE} (?:me |us |my \\w+ )?(?:an? |the |another |some |my |our )?(?:new )?((?:[\\p{L}\\p{N}'’&/+-]+ ){0,7}?)${THING}\\b(?! (?:ideas?|names?|logos?|icon|store|review|description|pitch|plan|script for))`, "u")) ??
+    lower.match(new RegExp(`^(?:an? )((?:[\\p{L}\\p{N}'’&/+-]+ ){0,5}?)${THING}\\b.*\\b(?:that|which|to|for|with|where)\\b`, "u"));
+  // "Write a story about an app" is about one, not for one.
+  if (build && !/\b(about|of|for|like|plan|list|email|story|essay|post|article|review|name|slogan|summary|explain\w*)\b/.test(build[1])) {
+    const kind = /\b(calculator|converter)\b/.test(lower) && !/\b(save|history|log|track|keep)\b/.test(lower) ? "calc" : /\b(game|quiz|web ?site|web ?page|html|landing|drawing|animation|clock|piano|dice)\b/.test(lower) ? "page" : "data";
+    return { do: "build", kind, request: last };
+  }
+
+  const named = apps.find((a) => {
+    const n = a.name.toLowerCase().replace(/\b(app|tracker|log|list)\b/g, "").trim() || a.name.toLowerCase();
+    return n.length > 2 && new RegExp(`(^|[^\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}])`, "u").test(lower) && /\b(app|tracker|log|list|calculator|board|page|site|game|my|the|in|to|on)\b/.test(lower);
+  });
+  const app = named ?? recent;
+  if (!app) return null;
+  if (named && /^(change|fix)\b/.test(lower)) return { do: "change", app, request: last };
+  const parts = /\b(fields?|columns?|buttons?|charts?|graphs?|totals?|averages?|widgets?|tables?|options?|categor(?:y|ies)|colou?rs?|title|names?|app|page|screen|timer|form|text|size|bigger|smaller|sections?)\b/;
+  if (/^(change|update|add|remove|delete|rename|fix|make|turn|replace|show|put|include|use|also|get rid)\b/.test(lower) && (parts.test(lower) || (!named && /^(fix|make) (it|this|that|the)\b/.test(lower)))) {
+    return { do: "change", app, request: last };
+  }
+  if (app.tables.length === 0) return null;
+  const entry = lower.replace(/^(add|log|record|save|track|enter|note|put)\b/, "");
+  if (entry !== lower && (named || /\d/.test(entry) || !/\?$/.test(lower)) && !/\b(memory|calendar|remind|doc|document|email|e-mail|text|message)\b/.test(entry)) return { do: "add", app, request: last };
+  if (!named && /^(how (much|many|often)|when did|what did|what was my|what's my|show my|total|average)\b.*\b(i|my|me|we)\b/.test(lower)) return { do: "read", app, request: last };
+  if (named && /\?|^(how|what|when|which|show|list|summar|did|do|have|has|is|are|tell|who|where)\b/.test(lower)) return { do: "read", app, request: last };
+  return null;
+}
+
+// ---- for models that call tools -------------------------------------------------------
+
+const TABLES = z
+  .array(
+    z.object({
+      name: z.string(),
+      fields: z.array(
+        z.object({
+          name: z.string().describe("Lower case, plain words"),
+          type: z.enum(["text", "long", "number", "money", "date", "yesno", "choice"]),
+          options: z.array(z.string()).optional().describe("Only for choice"),
+        }),
+      ),
+    }),
+  )
+  .describe("What the app stores. Each entry also has an id and the time it was added. Empty for apps that store nothing.");
+const WIDGETS = z
+  .array(
+    z.object({
+      kind: z.enum(["form", "list", "total", "chart", "timer", "calc", "page"]),
+      table: z.string().optional().describe("form, list, total, chart, timer: the table it is wired to"),
+      how: z.enum(["sum", "average", "count", "latest"]).optional().describe("total, chart"),
+      field: z.string().optional().describe("total, chart: the number or money field to work out. timer: the number field that gets the minutes"),
+      when: z.enum(["all", "today", "week", "month"]).optional().describe("total"),
+      by: z.string().optional().describe("chart: day, week, month, or a field to group by"),
+      inputs: z.array(z.object({ name: z.string(), value: z.number() })).optional().describe("calc: the numbers to type in, with starting values"),
+      results: z.array(z.object({ name: z.string(), formula: z.string() })).optional().describe("calc: worked out from inputs and earlier results, e.g. bill * tip percent / 100"),
+      html: z.string().optional().describe("page: HTML with <style> and <script>"),
+    }),
+  )
+  .describe("The screen, top to bottom");
+
+const HOW_PAGES_WORK =
+  "Prefer the ready widgets: list (entries, with add, edit, delete, tick off and search), form (quick add), total, chart, timer, calc. " +
+  "They are styled and wired already. Use `page` for anything else (games, quizzes, websites, special layouts): your own HTML, CSS and " +
+  "plain JavaScript in one piece. It runs with no internet: no external scripts, fonts, images or requests. Its data goes through " +
+  "`crewbit.table(\"name\")`: .all() returns the entries, .add({field: value}), .update(id, {…}) and .remove(id) return promises, and " +
+  "crewbit.onChange(fn) tells it when data changed. localStorage works too. Style with the CSS variables --bg, --panel, --panel-2, " +
+  "--border, --text, --muted, --accent-fill (white text on it), so it fits light and dark. Make it work on a phone by touch.";
+
+const design = {
+  name: z.string().describe("Short name"),
+  icon: z.string().optional().describe("One emoji"),
+  currency: z.string().optional().describe("Sign before money, e.g. $ or €, if the user's is known"),
+  tables: TABLES,
+  widgets: WIDGETS,
+};
+const APP_ID = z.string().describe("The app's id");
+/** App tools belong to no connector: every agent has the first two. */
+const spec = <T>(s: Omit<ToolSpec<T>, "connector">): ToolSpec => ({ ...s, connector: "built" }) as ToolSpec;
+
+export const APP_TOOLS: ToolSpec[] = [
+  spec({
+    name: "app_build",
+    description:
+      "Build a small working app for the user, on this device, with its own stored data. Use it when they ask for an app, tracker, " +
+      `calculator, tool, dashboard, game, web page or site; don't paste code in the chat instead. ${HOW_PAGES_WORK}`,
+    schema: z.object(design),
+    label: (i: { name: string }) => `Built ${i.name}`,
+  }),
+  spec({
+    name: "app_change",
+    description:
+      "Change an app you or another agent built: hand in the complete new design (get the current one with app_design first). Entries stay as long " +
+      "as their table and field names do. The user can undo it.",
+    schema: z.object({ app: APP_ID, ...design }),
+    label: (i: { name: string }) => `Changed ${i.name}`,
+  }),
+  spec({ name: "app_design", description: "The current design of one of the user's apps: tables, widgets and page code.", schema: z.object({ app: APP_ID }), label: () => "Looked at an app" }),
+  spec({
+    name: "app_data",
+    description: "Read what the user has stored in one of their apps, newest first, with totals per number field.",
+    schema: z.object({ app: APP_ID, table: z.string().optional(), max: z.number().int().min(1).max(500).optional().describe("Default 100") }),
+    label: () => "Read an app's data",
+  }),
+  spec({
+    name: "app_add",
+    description: "Add entries to one of the user's apps. Only when the user asked for it, and only with what they said.",
+    schema: z.object({ app: APP_ID, table: z.string(), entries: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))).min(1).max(100).describe("Values by field name; dates as YYYY-MM-DD") }),
+    label: (i: { entries: unknown[] }) => `Added ${i.entries.length === 1 ? "an entry" : `${i.entries.length} entries`}`,
+  }),
+];
+const DATA_TOOLS = ["app_data", "app_add"];
+
+/** What a run may do with the user's apps. */
+export interface AppAccess {
+  store: MiniAppStore;
+  /** Apps this chat is about; others are only shown to agents that may use the user's app data. */
+  chatApps: string[];
+  /** Every model of the crew runs on the user's own devices. */
+  home: boolean;
+  /** Set once an agent has built something for this message, so a crew doesn't build it twice. */
+  built?: string;
+}
+
+const visible = (a: AppAccess, mayRead: boolean) => a.store.list().filter((x) => mayRead || a.chatApps.includes(x.id) || a.built === x.id);
+
+/** Tools and a prompt section for one agent. `mayRead`: it may see what is stored in the user's apps. */
+export function appToolsFor(access: AppAccess, mayRead: boolean): { tools: ToolSpec[]; prompt: string } {
+  const apps = visible(access, mayRead);
+  const tools = APP_TOOLS.filter((t) => (DATA_TOOLS.includes(t.name) ? mayRead && apps.length > 0 : true));
+  const prompt =
+    "You can build small apps that run on the user's device, with app_build. After building one, say in a sentence or two what it does; an Open button appears under your message by itself." +
+    (apps.length > 0 ? `\nThe user's apps:\n${apps.slice(0, 30).map((a) => `- ${a.name} (id ${a.id})${a.tables.length ? `: ${a.tables.map(describeTable).join(" | ")}` : ""}`).join("\n")}` : "") +
+    (!mayRead && access.store.list().length > 0 ? "\nWhat's stored in the user's apps is off for you; they can switch it on in your agent settings." : "");
+  return { tools, prompt };
+}
+
+/** Runs one app tool. `onApp` is told which app to show under the message. */
+export async function runAppTool(name: string, input: unknown, access: AppAccess, mayRead: boolean, onApp: (id: string) => void): Promise<string> {
+  const { store } = access;
+  if (name === "app_build") {
+    if (access.built) throw new Error(`Another agent just built "${store.get(access.built)?.name}" (id ${access.built}) for this message. Improve it with app_change if needed, or comment on it.`);
+    const { app, problems } = makeApp(input as AppDraft);
+    if (app.widgets.length === 0) throw new Error(`Nothing to show. ${problems.join(" ")}`);
+    // Claimed before saving: agents may be working side by side.
+    access.built = app.id;
+    await store.save(app);
+    onApp(app.id);
+    return JSON.stringify({ built: app.id, on_screen: app.widgets.map(widgetTitle), problems });
+  }
+  const id = String((input as { app?: unknown }).app ?? "");
+  const app = visible(access, mayRead).find((a) => a.id === id);
+  if (!app) throw new Error("There is no app with that id that you can use.");
+  if (name === "app_design") {
+    const { icon, currency, tables, widgets } = app;
+    return JSON.stringify({ name: app.name, icon, currency, tables, widgets: widgets.map((w) => (w.kind === "calc" ? { ...w, results: w.results.map(({ tree: _t, ...r }) => r) } : w)) });
+  }
+  if (name === "app_change") {
+    const next = makeApp(input as AppDraft, app);
+    if (next.app.widgets.length === 0) throw new Error(`Nothing to show. ${next.problems.join(" ")}`);
+    await store.save(next.app);
+    onApp(app.id);
+    return JSON.stringify({ changed: app.id, on_screen: next.app.widgets.map(widgetTitle), problems: next.problems });
+  }
+  if (name === "app_data") {
+    const { table, max = 100 } = input as { table?: string; max?: number };
+    const wanted = app.tables.filter((t) => !table || t.name === table.toLowerCase());
+    return wanted.map((t) => tableText(t, store.dataOf(id).rows[t.name] ?? [], max)).join("\n\n") || "No such table.";
+  }
+  const { table, entries } = input as { table: string; entries: Record<string, unknown>[] };
+  for (const [i, values] of entries.entries()) {
+    try {
+      const t = app.tables.find((x) => x.name === table.toLowerCase());
+      const unknown = t && Object.keys(values).filter((k) => !t.fields.some((f) => f.name === k));
+      if (unknown?.length) throw new Error(`No field ${unknown.join(", ")}. Fields: ${describeTable(t!)}`);
+      await store.handle(id, { op: "add", table, values });
+    } catch (err) {
+      throw new Error(`Entry ${i + 1} wasn't added${i > 0 ? ` (the ${i} before it were)` : ""}: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+  onApp(id);
+  return `Added ${entries.length}.`;
+}
+
+// ---- reading data as text ---------------------------------------------------------------
+
+const when = (t: AppTable, r: Row) => {
+  const f = t.fields.find((x) => x.type === "date");
+  return f ? String(r[f.name] ?? "") : localDate(new Date(r.at));
+};
+
+/** Entries newest first, headed by sums worked out here: models are bad at adding up. */
+export function tableText(t: AppTable, rows: Row[], max: number, now = new Date()): string {
+  const sorted = [...rows].sort((a, b) => when(t, b).localeCompare(when(t, a)) || b.at - a.at);
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const spans: [string, (d: string) => boolean][] = [
+    ["today", (d) => d === localDate(now)],
+    ["this week", (d) => d >= localDate(monday) && d <= localDate(now)],
+    ["this month", (d) => d.slice(0, 7) === localDate(now).slice(0, 7)],
+    ["all time", () => true],
+  ];
+  const fmt = (n: number) => String(Math.round(n * 100) / 100);
+  const lines = [`Table ${t.name}: ${rows.length} entries. Today is ${localDate(now)}.`];
+  for (const [label, within] of spans) {
+    const some = rows.filter((r) => within(when(t, r)));
+    const sums = t.fields.filter(isNumeric).map((f) => {
+      const v = some.map((r) => r[f.name]).filter((x): x is number => typeof x === "number");
+      return `${f.name} sum ${fmt(v.reduce((a, b) => a + b, 0))}${v.length ? `, average ${fmt(v.reduce((a, b) => a + b, 0) / v.length)}` : ""}`;
+    });
+    lines.push(`${label}: ${some.length} entries${sums.length ? `; ${sums.join("; ")}` : ""}`);
+  }
+  for (const g of t.fields.filter((f) => f.type === "choice").slice(0, 2)) {
+    const n = t.fields.find(isNumeric);
+    const month = rows.filter((r) => spans[2][1](when(t, r)));
+    const parts = g.options!.map((o) => {
+      const some = month.filter((r) => r[g.name] === o);
+      return `${o} ${n ? fmt(some.reduce((a, r) => a + (Number(r[n.name]) || 0), 0)) : some.length}`;
+    });
+    lines.push(`this month by ${g.name}${n ? ` (${n.name})` : ""}: ${parts.join(", ")}`);
+  }
+  if (rows.length > 0) lines.push("Entries, newest first:");
+  for (const r of sorted.slice(0, max)) lines.push(`- ${t.fields.map((f) => (r[f.name] === null || r[f.name] === undefined || r[f.name] === "" ? "" : `${f.name}: ${f.type === "yesno" ? (r[f.name] ? "yes" : "no") : r[f.name]}`)).filter(Boolean).join(", ")}`);
+  if (sorted.length > max) lines.push(`(${sorted.length - max} older ones not shown)`);
+  return lines.join("\n");
+}
+
+// ---- for small on-device models ------------------------------------------------------------
+
+const WORD = '[a-zA-Z] [a-zA-Z0-9 ]{1,22}';
+/** `tables`: how many it may use; `more`: fields after the first. */
+const designGrammar = (tables: number, more: number) => `root ::= "NAME: " name "\\n" table${" table?".repeat(tables - 1)}
+name ::= ${WORD}
+table ::= "TABLE " word ": " field ("; " field){1,${more}} "\\n"
+word ::= [a-z] [a-z ]{1,18}
+field ::= word " (" type ")"
+type ::= "text" | "long text" | "number" | "money" | "date" | "yes/no" | "choice: " option ("/" option){1,6}
+option ::= ${WORD}
+`;
+const CALC_GRAMMAR = `root ::= "NAME: " name "\\n" input{1,6} result{1,5}
+name ::= ${WORD}
+word ::= [a-z] [a-z ]{1,22}
+input ::= "INPUT " word " = " [0-9]{1,7} ("." [0-9]{1,3})? "\\n"
+result ::= "RESULT " word " = " [a-z0-9 ().,+*/^-]{3,90} "\\n"
+`;
+
+const plain = (t: string) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, "");
+
+/** Reads the short format; forgiving, because not every device can enforce it. */
+export function readDesign(raw: string): AppDraft {
+  const draft: AppDraft & { tables: NonNullable<AppDraft["tables"]> } = { tables: [] };
+  const inputs: { name: string; value: number }[] = [];
+  const results: { name: string; formula: string }[] = [];
+  for (const line of plain(raw).split("\n").map((l) => l.replace(/^[\s*>-]+|\*\*/g, "").trim())) {
+    const name = line.match(/^(?:APP )?NAME:\s*(.+)$/i)?.[1];
+    if (name) draft.name ??= name.replace(/\b\w/, (c) => c.toUpperCase());
+    const table = line.match(/^TABLE\s+([^:]+):\s*(.+)$/i);
+    if (table) {
+      const fields = [...table[2].matchAll(/([^();,]+?)\s*\(([^)]*)\)/g)].map((m) => {
+        const [type, options] = m[2].split(/:(.*)/s);
+        return { name: m[1].trim(), type: type.trim(), ...(options && { options: options.split(/[/,]/).map((o) => o.trim()) }) };
+      });
+      draft.tables.push({ name: table[1].trim(), fields });
+    }
+    const input = line.match(/^INPUT\s+([^=]+?)\s*=\s*([\d.]+)/i);
+    if (input) inputs.push({ name: input[1], value: Number(input[2]) });
+    const result = line.match(/^RESULT\s+([^=]+?)\s*=\s*(.+)$/i);
+    if (result) results.push({ name: result[1], formula: result[2].replace(/[.\s]+$/, "") });
+  }
+  if (inputs.length > 0) draft.widgets = [{ kind: "calc", inputs, results }];
+  return draft;
+}
+
+export interface BuildDeps {
+  access: AppAccess;
+  generate(req: GenerateRequest): Promise<string>;
+  onApp(id: string): void;
+  onStatus?(text: string): void;
+  noThink: boolean;
+  /** The model's whole context, in tokens. */
+  contextTokens: number;
+}
+
+const DESIGN_RULES =
+  "You design small phone apps. Reply only in the format of the example: a NAME line, then one or two TABLE lines. A table lists what the user " +
+  "will type in for each entry. Field types: text, long text, number, money, date, yes/no, or choice with the options to pick from, like (choice: Small/Medium/Large). " +
+  "Include every field the user mentions, and a date when entries belong to a day. Use short lower-case field names. Don't add fields for totals: the app works them out. Six fields is plenty.";
+const CALC_RULES =
+  "You design calculators. Reply only in the format of the example. INPUT lines are the numbers the user types in, with a usual starting value. RESULT lines are formulas that " +
+  "use only the inputs, earlier results, numbers, + - * / ( ), round() and ceil(). Use the inputs' exact names. Things sold in packs need an input for how much one pack covers.";
+const CALC_EXAMPLE =
+  "Example, for a tip calculator that splits the bill:\nNAME: Tip calculator\nINPUT bill = 50\nINPUT tip percent = 15\nINPUT people = 2\nRESULT tip = bill * tip percent / 100\nRESULT total = bill + tip\nRESULT each pays = total / people\n\nExample, for how many bags of gravel a path needs:\nNAME: Gravel\nINPUT length = 10\nINPUT width = 1\nINPUT depth = 0.05\nINPUT bag volume = 0.02\nRESULT volume = length * width * depth\nRESULT bags = ceil(volume / bag volume)";
+const PAGE_RULES =
+  "You write one small, complete web page for a phone: HTML with a <style> and a <script>. Reply with only the code. Rules: plain JavaScript, no libraries, no links to the internet, no images " +
+  "(use emoji, CSS or canvas). Use localStorage to remember things. Colours: var(--bg), var(--panel), var(--text), var(--muted), and var(--accent-fill) for buttons with white text. " +
+  "Work by touch: big buttons, no keyboard needed. Keep it short and make sure every function you call exists.";
+
+const currencyIn = (text: string) => text.match(/[$€£¥₹₩₺₴₦₱฿₫]|\bR\$/)?.[0];
+
+/** Carries out what the user asks of the app builder and returns the reply; null to answer as usual instead. */
+export async function performApp(ask: AppAsk, deps: BuildDeps): Promise<string | null> {
+  const { access, noThink } = deps;
+  const { store } = access;
+  const quiet = noThink ? " /no_think" : "";
+  const short = (system: string, prompt: string, grammar: string, maxTokens: number, temperature = 0) =>
+    deps.generate({ system, messages: [{ role: "user", content: prompt + quiet }], maxTokens, temperature, grammar: noThink ? afterEmptyThink(grammar) : grammar });
+  const request = clipMiddle(ask.request, 1500);
+
+  if (ask.do === "build") {
+    deps.onStatus?.("Designing the app");
+    const app = ask.kind === "page" ? await designPage(request, deps) : ask.kind === "calc" ? await designCalc(request, short) : await designData(request, short, deps);
+    if (!app) return "I couldn't turn that into a working app. Try describing it in one sentence: what you want to enter, and what you want to see. A larger model also helps with unusual apps.";
+    if (typeof app === "string") return app;
+    access.built = app.id;
+    await store.save({ ...app, ...(currencyIn(ask.request) && { currency: currencyIn(ask.request) }) });
+    deps.onApp(app.id);
+    return `I built **${app.name}**. ${about(app)}\n\nWant something different? Tell me here, for example “${app.tables.length ? "add a notes field" : app.widgets[0]?.kind === "calc" ? "add a result that rounds up" : "make the buttons bigger"}”.`;
+  }
+
+  const { app } = ask;
+  if (ask.do === "change") {
+    deps.onStatus?.(`Changing ${app.name}`);
+    const page = app.widgets.find((w) => w.kind === "page");
+    const calc = app.widgets.find((w) => w.kind === "calc");
+    let next: MiniApp | null = null;
+    if (page?.kind === "page") {
+      const made = await designPage(request, deps, page.html);
+      if (typeof made === "string") return made;
+      next = made && { ...app, widgets: made.widgets, updatedAt: Date.now() };
+    } else if (calc?.kind === "calc") {
+      const now = `NAME: ${app.name}\n${calc.inputs.map((i) => `INPUT ${i.name} = ${i.value}`).join("\n")}\n${calc.results.map((r) => `RESULT ${r.name} = ${r.formula}`).join("\n")}`;
+      next = await designCalc(`This is the calculator now:\n${now}\n\nWrite it again in full with this change, and keep the rest the same: ${request}`, short, app);
+    } else if (PARTS.test(request) && !DATA_WORDS.test(request)) {
+      next = withEdits(app, { widgets: await changeWidgets(request, app, short) });
+    } else {
+      const now = `NAME: ${app.name}\n${app.tables.map((t) => `TABLE ${describeTable(t)}`).join("\n")}`;
+      const more = /\b(tables?|lists?|separate|second)\b/i.test(request);
+      const reply = await short(DESIGN_RULES, `This is the app now:\n${now}\n\nWrite it again in full with this change, and keep everything else the same: ${request}\nIf the change is only about charts or totals, copy it unchanged.`, designGrammar(more ? app.tables.length + 1 : app.tables.length, 11), 400);
+      const draft = readDesign(reply);
+      if (draft.tables?.some((t) => t.fields?.length)) {
+        const had = (t: AppTable, f: AppField) => app.tables.some((x) => x.name === t.name && x.fields.some((y) => y.name === f.name));
+        const slim = withoutDerived(makeApp(draft).app.tables, request);
+        // Only new fields can be needless; what the app has already stays unless the model left it out.
+        const tables = makeApp(draft).app.tables.map((t) => ({ ...t, fields: t.fields.filter((f) => had(t, f) || slim.some((x) => x.name === t.name && x.fields.some((y) => y.name === f.name))) }));
+        const { app: tidy } = makeApp({ ...draft, tables, widgets: app.widgets as unknown as Record<string, unknown>[] }, app);
+        const widgets = PARTS.test(request) ? await changeWidgets(request, tidy, short) : tidy.widgets;
+        next = makeApp({ ...tidy, widgets: widgets as unknown as Record<string, unknown>[] }, app).app;
+      }
+    }
+    const shape = (a: MiniApp) => JSON.stringify([a.name, a.tables, a.widgets]);
+    if (!next || shape(next) === shape(app)) return `I couldn't work out that change to **${app.name}**. Say what to add, rename or remove, for example “add a field for the shop”. You can also switch its charts and totals on and off with Edit in the app.`;
+    await store.save(next);
+    deps.onApp(app.id);
+    return `I changed **${app.name}**: ${difference(app, next)}. Your entries are still there, and Undo in the app takes this back.`;
+  }
+
+  if (ask.do === "add") {
+    const lower = ask.request.toLowerCase();
+    const table = app.tables.find((t) => lower.includes(t.name) || lower.includes(t.name.replace(/s$/, ""))) ?? app.tables[0];
+    deps.onStatus?.(`Adding to ${app.name}`);
+    const values = await readEntry(ask.request, table, short);
+    if (!values) return `I couldn't find anything to add to **${app.name}** in that. It keeps ${table.fields.map((f) => f.name).join(", ")}.`;
+    await store.handle(app.id, { op: "add", table: table.name, values });
+    deps.onApp(app.id);
+    return `Added to **${app.name}**: ${table.fields.filter((f) => values[f.name] !== undefined && values[f.name] !== null).map((f) => `${f.name} **${f.type === "yesno" ? (values[f.name] ? "yes" : "no") : values[f.name]}**`).join(", ")}.`;
+  }
+  return null;
+}
+
+type Short = (system: string, prompt: string, grammar: string, maxTokens: number, temperature?: number) => Promise<string>;
+
+/** An example that leaves requests of an unknown kind alone. */
+const NEUTRAL = { ask: "an app for the books I read", words: /\bbooks?\b/, design: "NAME: Books\nTABLE books: title (text); author (text); rating (number); finished (date)" };
+
+/** Requests that need a second table. */
+const TWO_THINGS = /\b(clients?|customers?|separate|both|two|as well as|log of|for each|for every|per (client|customer|project|pet|plant|car))\b/;
+
+/** Small models store what the app works out by itself (month, total) and split one thing over two tables. */
+export function withoutDerived(tables: AppTable[], request: string): AppTable[] {
+  const asked = (name: string) => new RegExp(`\\b(field|column)s?\\b.*\\b${name}\\b`, "i").test(request);
+  const slim = tables.map((t) => {
+    const dated = t.fields.some((f) => f.type === "date");
+    const measured = t.fields.filter(isNumeric).length > 1;
+    const derived = (f: AppField) =>
+      !asked(f.name) &&
+      ((dated && /^(day|week|month|year|weekday)s?$/.test(f.name)) || ((measured || dated) && isNumeric(f) && /^((daily|weekly|monthly|yearly|grand|running|overall) )?(total|sum|average|count)s?( .*)?$/.test(f.name)));
+    const kept = t.fields.filter((f) => !derived(f));
+    return kept.length > 0 ? { ...t, fields: kept } : t;
+  });
+  const [first, ...rest] = slim;
+  return first ? [first, ...rest.filter((t) => !/^(total|summar|report|stat)/.test(t.name) && t.fields.some((f) => !first.fields.some((x) => x.name === f.name)))] : [];
+}
+
+async function designData(request: string, short: Short, deps: BuildDeps): Promise<MiniApp | null> {
+  const lower = request.toLowerCase();
+  const near = APP_IDEAS.find((x) => x.design && x.words.test(lower)) ?? NEUTRAL;
+  const prompt = `Example, for ${near.ask}:\n${near.design}\n\nNow the user's app. They ask: ${request}`;
+  const grammar = designGrammar(TWO_THINGS.test(lower) ? 2 : 1, 5);
+  let draft = readDesign(await short(DESIGN_RULES, prompt, grammar, 320));
+  if (!draft.tables?.some((t) => t.fields?.length)) draft = readDesign(await short(DESIGN_RULES, prompt, grammar, 320, 0.5));
+  // Still nothing usable: the nearest ready design, if the request is really about that.
+  if (!draft.tables?.some((t) => t.fields?.length)) {
+    if (!near.words.test(lower)) return null;
+    draft = readDesign(near.design);
+  }
+  // A list of categories called "category" with a category in each: they are entries.
+  const tables = withoutDerived(makeApp(draft).app.tables, request).map((t) => (t.fields.some((f) => f.name === t.name) ? { ...t, name: "entries" } : t));
+  if (tables.length === 0) return null;
+  deps.onStatus?.("Choosing what to show");
+  return makeApp({ ...draft, tables, widgets: (await chooseWidgets(request, tables, short)) as unknown as Record<string, unknown>[] }).app;
+}
+
+const PARTS = /\b(charts?|graphs?|totals?|averages?|timers?|forms?|counts?|sums?|widgets?)\b/i;
+const DATA_WORDS = /\b(fields?|columns?|tables?|options?|rename|call it|names?)\b/i;
+
+/** Adds or removes parts of the screen, and leaves the others alone. */
+async function changeWidgets(request: string, app: MiniApp, short: Short): Promise<Widget[]> {
+  const remove = /\b(remove|delete|hide|drop|get rid of|without|don't (show|need))\b/i.test(request);
+  const kinds: Widget["kind"][] = [];
+  if (/\b(charts?|graphs?)\b/i.test(request)) kinds.push("chart");
+  else if (/\b(totals?|averages?|counts?|sums?)\b/i.test(request)) kinds.push("total");
+  if (/\btimers?\b/i.test(request)) kinds.push("timer");
+  if (/\bforms?\b/i.test(request)) kinds.push("form");
+  const shown = new Set(app.widgets.map(widgetTitle));
+  const from = (remove ? app.widgets : possibleWidgets(app.tables).filter((w) => !shown.has(widgetTitle(w)))).filter((w) => w.kind !== "list" && (kinds.length === 0 || kinds.includes(w.kind))).slice(0, 24);
+  if (from.length === 0) return app.widgets;
+  let picked = from.slice(0, 1);
+  if (from.length > 1) {
+    const reply = await short(
+      `Which part does the user want to ${remove ? "remove" : "add"}? Reply with its number and nothing else.`,
+      `The user: ${request}\n\nParts:\n${from.map((w, i) => `${i + 1}. ${widgetTitle(w)}`).join("\n")}\n\nNumber:`,
+      `root ::= ${from.map((_, i) => `"${i + 1}"`).join(" | ")}\n`,
+      8,
+    );
+    picked = [from[Number(plain(reply).match(/\d+/)?.[0] ?? 1) - 1] ?? from[0]];
+  }
+  return remove ? app.widgets.filter((w) => !picked.includes(w)) : [...app.widgets, ...picked];
+}
+
+/** The model picks from the widgets that can work with these tables, by number. */
+async function chooseWidgets(request: string, tables: AppTable[], short: Short): Promise<Widget[]> {
+  const lists: Widget[] = tables.map((t) => ({ kind: "list", table: t.name }));
+  const all = possibleWidgets(tables).filter((w) => w.kind !== "form" || /\bform\b/i.test(request)).slice(0, 24);
+  if (all.length === 0) return lists;
+  const numbers = all.map((_, i) => `"${i + 1}"`).join(" | ");
+  const reply = await short(
+    "You choose what an app shows above its list of entries. Reply with the numbers of the 2 or 3 most useful parts, separated by commas, and nothing else. Always include what the user asks to see. Averages suit weights, ratings and prices; sums suit money, minutes and amounts.",
+    `The app: ${tables.map(describeTable).join(" | ")}\nThe user asked: ${request}\n\nParts:\n${all.map((w, i) => `${i + 1}. ${w.kind === "total" ? "Number: " : w.kind === "chart" ? "Chart: " : ""}${widgetTitle(w)}`).join("\n")}\n\nNumbers:`,
+    `root ::= n (", " n){0,2}\nn ::= ${numbers}\n`,
+    24,
+  );
+  const picked = [...new Set((plain(reply).match(/\d+/g) ?? []).map(Number))].flatMap((n) => all[n - 1] ?? []).slice(0, 5);
+  // A chart the user asked for is never left out.
+  const chart = all.find((w) => w.kind === "chart");
+  if (chart && picked.length > 0 && /\b(chart|graph|progress|trend|over time)\b/i.test(request) && !picked.some((w) => w.kind === "chart")) picked.push(chart);
+  const chosen = picked.length > 0 ? picked : usualWidgets(tables);
+  return inOrder([...chosen, ...lists]);
+}
+
+async function designCalc(request: string, short: Short, base?: MiniApp): Promise<MiniApp | null> {
+  let note = "";
+  for (const temperature of [0, 0.5]) {
+    const draft = readDesign(await short(CALC_RULES, `${CALC_EXAMPLE}\n\nNow the user's calculator. They ask: ${request}${note}`, CALC_GRAMMAR, 320, temperature));
+    const { app, problems } = makeApp(draft, base);
+    if (app.widgets.some((w) => w.kind === "calc") && (problems.length === 0 || temperature > 0)) return app;
+    note = `\n\nYour last try had mistakes: ${problems.join(" ").slice(0, 400)}`;
+  }
+  return null;
+}
+
+async function designPage(request: string, deps: BuildDeps, now?: string): Promise<MiniApp | string | null> {
+  // The old code and the new both have to fit next to each other.
+  const room = Math.floor(deps.contextTokens * 0.8) - 350 - (now ? Math.ceil(now.length / 3) : 0);
+  if (now && room < now.length / 3) return "This page is too long for this model to rewrite. Pick an agent with a larger model for the change; the app and its data stay as they are.";
+  deps.onStatus?.(now ? "Rewriting the page" : "Writing the page");
+  const html = plain(
+    await deps.generate({
+      system: PAGE_RULES,
+      messages: [{ role: "user", content: `${now ? `This is the page now:\n${now}\n\nWrite it again in full with this change: ${request}` : `Make this: ${request}`}${deps.noThink ? " /no_think" : ""}` }],
+      maxTokens: room,
+      temperature: 0.3,
+    }),
+  );
+  if ((html.match(/<script\b/gi)?.length ?? 0) > (html.match(/<\/script>/gi)?.length ?? 0) || !/<\w+[\s>]/.test(html)) {
+    return "This page got longer than this model can write in one go. Ask for something simpler, or pick an agent with a larger model.";
+  }
+  const name = html.match(/<title>([^<]{2,40})<\/title>/i)?.[1] ?? html.match(/<h1[^>]*>([^<]{2,40})</i)?.[1] ?? "My page";
+  const { app } = makeApp({ name, widgets: [{ kind: "page", html }] });
+  return app.widgets.length > 0 ? app : null;
+}
+
+/** The words of an entry, checked against what the user really wrote. */
+async function readEntry(request: string, t: AppTable, short: Short): Promise<Record<string, unknown> | null> {
+  const value = (f: AppField) =>
+    f.type === "choice" ? `(${f.options!.map((o) => JSON.stringify(o)).join(" | ")} | "-")` : isNumeric(f) ? '("-" | num)' : f.type === "date" ? '("-" | "today" | "yesterday" | day)' : f.type === "yesno" ? '("yes" | "no")' : '("-" | words)';
+  const grammar = `root ::= ${t.fields.map((f) => `"${f.name}: " ${value(f)} "\\n"`).join(" ")}\nnum ::= "-"? [0-9]{1,9} ("." [0-9]{1,3})?\nday ::= [0-9]{4} "-" [0-9]{2} "-" [0-9]{2}\nwords ::= [^\\n-] [^\\n]{0,150}\n`;
+  const reply = plain(
+    await short(
+      `You fill in one entry of the user's app from their message. Write each field on its own line as "field: value". Write - for anything the message doesn't say; never make something up. Today is ${localDate()}.\nFields: ${describeTable(t)}`,
+      `Message: ${request.slice(0, 1000)}`,
+      grammar,
+      200,
+    ),
+  );
+  const out: Record<string, unknown> = {};
+  const digits = (request.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(",", ".")));
+  let real = 0;
+  for (const f of t.fields) {
+    const raw = reply.match(new RegExp(`^\\W*${f.name}\\W*:\\s*(.+)$`, "im"))?.[1]?.trim();
+    if (f.type === "date") {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      out[f.name] = /\byesterday\b/i.test(request) ? localDate(yesterday) : (/\d|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\b(last|ago|tomorrow)\b/i.test(request) && raw?.match(/^\d{4}-\d{2}-\d{2}/)?.[0]) || localDate();
+      continue;
+    }
+    if (!raw || raw === "-") continue;
+    if (isNumeric(f)) {
+      const n = Number(raw.replace(/[^\d.-]/g, ""));
+      if (digits.includes(Math.abs(n))) (out[f.name] = n), real++;
+    } else if (f.type === "yesno") out[f.name] = /^y/i.test(raw);
+    else if (f.type === "choice") {
+      const hit = f.options!.find((o) => o.toLowerCase() === raw.toLowerCase());
+      if (hit) out[f.name] = hit;
+    } else if (raw.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((w) => w.length > 2 && request.toLowerCase().includes(w))) (out[f.name] = raw.replace(/^["“]|["”]$/g, "")), real++;
+  }
+  return real > 0 || Object.values(out).some((v) => typeof v === "string" && !/^\d{4}-/.test(v)) ? out : null;
+}
+
+const list = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : (words[0] ?? ""));
+
+function about(app: MiniApp): string {
+  const extra = app.widgets.filter((w) => w.kind === "total" || w.kind === "chart" || w.kind === "timer").map((w) => widgetTitle(w).toLowerCase());
+  if (app.tables.length === 0) {
+    const calc = app.widgets[0];
+    // The arithmetic is exact, but the model chose the formulas: show them.
+    if (calc?.kind === "calc") return `Type in your numbers and it works out the rest. These are its formulas, so check that they make sense:\n\n${calc.results.map((r) => `- ${r.name} = ${r.formula}`).join("\n")}`;
+    return "It runs right here, without the internet.";
+  }
+  return `It keeps ${list(app.tables.map((t) => `${t.name} (${t.fields.map((f) => f.name).join(", ")})`))}${extra.length ? ` and shows ${list(extra)}` : ""}. Everything you enter stays on this device.`;
+}
+
+function difference(a: MiniApp, b: MiniApp): string {
+  const fields = (x: MiniApp) => x.tables.flatMap((t) => t.fields.map((f) => f.name));
+  const titles = (x: MiniApp) => x.widgets.map((w) => widgetTitle(w).toLowerCase());
+  const added = [...fields(b).filter((f) => !fields(a).includes(f)), ...titles(b).filter((t) => !titles(a).includes(t))];
+  const gone = [...fields(a).filter((f) => !fields(b).includes(f)), ...titles(a).filter((t) => !titles(b).includes(t))];
+  return [added.length && `added ${list(added)}`, gone.length && `removed ${list(gone)}`].filter(Boolean).join("; ") || "updated";
+}

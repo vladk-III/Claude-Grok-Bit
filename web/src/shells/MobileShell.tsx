@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { IconName } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
+import { AppsView } from "../components/AppsView";
 import { ChatView } from "../components/ChatView";
 import { CrewsView } from "../components/CrewsView";
 import { GetAppView } from "../components/GetAppView";
@@ -41,7 +42,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
 
   useKeyboardAwareHeight();
 
-  const title = tab === "chat" ? app.active?.title ?? "New chat" : ALL_TABS.find((t) => t.id === tab)!.label;
+  const title = tab === "chat" ? app.active?.title ?? "New chat" : tab === "apps" ? "Apps" : ALL_TABS.find((t) => t.id === tab)!.label;
 
   return (
     <div className={`m-app${typing ? " kb-open" : ""}`}>
@@ -56,6 +57,11 @@ export function MobileShell({ app }: { app: CrewbitState }) {
         <h1 className="m-title">{title}</h1>
         <SyncBadge app={app} compact />
         {tab === "chat" && (
+          <button className="m-icon" aria-label="Your apps" onClick={() => nav.go("apps")}>
+            <Icon name="apps" size={22} />
+          </button>
+        )}
+        {tab === "chat" && (
           <button className="m-icon accent" aria-label="New chat" onClick={() => app.newConversation()}>
             <Icon name="compose" size={22} />
           </button>
@@ -68,6 +74,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
         )}
         {tab === "agents" && <AgentsView app={app} nav={nav} />}
         {tab === "crews" && <CrewsView app={app} nav={nav} />}
+        {tab === "apps" && <AppsView app={app} nav={nav} />}
         {tab === "settings" && <SettingsView app={app} nav={nav} />}
         {tab === "get-app" && <GetAppView />}
       </main>

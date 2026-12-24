@@ -1,0 +1,225 @@
+import { Directory, File, Paths } from "expo-file-system";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, BackHandler, Platform, ScrollView, Share, Switch, Text, View } from "react-native";
+import { WebView } from "react-native-webview";
+import { answerPage, appPage, APP_IDEAS, buildRequest, widgetChoices, widgetTitle, withEdits, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
+import type { CrewbitState } from "@crewbit/shared/react";
+import type { Nav } from "../nav";
+import { Button, Chip, Field, Icon, IconButton, Input, Press, Row, styles, useTheme } from "../ui";
+
+/** The apps the user's agents built: open, change, keep or delete them. */
+export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
+  const t = useTheme();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [idea, setIdea] = useState("");
+  useEffect(() => {
+    if (nav.intent?.kind === "app") {
+      setOpenId(nav.intent.id);
+      nav.clearIntent();
+    }
+  }, [nav]);
+
+  const open = app.apps.find((a) => a.id === openId);
+  if (open) return <OpenApp key={open.id} mini={open} store={app.appStore} nav={nav} onBack={() => setOpenId(null)} />;
+
+  const build = (what: string) => {
+    const text = buildRequest(what);
+    if (!app.activeCrew) return nav.go("crews", { kind: "new-crew", draft: text });
+    app.newConversation();
+    nav.go("chat", { kind: "draft", text, send: true });
+  };
+  const buildIdea = () => {
+    if (idea.trim()) build(idea);
+  };
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
+      <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Apps</Text>
+      <Text style={{ color: t.muted, lineHeight: 20 }}>Describe an app and your agents build it, with a place to store its data. Both stay on this device.</Text>
+      <Input value={idea} onChangeText={setIdea} placeholder="An app that…" accessibilityLabel="What should the app do?" onSubmitEditing={buildIdea} returnKeyType="go" />
+      <Button title="Build" kind="primary" disabled={!idea.trim() || app.running} onPress={buildIdea} />
+      <Row>
+        {APP_IDEAS.map((x) => (
+          <Chip key={x.name} label={`${x.icon} ${x.name}`} onPress={app.running ? undefined : () => build(x.ask)} />
+        ))}
+      </Row>
+      <View style={{ gap: 10, marginTop: 8 }}>
+        {app.apps.map((a) => {
+          const n = Object.values(app.appStore.dataOf(a.id).rows).reduce((sum, r) => sum + r.length, 0);
+          return (
+            <Press key={a.id} onPress={() => setOpenId(a.id)} label={`Open ${a.name}`} style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 14, borderColor: t.border, backgroundColor: t.panel }]}>
+              <Text style={{ fontSize: 24 }}>{a.icon}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{a.name}</Text>
+                <Text style={{ color: t.muted, fontSize: 13 }}>{a.tables.length === 0 ? "No stored entries" : `${n} ${n === 1 ? "entry" : "entries"}`}</Text>
+              </View>
+              <Icon name="next" color={t.muted} size={18} />
+            </Press>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
+}
+
+function OpenApp({ mini, store, nav, onBack }: { mini: MiniApp; store: MiniAppStore; nav: Nav; onBack: () => void }) {
+  const t = useTheme();
+  const [editing, setEditing] = useState(false);
+  const [problem, setProblem] = useState("");
+  const change = (text: string) => nav.go("chat", { kind: "draft", text });
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (editing) setEditing(false);
+      else onBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [editing, onBack]);
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingVertical: 4, borderBottomWidth: 1, borderColor: t.border }}>
+        <IconButton name="back" label="All apps" onPress={onBack} />
+        <Text numberOfLines={1} style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 17 }}>
+          {mini.icon} {mini.name}
+        </Text>
+        <Button title="Change" onPress={() => change(`Change ${mini.name}: `)} />
+        <Button title={editing ? "Close" : "Edit"} onPress={() => setEditing(!editing)} />
+      </View>
+      {problem && !editing ? (
+        <View style={{ margin: 12, padding: 12, gap: 10, borderRadius: 12, backgroundColor: t.warnSoft }}>
+          <Text style={{ color: t.text }}>Something in this app went wrong: {problem}</Text>
+          <Button title="Ask to fix it" onPress={() => change(`Fix ${mini.name}. It reports this error: ${problem}`)} />
+        </View>
+      ) : null}
+      {editing ? <EditApp mini={mini} store={store} onDone={() => setEditing(false)} onDeleted={onBack} /> : <AppFrame key={mini.updatedAt} mini={mini} store={store} onProblem={setProblem} />}
+    </View>
+  );
+}
+
+/** Runs the app's page shut off from the internet and the rest of Crewbit: only messages go in and out. */
+function AppFrame({ mini, store, onProblem }: { mini: MiniApp; store: MiniAppStore; onProblem: (text: string) => void }) {
+  const t = useTheme();
+  const ref = useRef<WebView>(null);
+  const html = useMemo(() => appPage(mini, store.dataOf(mini.id), { colors: t, dark: t.bg === "#0f1012" }), [mini, store, t]);
+  const reply = (r: PageReply) => {
+    // As a string inside a script: quotes and line separators escaped.
+    const text = JSON.stringify(JSON.stringify(r)).replace(/\u2028|\u2029/g, " ");
+    ref.current?.injectJavaScript(`window.__receive&&window.__receive(JSON.parse(${text}));true;`);
+  };
+  useEffect(() => {
+    onProblem("");
+    let sent = store.dataOf(mini.id);
+    return store.subscribe(() => {
+      const data = store.dataOf(mini.id);
+      if (data !== sent) reply({ crewbit: 1, type: "data", data: (sent = data) });
+    });
+  }, [mini.id, store, html]);
+  if (Platform.OS === "web") return <Text style={{ color: t.muted, padding: 16 }}>Apps open in the phone app and the web app.</Text>;
+  return (
+    <WebView
+      ref={ref}
+      source={{ html }}
+      style={{ flex: 1, backgroundColor: t.bg }}
+      originWhitelist={["*"]}
+      onShouldStartLoadWithRequest={(r) => r.url === "about:blank" || r.url.startsWith("data:text/html")}
+      setSupportMultipleWindows={false}
+      allowFileAccess={false}
+      domStorageEnabled={false}
+      incognito
+      textZoom={100}
+      onMessage={(e) => {
+        try {
+          void answerPage(store, mini.id, JSON.parse(e.nativeEvent.data), reply, onProblem);
+        } catch {
+          /* not one of ours */
+        }
+      }}
+    />
+  );
+}
+
+const PART = { form: "Form", list: "List", total: "Number", chart: "Chart", timer: "Timer", calc: "Calculator", page: "Page" } as const;
+
+function EditApp({ mini, store, onDone, onDeleted }: { mini: MiniApp; store: MiniAppStore; onDone: () => void; onDeleted: () => void }) {
+  const t = useTheme();
+  const [name, setName] = useState(mini.name);
+  const [choices, setChoices] = useState(() => widgetChoices(mini));
+
+  const saveFile = async () => {
+    const html = appPage(mini, store.dataOf(mini.id), { standalone: true });
+    const fileName = `${mini.name.replace(/[^\p{L}\p{N}]+/gu, "-")}.html`;
+    try {
+      if (Platform.OS === "ios") {
+        const file = new File(Paths.cache, fileName);
+        file.create({ overwrite: true });
+        file.write(html);
+        await Share.share({ url: file.uri });
+        return;
+      }
+      const folder = await Directory.pickDirectoryAsync().catch(() => null);
+      if (!folder) return;
+      const file = folder.createFile(fileName, "text/html");
+      file.write(html);
+      Alert.alert("Saved", `${fileName} is in the folder you picked. It opens in any browser and holds the entries you have now.`);
+    } catch (err) {
+      Alert.alert("Couldn't save it", err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+      <Field label="Name">
+        <Input value={name} maxLength={40} onChangeText={setName} />
+      </Field>
+      <Text style={{ color: t.text, fontWeight: "600", fontSize: 16, marginBottom: 6 }}>What it shows</Text>
+      {choices.map((c, i) => (
+        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, borderTopWidth: 1, borderColor: t.border }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontSize: 15 }}>{widgetTitle(c.widget)}</Text>
+            <Text style={{ color: t.muted, fontSize: 12 }}>{PART[c.widget.kind]}</Text>
+          </View>
+          <Switch accessibilityLabel={widgetTitle(c.widget)} value={c.on} onValueChange={(on) => setChoices(choices.map((x, j) => (j === i ? { ...x, on } : x)))} trackColor={{ true: t.accentFill, false: t.border }} />
+        </View>
+      ))}
+      <View style={{ gap: 10, marginTop: 20 }}>
+        <Button
+          title="Save"
+          kind="primary"
+          disabled={!name.trim() || !choices.some((c) => c.on)}
+          onPress={() => {
+            void store.save(withEdits(mini, { name, widgets: choices.filter((c) => c.on).map((c) => c.widget) }));
+            onDone();
+          }}
+        />
+        {mini.previous ? (
+          <Button
+            title="Undo last change"
+            onPress={() => {
+              void store.undo(mini.id);
+              onDone();
+            }}
+          />
+        ) : null}
+        <Button title="Save as web page" onPress={() => void saveFile()} />
+        <Button
+          title="Delete"
+          kind="danger"
+          onPress={() =>
+            Alert.alert(`Delete ${mini.name}?`, "Everything stored in it goes too. This can't be undone.", [
+              { text: "Keep it", style: "cancel" },
+              {
+                text: "Delete",
+                style: "destructive",
+                onPress: () => {
+                  void store.remove(mini.id);
+                  onDeleted();
+                },
+              },
+            ])
+          }
+        />
+      </View>
+    </ScrollView>
+  );
+}

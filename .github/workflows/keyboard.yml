@@ -1,5 +1,6 @@
 # Opens the app in an Android emulator, taps the message box and checks that the
-# keyboard stays open, typing works and the box isn't hidden behind it.
+# keyboard stays open, typing works and the box isn't hidden behind it. Then opens an
+# app an agent built, adds an entry and checks it is stored.
 name: Check the Android keyboard
 
 on:
@@ -8,7 +9,10 @@ on:
       - "mobile/App.tsx"
       - "mobile/package.json"
       - "mobile/src/screens/ChatScreen.tsx"
+      - "mobile/src/screens/AppsScreen.tsx"
+      - "shared/src/apps/**"
       - "mobile/test/keyboard_check.py"
+      - "mobile/test/app_check.py"
       - ".github/workflows/keyboard.yml"
   workflow_dispatch:
     inputs:
@@ -63,4 +67,6 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7_pro
-          script: python3 check/mobile/test/keyboard_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
+          script: |
+            python3 check/mobile/test/keyboard_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
+            python3 check/mobile/test/app_check.py mobile/android/app/build/outputs/apk/release/app-release.apk

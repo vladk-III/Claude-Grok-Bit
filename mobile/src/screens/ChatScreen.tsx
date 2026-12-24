@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { connectorOffer, connectorsFor, outlineOf, providerNeedsKey, withConnector, type Agent, type ChatMessage, type IconName } from "@crewbit/shared";
+import { connectorOffer, connectorsFor, outlineOf, providerNeedsKey, withConnector, type Agent, type ChatMessage, type IconName, type MiniApp } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";
 import { requestCalendar, requestTexts } from "../connectors";
@@ -29,8 +29,10 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
   const inputRef = useRef<TextInput>(null);
   useEffect(() => {
     if (nav.intent?.kind === "draft") {
-      setDraft(nav.intent.text);
+      const { text, send } = nav.intent;
       nav.clearIntent();
+      if (send && app.activeCrew && !app.running) void app.send(text);
+      else setDraft(text);
     }
   }, [nav]);
   const [focused, setFocused] = useState(false);
@@ -108,6 +110,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
         <Text numberOfLines={1} style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 17 }}>
           {app.active?.title ?? "New chat"}
         </Text>
+        <IconButton name="apps" label="Your apps" onPress={() => nav.go("apps")} />
         <IconButton name="compose" label="New chat" onPress={() => app.newConversation()} />
       </View>
 
@@ -152,6 +155,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
             </Text>
             <View style={{ alignSelf: "stretch", gap: 10 }}>
               <QuickCard t={t} primary={!crew} icon="crews" title={crew ? "Build a crew" : "Set up your first crew"} subtitle="From a suggestion, or your own" onPress={() => nav.go("crews", { kind: "new-crew", draft })} />
+              <QuickCard t={t} icon="apps" title="Build an app" subtitle="Describe it, and use it right here" onPress={() => nav.go("apps")} />
               <QuickCard t={t} icon="routines" title="Set up a daily report" subtitle="Looked up for you, ready when you wake up" onPress={() => nav.go("routines")} />
               <QuickCard t={t} icon="agents" title="Create an agent" subtitle="Your own persona" onPress={() => nav.go("agents", { kind: "new-agent" })} />
             </View>
@@ -164,6 +168,8 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
             agent={item.agentId ? agentsById.get(item.agentId) : undefined}
             streaming={app.running && index > lastUserIndex}
             onKeepLayout={app.keepLayout}
+            madeApp={item.appId ? app.apps.find((a) => a.id === item.appId) : undefined}
+            onOpenApp={(id) => nav.go("apps", { kind: "app", id })}
           />
         )}
       />
@@ -329,12 +335,17 @@ function Bubble({
   agent,
   streaming,
   onKeepLayout,
+  madeApp,
+  onOpenApp,
 }: {
   t: Theme;
   message: ChatMessage;
   agent?: Agent;
   streaming: boolean;
   onKeepLayout(id: string): void;
+  /** An app this message built or changed. */
+  madeApp?: MiniApp;
+  onOpenApp(id: string): void;
 }) {
   const hasLayout = useMemo(() => !streaming && message.role === "agent" && outlineOf(message.text) !== null, [streaming, message.role, message.text]);
   const [showThinking, setShowThinking] = useState(false);
@@ -388,6 +399,13 @@ function Bubble({
           </Pressable>
         ) : streaming && !message.error ? (
           <Progress key={message.status} t={t} text={message.status ?? "thinking"} />
+        ) : null}
+        {madeApp ? (
+          <Press onPress={() => onOpenApp(madeApp.id)} label={`Open ${madeApp.name}`} style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8, borderColor: t.border, backgroundColor: t.panel }]}>
+            <Text style={{ fontSize: 24 }}>{madeApp.icon}</Text>
+            <Text style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 16 }}>{madeApp.name}</Text>
+            <Text style={{ color: t.accent, fontWeight: "600" }}>Open</Text>
+          </Press>
         ) : null}
         {hasLayout ? (
           <Pressable onPress={() => onKeepLayout(message.id)} hitSlop={8} accessibilityRole="button">

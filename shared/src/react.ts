@@ -1,6 +1,6 @@
 // App state shared by the web and mobile apps: agents, crews, providers,
 // conversations, persistence, GitHub sync and running crews.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { applyRunEvent, runOnServer, type ServerSettings } from "./client";
 import type { FetchLike } from "./engine/adapter";
 import type { Approval } from "./connectors";
@@ -25,12 +25,15 @@ import {
 } from "./memory";
 import { DEFAULT_PROVIDERS, PRESET_AGENTS, dropBuiltInCrews, newId, normalizeAgent } from "./presets";
 import { addToInbox, progressText, readInbox, removeFromInbox, type Routine } from "./routines";
+import { MiniAppStore, type AppData } from "./apps/store";
+import type { MiniApp } from "./apps/spec";
 import type { Agent, ChatMessage, Conversation, Crew, Memory, Provider, RunEvent, RunRequest } from "./types";
 
 /** localStorage on web, AsyncStorage on mobile. */
 export interface KeyValueStorage {
   getItem(key: string): string | null | Promise<string | null>;
   setItem(key: string, value: string): void | Promise<void>;
+  removeItem?(key: string): void | Promise<void>;
 }
 
 /** "direct": call AI providers from this device. "server": go through a Crewbit server. */
@@ -142,6 +145,8 @@ export function useCrewbit(options: {
   watcher?: RunWatcher;
 }) {
   const { storage, fetch: fetchImpl } = options;
+  const [appStore] = useState(() => new MiniAppStore(storage));
+  const apps = useSyncExternalStore(appStore.subscribe, appStore.list, appStore.list);
   const [loaded, setLoaded] = useState(false);
   const [state, setState] = useState<PersistedState>(() => initialState(options.defaultRunMode, options.defaultServerUrl));
   const [runningId, setRunningId] = useState<string | null>(null);
@@ -474,6 +479,7 @@ export function useCrewbit(options: {
         } else {
           await runCrew(request, onEvent, controller.signal, fetchImpl, {
             ...runOptionsRef.current,
+            apps: appStore,
             confirm: (a) => {
               if (a.kind && allowedRef.current.has(`${convId}|${a.kind}`)) return Promise.resolve(true);
               const id = newId("ok");
@@ -513,7 +519,7 @@ export function useCrewbit(options: {
         }
       }
     },
-    [activeCrew, fetchImpl, lookForMemories, patchConversation, runningId, storage],
+    [activeCrew, appStore, fetchImpl, lookForMemories, patchConversation, runningId, storage],
   );
 
   const upsert = <T extends { id: string }>(list: T[], item: T) =>
@@ -537,6 +543,9 @@ export function useCrewbit(options: {
     /** Actions waiting for the user's OK, oldest first. */
     approvals,
     answerApproval,
+    /** Apps the user's agents built, and the store that keeps their data. */
+    apps,
+    appStore,
     memories: state.memories,
     memoryAsk: state.memoryPrefs.ask,
     setMemoryAsk: (ask: MemoryAsk) => {
@@ -628,9 +637,11 @@ export function useCrewbit(options: {
         providers: s.providers.map(({ apiKey: _k, ...p }) => p),
         conversations: s.conversations,
         memories: s.memories,
+        apps: appStore.dump(),
       };
     },
-    importData: (data: Partial<SyncData>) =>
+    importData: (data: Partial<SyncData> & { apps?: { app: MiniApp; data: AppData }[] }) => {
+      if (Array.isArray(data.apps)) void appStore.restore(data.apps).catch((err: Error) => setError(err.message));
       setState((s) => {
         const keys = new Map(s.providers.map((p) => [p.id, p.apiKey]));
         const convs = new Map(s.conversations.map((c) => [c.id, c]));
@@ -643,7 +654,8 @@ export function useCrewbit(options: {
           conversations: [...convs.values()].sort((a, b) => b.updatedAt - a.updatedAt),
           memories: [...s.memories, ...(data.memories ?? []).filter((m) => !s.memories.some((x) => x.id === m.id))],
         };
-      }),
+      });
+    },
   };
 }
 
