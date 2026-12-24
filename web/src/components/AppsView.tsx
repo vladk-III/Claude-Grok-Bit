@@ -171,7 +171,7 @@ function AppFrame({ mini, store, onProblem }: { mini: MiniApp; store: MiniAppSto
       stop();
     };
   }, [mini.id, store, html]);
-  return <iframe ref={ref} className="app-frame" title={mini.name} sandbox="allow-scripts allow-forms allow-modals" srcDoc={html} />;
+  return <iframe ref={ref} className="app-frame" title={mini.name} sandbox="allow-scripts allow-forms" srcDoc={html} />;
 }
 
 function EditApp({ mini, onSave, onUndo, onSaveFile, onDelete }: { mini: MiniApp; onSave(next: MiniApp): void; onUndo(): void; onSaveFile(): void; onDelete(): void }) {

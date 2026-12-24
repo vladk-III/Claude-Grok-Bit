@@ -184,26 +184,43 @@ const run = async (text: string, replies: string[], store: MiniAppStore, history
   return { asked, events, text: events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join("") };
 };
 
-test("a small model builds an app in two short steps, once per crew", async () => {
+test("a small model builds an app from one short design, once per crew", async () => {
   const store = new MiniAppStore(memory());
-  const r = await run("Build me an app to track my plants in €", ["NAME: Plants\nTABLE plants: name (text); price (money); watered (date)", "1, 4", "Add photos."], store, [], 2);
+  const r = await run("Build me an app to track my plants in €", ["NAME: Plants\nTABLE plants: name (text); price (money); watered (date)", "Add photos."], store, [], 2);
   assert.equal(store.list().length, 1);
   const app = store.list()[0];
   assert.equal(app.currency, "€");
   assert.ok(app.widgets.some((w) => w.kind === "total"));
   assert.equal(r.events.filter((e) => e.type === "app").length, 1);
-  assert.match(r.asked[2], /was just built/);
+  assert.match(r.asked[1], /was just built/);
+});
+
+test("our own ideas are built from their known design, without the model", async () => {
+  for (const idea of APP_IDEAS) {
+    const store = new MiniAppStore(memory());
+    const r = await run(buildRequest(idea.ask), [], store);
+    assert.equal(r.asked.length, 0, idea.name);
+    assert.ok(store.list()[0].widgets.length >= (idea.design.includes("INPUT") ? 1 : 2), idea.name);
+  }
+});
+
+test("a garbled design is asked for again", async () => {
+  const store = new MiniAppStore(memory());
+  const r = await run("Build me an app to track my cat's meals", ["NAME: Cat\nTABLE meals: text ets ets w (date)", "NAME: Cat\nTABLE meals: food (text); amount (text); date (date)"], store);
+  assert.equal(r.asked.length, 2);
+  assert.deepEqual(store.list()[0].tables[0].fields.map((f) => `${f.name} ${f.type}`), ["food text", "amount number", "date date"]);
 });
 
 test("asking for a chart only changes what's shown", async () => {
   const store = new MiniAppStore(memory());
   const app = spending();
   await store.save(app);
-  const r = await run("show a chart by category", ["6"], store, [{ role: "agent", text: "Built.", appId: app.id }]);
+  const r = await run("show a chart by category", [], store, [{ role: "agent", text: "Built.", appId: app.id }]);
   const now = store.get(app.id)!;
   assert.deepEqual(now.tables, app.tables);
   assert.deepEqual(now.widgets.map((w) => w.kind), ["chart", "list"]);
-  assert.match(r.asked[0], /Amount by category/);
+  assert.equal(r.asked.length, 0);
+  assert.equal((now.widgets[0] as { by: string }).by, "category");
   await run("remove the chart", [], store, [{ role: "agent", text: "Built.", appId: app.id }]);
   assert.deepEqual(store.get(app.id)!.widgets.map((w) => w.kind), ["list"]);
 });

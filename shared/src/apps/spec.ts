@@ -215,6 +215,7 @@ const emojiOf = (raw: string | undefined) => {
 };
 
 const ICONS: [RegExp, string][] = [
+  [/calcul|\btip\b|convert|split/, "🧮"],
   [/spend|expens|budget|money|bill|cost|invoice/, "💸"],
   [/habit|streak|routine/, "🔥"],
   [/workout|gym|exercise|training|lift/, "🏋️"],
@@ -275,6 +276,13 @@ export function possibleWidgets(tables: AppTable[]): Widget[] {
     const dated = fields.some((f) => f.type === "date");
     const groups = fields.filter((f) => f.type === "choice").slice(0, 2);
     for (const { name: field } of numbers) {
+      // Adding up body weights or ratings says nothing.
+      if (/weight|systolic|diastolic|sugar|pace|rating|mood|temperature|height|pressure|bpm|pulse|speed|score|age\b/.test(field)) {
+        out.push({ kind: "total", table, how: "latest", field, when: "all" }, { kind: "total", table, how: "average", field, when: "all" });
+        if (dated) out.push({ kind: "chart", table, how: "average", field, by: "day" }, { kind: "chart", table, how: "average", field, by: "month" });
+        for (const g of groups) out.push({ kind: "chart", table, how: "average", field, by: g.name });
+        continue;
+      }
       out.push({ kind: "total", table, how: "sum", field, when: dated ? "month" : "all" });
       if (dated) out.push({ kind: "total", table, how: "sum", field, when: "today" });
       out.push({ kind: "total", table, how: "average", field, when: "all" }, { kind: "total", table, how: "latest", field, when: "all" });
@@ -289,13 +297,6 @@ export function possibleWidgets(tables: AppTable[]): Widget[] {
     out.push({ kind: "form", table });
   }
   return out;
-}
-
-/** A sensible screen when nobody chose. */
-export function usualWidgets(tables: AppTable[]): Widget[] {
-  const all = possibleWidgets(tables);
-  const first = (kind: Widget["kind"], n: number) => all.filter((w) => w.kind === kind).slice(0, n);
-  return [...first("total", 2), ...first("timer", 1), ...first("chart", 1)];
 }
 
 const TYPE_WORD: Record<FieldType, string> = { text: "text", long: "long text", number: "number", money: "money", date: "date", yesno: "yes/no", choice: "choice" };

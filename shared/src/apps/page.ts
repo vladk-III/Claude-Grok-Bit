@@ -92,6 +92,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent-fill);flex
 .cb-tip{color:var(--muted);font-size:.87rem;min-height:1.4em;margin-bottom:4px;font-variant-numeric:tabular-nums}
 .cb-plot{display:block;width:100%;height:140px;touch-action:pan-y}
 .cb-axis{display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem;margin-top:4px}
+.cb-toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));margin:auto;width:fit-content;max-width:calc(100% - 32px);padding:12px 18px;border-radius:12px;background:var(--text);color:var(--bg);z-index:10;animation:cb-up .2s}
 .cb-sheet{position:fixed;inset:0;background:rgb(0 0 0/.45);display:flex;align-items:flex-end;justify-content:center;z-index:9;animation:cb-fade .18s}
 .cb-sheet>form{background:var(--panel);border-radius:18px 18px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:560px;max-height:92vh;overflow:auto;overscroll-behavior:contain;animation:cb-up .22s cubic-bezier(.2,0,0,1)}
 .cb-sheet h2{font-size:1.1rem;font-weight:600;margin:0 0 14px}
@@ -129,6 +130,9 @@ window.__receive=function(m){
   else if(m.type==="done"&&waiting[m.id]){ var w=waiting[m.id]; delete waiting[m.id]; if(m.error) w.no(new Error(m.error)); else w.ok(m.row||null); }
 };
 if(framed&&!shell) window.addEventListener("message",function(e){ if(e.source===parent&&e.data&&e.data.crewbit) window.__receive(e.data); });
+/* Pop-ups would block the whole of Crewbit, for ever if a page keeps opening them. */
+var tipEl; window.alert=function(t){ if(!tipEl){ tipEl=h("div",{className:"cb-toast",role:"status"}); document.body.appendChild(tipEl); } tipEl.textContent=String(t); tipEl.style.display=""; clearTimeout(tipEl.t); tipEl.t=setTimeout(function(){ tipEl.style.display="none"; },3500); };
+window.confirm=function(){ return true; }; window.prompt=function(q,d){ return d===undefined?"":d; };
 var told={}; function problem(text){ text=String(text).slice(0,300); if(told[text]||!framed) return; told[text]=1; post({crewbit:1,problem:text}); }
 window.addEventListener("error",function(e){ problem(e.message+(e.lineno?" (line "+e.lineno+")":"")); });
 window.addEventListener("unhandledrejection",function(e){ problem(e.reason&&e.reason.message||e.reason); });

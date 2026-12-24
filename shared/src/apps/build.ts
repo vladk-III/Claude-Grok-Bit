@@ -7,18 +7,18 @@ import type { ToolSpec } from "../connectors";
 import { clipMiddle } from "../engine/compact";
 import type { ChatLine } from "../engine/intent";
 import { afterEmptyThink, type GenerateRequest } from "../engine/scout";
-import { describeTable, inOrder, isNumeric, localDate, makeApp, possibleWidgets, usualWidgets, widgetTitle, withEdits, type AppDraft, type AppField, type AppTable, type MiniApp, type Row, type Widget } from "./spec";
+import { describeTable, inOrder, isNumeric, localDate, makeApp, possibleWidgets, widgetTitle, withEdits, type AppDraft, type AppField, type AppTable, type MiniApp, type Row, type Widget } from "./spec";
 import type { MiniAppStore } from "./store";
 
 /** Starting points offered to the user; the nearest one also shows a small model what a good design looks like. */
 export const APP_IDEAS: { icon: string; name: string; ask: string; words: RegExp; design: string }[] = [
   { icon: "💸", name: "Spending tracker", ask: "a spending tracker with categories and a monthly total", words: /spend|expens|budget|money|cost|bill/, design: "NAME: Spending\nTABLE expenses: what (text); amount (money); category (choice: Food/Home/Transport/Fun/Other); date (date)" },
   { icon: "🔥", name: "Habit tracker", ask: "a habit tracker where I log each habit I did today", words: /habit|streak|daily|routine|mood/, design: "NAME: Habits\nTABLE log: habit (choice: Exercise/Read/Water/Sleep early); date (date); note (text)" },
-  { icon: "🏋️", name: "Workout log", ask: "a workout log with exercise, sets, reps, weight and a progress chart", words: /workout|gym|exercise|fitness|lift|run|training/, design: "NAME: Workouts\nTABLE sets: exercise (text); reps (number); weight (number); date (date)" },
+  { icon: "🏋️", name: "Workout log", ask: "a workout log with exercise, sets, reps, weight and a progress chart", words: /workout|gym|exercise|fitness|lift|run|training/, design: "NAME: Workouts\nTABLE workouts: exercise (text); sets (number); reps (number); weight (number); date (date)" },
   { icon: "🛒", name: "Shopping list", ask: "a shopping list app with quantities and things to tick off", words: /shop|grocer|buy|pack/, design: "NAME: Shopping\nTABLE items: item (text); quantity (number); shop (text); bought (yes/no)" },
   { icon: "✅", name: "Task board", ask: "a task app with due dates and priorities", words: /task|to-?do|chore|project|homework|assignment/, design: "NAME: Tasks\nTABLE tasks: task (text); due (date); priority (choice: High/Medium/Low); done (yes/no)" },
   { icon: "🎓", name: "Study timer", ask: "a study timer that saves minutes per subject", words: /study|focus|timer|time|hours|practice|pomodoro/, design: "NAME: Study time\nTABLE sessions: subject (text); minutes (number); date (date)" },
-  { icon: "🧮", name: "Tip calculator", ask: "a tip calculator that splits the bill", words: /tip|calcul/, design: "" },
+  { icon: "🧮", name: "Tip calculator", ask: "a tip calculator that splits the bill", words: /tip|calcul/, design: "NAME: Tip calculator\nINPUT bill = 50\nINPUT tip percent = 15\nINPUT people = 2\nRESULT tip = bill * tip percent / 100\nRESULT total = bill + tip\nRESULT each pays = total / people" },
   { icon: "👥", name: "Client list", ask: "a client list with contact details and a log of jobs with prices", words: /client|customer|contact|business|invoice|job/, design: "NAME: Clients\nTABLE clients: name (text); phone (text); email (text); notes (long text)\nTABLE jobs: client (text); what (text); price (money); date (date); paid (yes/no)" },
 ];
 
@@ -113,7 +113,7 @@ const WIDGETS = z
 const HOW_PAGES_WORK =
   "Prefer the ready widgets: list (entries, with add, edit, delete, tick off and search), form (quick add), total, chart, timer, calc. " +
   "They are styled and wired already. Use `page` for anything else (games, quizzes, websites, special layouts): your own HTML, CSS and " +
-  "plain JavaScript in one piece. It runs with no internet: no external scripts, fonts, images or requests. Its data goes through " +
+  "plain JavaScript in one piece. It runs with no internet: no external scripts, fonts, images or requests, and no alert, confirm or prompt. Its data goes through " +
   "`crewbit.table(\"name\")`: .all() returns the entries, .add({field: value}), .update(id, {…}) and .remove(id) return promises, and " +
   "crewbit.onChange(fn) tells it when data changed. localStorage works too. Style with the CSS variables --bg, --panel, --panel-2, " +
   "--border, --text, --muted, --accent-fill (white text on it), so it fits light and dark. Make it work on a phone by touch.";
@@ -303,7 +303,7 @@ export function readDesign(raw: string): AppDraft {
   const results: { name: string; formula: string }[] = [];
   for (const line of plain(raw).split("\n").map((l) => l.replace(/^[\s*>-]+|\*\*/g, "").trim())) {
     const name = line.match(/^(?:APP )?NAME:\s*(.+)$/i)?.[1];
-    if (name) draft.name ??= name.replace(/\b\w/, (c) => c.toUpperCase());
+    if (name) draft.name ??= name.replace(/\b\w/, (c) => c.toUpperCase()).replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
     const table = line.match(/^TABLE\s+([^:]+):\s*(.+)$/i);
     if (table) {
       const fields = [...table[2].matchAll(/([^();,]+?)\s*\(([^)]*)\)/g)].map((m) => {
@@ -342,7 +342,7 @@ const CALC_EXAMPLE =
   "Example, for a tip calculator that splits the bill:\nNAME: Tip calculator\nINPUT bill = 50\nINPUT tip percent = 15\nINPUT people = 2\nRESULT tip = bill * tip percent / 100\nRESULT total = bill + tip\nRESULT each pays = total / people\n\nExample, for how many bags of gravel a path needs:\nNAME: Gravel\nINPUT length = 10\nINPUT width = 1\nINPUT depth = 0.05\nINPUT bag volume = 0.02\nRESULT volume = length * width * depth\nRESULT bags = ceil(volume / bag volume)";
 const PAGE_RULES =
   "You write one small, complete web page for a phone: HTML with a <style> and a <script>. Reply with only the code. Rules: plain JavaScript, no libraries, no links to the internet, no images " +
-  "(use emoji, CSS or canvas). Use localStorage to remember things. Colours: var(--bg), var(--panel), var(--text), var(--muted), and var(--accent-fill) for buttons with white text. " +
+  "(use emoji, CSS or canvas), no alert, confirm or prompt: write messages on the page. Use localStorage to remember things. Colours: var(--bg), var(--panel), var(--text), var(--muted), and var(--accent-fill) for buttons with white text. " +
   "Work by touch: big buttons, no keyboard needed. Keep it short and make sure every function you call exists.";
 
 const currencyIn = (text: string) => text.match(/[$€£¥₹₩₺₴₦₱฿₫]|\bR\$/)?.[0];
@@ -358,7 +358,7 @@ export async function performApp(ask: AppAsk, deps: BuildDeps): Promise<string |
 
   if (ask.do === "build") {
     deps.onStatus?.("Designing the app");
-    const app = ask.kind === "page" ? await designPage(request, deps) : ask.kind === "calc" ? await designCalc(request, short) : await designData(request, short, deps);
+    const app = ask.kind === "page" ? await designPage(request, deps) : ask.kind === "calc" ? await designCalc(request, short) : await designData(request, short);
     if (!app) return "I couldn't turn that into a working app. Try describing it in one sentence: what you want to enter, and what you want to see. A larger model also helps with unusual apps.";
     if (typeof app === "string") return app;
     access.built = app.id;
@@ -433,7 +433,7 @@ export function withoutDerived(tables: AppTable[], request: string): AppTable[] 
     const measured = t.fields.filter(isNumeric).length > 1;
     const derived = (f: AppField) =>
       !asked(f.name) &&
-      ((dated && /^(day|week|month|year|weekday)s?$/.test(f.name)) || ((measured || dated) && isNumeric(f) && /^((daily|weekly|monthly|yearly|grand|running|overall) )?(total|sum|average|count)s?( .*)?$/.test(f.name)));
+      ((dated && /^(day|week|month|year|weekday)s?$/.test(f.name)) || /\b(chart|graph)\b|unit$/.test(f.name) || ((measured || dated) && isNumeric(f) && /^((daily|weekly|monthly|yearly|grand|running|overall) )?(total|sum|average|count)s?( .*)?$/.test(f.name)));
     const kept = t.fields.filter((f) => !derived(f));
     return kept.length > 0 ? { ...t, fields: kept } : t;
   });
@@ -441,23 +441,33 @@ export function withoutDerived(tables: AppTable[], request: string): AppTable[] 
   return first ? [first, ...rest.filter((t) => !/^(total|summar|report|stat)/.test(t.name) && t.fields.some((f) => !first.fields.some((x) => x.name === f.name)))] : [];
 }
 
-async function designData(request: string, short: Short, deps: BuildDeps): Promise<MiniApp | null> {
+/** Always numbers, whatever type a small model gives them; only then can they be added up. */
+const MEASURES = /^(distance|duration|minutes|hours|reps|sets|weight|quantity|steps|calories|amount|age|height)$/;
+
+/** Small models sometimes garble a field ("text ets ets w"): then the design is asked for again. */
+const garbled = (name: string) => /^(text|number|money|date|choice|yes|table)\b ./.test(name) || /(^| )[b-hj-z]( |$)/.test(name) || /\b(\w+) \1\b/.test(name);
+const usable = (d: AppDraft) => !!d.tables?.some((t) => t.fields?.length) && !d.tables.some((t) => t.fields?.some((f) => garbled(f.name ?? "")));
+
+async function designData(request: string, short: Short): Promise<MiniApp | null> {
   const lower = request.toLowerCase();
-  const near = APP_IDEAS.find((x) => x.design && x.words.test(lower)) ?? NEUTRAL;
+  const near = APP_IDEAS.find((x) => x.design.includes("TABLE") && x.words.test(lower)) ?? NEUTRAL;
   const prompt = `Example, for ${near.ask}:\n${near.design}\n\nNow the user's app. They ask: ${request}`;
   const grammar = designGrammar(TWO_THINGS.test(lower) ? 2 : 1, 5);
-  let draft = readDesign(await short(DESIGN_RULES, prompt, grammar, 320));
-  if (!draft.tables?.some((t) => t.fields?.length)) draft = readDesign(await short(DESIGN_RULES, prompt, grammar, 320, 0.5));
+  // One of our own ideas, word for word: its design is known.
+  let draft = lower.includes(near.ask.toLowerCase()) && near !== NEUTRAL ? readDesign(near.design) : readDesign(await short(DESIGN_RULES, prompt, grammar, 320));
+  if (!usable(draft)) draft = readDesign(await short(DESIGN_RULES, prompt, grammar, 320, 0.5));
   // Still nothing usable: the nearest ready design, if the request is really about that.
-  if (!draft.tables?.some((t) => t.fields?.length)) {
+  if (!usable(draft)) {
     if (!near.words.test(lower)) return null;
     draft = readDesign(near.design);
   }
   // A list of categories called "category" with a category in each: they are entries.
-  const tables = withoutDerived(makeApp(draft).app.tables, request).map((t) => (t.fields.some((f) => f.name === t.name) ? { ...t, name: "entries" } : t));
+  const tables = withoutDerived(makeApp(draft).app.tables, request).map((t) => ({
+    name: t.fields.some((f) => f.name === t.name) ? "entries" : t.name,
+    fields: t.fields.map((f): AppField => (/^(text|long)$/.test(f.type) && MEASURES.test(f.name) ? { name: f.name, type: "number" } : f)),
+  }));
   if (tables.length === 0) return null;
-  deps.onStatus?.("Choosing what to show");
-  return makeApp({ ...draft, tables, widgets: (await chooseWidgets(request, tables, short)) as unknown as Record<string, unknown>[] }).app;
+  return makeApp({ ...draft, tables, widgets: widgetsFor(request, tables) as unknown as Record<string, unknown>[] }).app;
 }
 
 const PARTS = /\b(charts?|graphs?|totals?|averages?|timers?|forms?|counts?|sums?|widgets?)\b/i;
@@ -474,8 +484,10 @@ async function changeWidgets(request: string, app: MiniApp, short: Short): Promi
   const shown = new Set(app.widgets.map(widgetTitle));
   const from = (remove ? app.widgets : possibleWidgets(app.tables).filter((w) => !shown.has(widgetTitle(w)))).filter((w) => w.kind !== "list" && (kinds.length === 0 || kinds.includes(w.kind))).slice(0, 24);
   if (from.length === 0) return app.widgets;
-  let picked = from.slice(0, 1);
-  if (from.length > 1) {
+  const best = byFit(from, request);
+  let picked = [best[0].w];
+  // The words point to none: the model picks by number.
+  if (best.length > 1 && best[0].n === 0) {
     const reply = await short(
       `Which part does the user want to ${remove ? "remove" : "add"}? Reply with its number and nothing else.`,
       `The user: ${request}\n\nParts:\n${from.map((w, i) => `${i + 1}. ${widgetTitle(w)}`).join("\n")}\n\nNumber:`,
@@ -487,27 +499,30 @@ async function changeWidgets(request: string, app: MiniApp, short: Short): Promi
   return remove ? app.widgets.filter((w) => !picked.includes(w)) : [...app.widgets, ...picked];
 }
 
-/** The model picks from the widgets that can work with these tables, by number. */
-async function chooseWidgets(request: string, tables: AppTable[], short: Short): Promise<Widget[]> {
-  const lists: Widget[] = tables.map((t) => ({ kind: "list", table: t.name }));
-  const all = possibleWidgets(tables).filter((w) => w.kind !== "form" || /\bform\b/i.test(request)).slice(0, 24);
-  if (all.length === 0) return lists;
-  const numbers = all.map((_, i) => `"${i + 1}"`).join(" | ");
-  const reply = await short(
-    "You choose what an app shows above its list of entries. Reply with the numbers of the 2 or 3 most useful parts, separated by commas, and nothing else. Always include what the user asks to see. Averages suit weights, ratings and prices; sums suit money, minutes and amounts.",
-    `The app: ${tables.map(describeTable).join(" | ")}\nThe user asked: ${request}\n\nParts:\n${all.map((w, i) => `${i + 1}. ${w.kind === "total" ? "Number: " : w.kind === "chart" ? "Chart: " : ""}${widgetTitle(w)}`).join("\n")}\n\nNumbers:`,
-    `root ::= n (", " n){0,2}\nn ::= ${numbers}\n`,
-    24,
-  );
-  const picked = [...new Set((plain(reply).match(/\d+/g) ?? []).map(Number))].flatMap((n) => all[n - 1] ?? []).slice(0, 5);
-  // A chart the user asked for is never left out.
-  const chart = all.find((w) => w.kind === "chart");
-  if (chart && picked.length > 0 && /\b(chart|graph|progress|trend|over time)\b/i.test(request) && !picked.some((w) => w.kind === "chart")) picked.push(chart);
-  const chosen = picked.length > 0 ? picked : usualWidgets(tables);
-  return inOrder([...chosen, ...lists]);
+/** How well a part fits the user's words; "categories" matches "category", "monthly" matches "month". */
+function fit(w: Widget, request: string): number {
+  const stems = (t: string) => new Set((t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((x) => !/^(this|total|the|and|with|chart|show|app|add)$/.test(x)).map((x) => x.slice(0, 5).replace(/s$/, "")));
+  const said = stems(request);
+  return [...stems(widgetTitle(w))].filter((x) => said.has(x)).length;
+}
+const byFit = (widgets: Widget[], request: string) => widgets.map((w) => ({ w, n: fit(w, request) })).sort((a, b) => b.n - a.n);
+
+/** The first screen: what the user's words point to, or else the most useful parts. */
+function widgetsFor(request: string, tables: AppTable[]): Widget[] {
+  const all = byFit(possibleWidgets(tables), request).map((x) => x.w);
+  const some = (kind: Widget["kind"], n: number) => all.filter((w) => w.kind === kind).slice(0, n);
+  return inOrder([
+    ...some("total", 2),
+    ...some("chart", 1),
+    ...some("timer", /\b(timer|stopwatch|time|minutes)\b/i.test(request) ? 1 : 0),
+    ...some("form", /\bform\b/i.test(request) ? 1 : 0),
+    ...tables.map((t): Widget => ({ kind: "list", table: t.name })),
+  ]);
 }
 
 async function designCalc(request: string, short: Short, base?: MiniApp): Promise<MiniApp | null> {
+  const idea = APP_IDEAS.find((x) => x.design.includes("INPUT") && request.toLowerCase().includes(x.ask));
+  if (idea && !base) return makeApp(readDesign(idea.design)).app;
   let note = "";
   for (const temperature of [0, 0.5]) {
     const draft = readDesign(await short(CALC_RULES, `${CALC_EXAMPLE}\n\nNow the user's calculator. They ask: ${request}${note}`, CALC_GRAMMAR, 320, temperature));
