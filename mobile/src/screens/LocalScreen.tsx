@@ -39,7 +39,7 @@ export function LocalScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   if (helperOnly && helper) {
     return (
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
-        <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Local AI</Text>
+        <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Local AI</Text>
         <Text style={{ color: t.muted }}>
           Lend this {thisDevice} to your Android phone, so together they can run a model too big for the phone alone. You
           chat on the Android phone.
@@ -51,7 +51,7 @@ export function LocalScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   if (!llamaSupported()) {
     return (
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-        <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Local AI</Text>
+        <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Local AI</Text>
         <Text style={{ color: t.muted }}>
           On-device models and the phone cluster need the Crewbit Android app on a 64-bit phone (see Get the app on the
           website). {llama?.nativeError() ? `Engine error: ${llama.nativeError()}` : ""}
@@ -61,7 +61,7 @@ export function LocalScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   }
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Local AI</Text>
+      <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Local AI</Text>
       <Text style={{ color: t.muted }}>
         Run open models from Hugging Face on this phone: private, free and offline. Join phones together to run models
         too big for one.
@@ -75,8 +75,8 @@ export function LocalScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const t = useTheme();
   return (
-    <View style={{ padding: 14, gap: 10, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
-      <Text style={{ color: t.text, fontSize: 18, fontWeight: "700" }}>{title}</Text>
+    <View style={{ padding: 16, gap: 10, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+      <Text style={{ color: t.text, fontSize: 18, fontWeight: "600" }}>{title}</Text>
       {children}
     </View>
   );
@@ -230,7 +230,7 @@ function Models({ app }: { app: CrewbitState }) {
         a third of the phone's memory run well; bigger ones need the cluster below. Download on Wi-Fi.
       </Note>
 
-      {models.length > 0 && <Text style={{ color: t.text, fontWeight: "700" }}>Downloaded</Text>}
+      {models.length > 0 && <Text style={{ color: t.text, fontWeight: "600" }}>Downloaded</Text>}
       {models.map((m) => (
         <View key={m.file} style={{ gap: 6, paddingVertical: 6, borderTopWidth: 1, borderColor: t.border }}>
           <Text style={{ color: t.text }} numberOfLines={1}>
@@ -248,11 +248,11 @@ function Models({ app }: { app: CrewbitState }) {
         <Button title={`Delete all models (${gb(used)})`} kind="danger" onPress={confirmDeleteAll} />
       )}
 
-      <Text style={{ color: t.text, fontWeight: "700", marginTop: 4 }}>Suggested</Text>
+      <Text style={{ color: t.text, fontWeight: "600", marginTop: 4 }}>Suggested</Text>
       {SUGGESTED_GGUF.map(choiceRow)}
       {busy && <Button title="Cancel download" kind="danger" onPress={() => void cancelDownload()} />}
 
-      <Text style={{ color: t.text, fontWeight: "700", marginTop: 4 }}>Search Hugging Face</Text>
+      <Text style={{ color: t.text, fontWeight: "600", marginTop: 4 }}>Search Hugging Face</Text>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1 }}>
           <Input value={query} onChangeText={setQuery} placeholder="e.g. qwen, llama, gemma, mistral" autoCapitalize="none" onSubmitEditing={() => void searchGguf(query).then(setResults, (e) => setStatus(String(e)))} />
@@ -273,7 +273,7 @@ function Models({ app }: { app: CrewbitState }) {
           </Pressable>
         ))
       )}
-      {status ? <Note color={/^✓/.test(status) ? "#10b981" : t.accent}>{status}</Note> : null}
+      {status ? <Note color={/^✓/.test(status) ? t.ok : t.accent}>{status}</Note> : null}
     </Section>
   );
 }
@@ -325,13 +325,13 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
               flex: 1,
               padding: 12,
               borderRadius: 10,
-              borderWidth: 2,
+              borderWidth: 1,
               alignItems: "center",
-              borderColor: role === id ? t.accent : t.border,
-              backgroundColor: role === id ? "#f9731619" : t.panel2,
+              borderColor: role === id ? "transparent" : t.border,
+              backgroundColor: role === id ? t.accentSoft : t.panel2,
             }}
           >
-            <Text style={{ color: t.text, fontWeight: "700", fontSize: 13 }}>{label}</Text>
+            <Text style={{ color: t.text, fontWeight: "600", fontSize: 13 }}>{label}</Text>
           </Pressable>
         ))}
       </View>
@@ -370,7 +370,7 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
         <>
           {sharing || net?.role === "helper" ? (
             <View style={{ gap: 6, padding: 12, borderRadius: 12, backgroundColor: t.panel2 }}>
-              <Text style={{ color: "#10b981", fontWeight: "700" }}>
+              <Text style={{ color: t.ok, fontWeight: "600" }}>
                 {worker?.state === "paused"
                   ? "Paused until this phone is charging"
                   : net?.needsWifi
@@ -386,7 +386,7 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
               {net?.needsWifi && (
                 <>
                   <Text style={{ color: t.text }}>
-                    1. Open Settings → Wi-Fi and tap <Text style={{ fontWeight: "700" }}>{net.networkName}</Text>.{"\n"}
+                    1. Open Settings → Wi-Fi and tap <Text style={{ fontWeight: "600" }}>{net.networkName}</Text>.{"\n"}
                     2. Paste the password (it's already copied).{"\n"}
                     3. Come back to Crewbit. It links by itself.
                   </Text>
@@ -404,7 +404,7 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
                 <>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <Text style={{ flex: 1, color: t.text }}>Help overnight, with the screen locked</Text>
-                    <Switch value={!!worker?.overnight} onValueChange={setOvernight} trackColor={{ true: t.accent }} accessibilityLabel="Help overnight" />
+                    <Switch value={!!worker?.overnight} onValueChange={setOvernight} trackColor={{ true: t.accentFill }} accessibilityLabel="Help overnight" />
                   </View>
                   <Note>
                     {worker?.overnight
@@ -432,7 +432,7 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
           )}
         </>
       )}
-      {status ? <Note color={/^✓/.test(status) ? "#10b981" : t.accent}>{status}</Note> : null}
+      {status ? <Note color={/^✓/.test(status) ? t.ok : t.accent}>{status}</Note> : null}
     </Section>
   );
 }

@@ -30,7 +30,7 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Routines</Text>
+      <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Routines</Text>
       <Text style={{ color: t.muted }}>
         Your agents look things up on their own and have one report ready at the time you pick.
       </Text>
@@ -39,8 +39,8 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
         <Text style={{ color: t.muted, fontSize: 13 }}>This device can't start apps by itself, so routines run when you open Crewbit.</Text>
       )}
       {runsInBackground && battery === false && app.routines.length > 0 && (
-        <Pressable onPress={() => llama!.requestBatteryUnrestricted()} style={{ padding: 12, borderRadius: 10, backgroundColor: "#f9731620" }}>
-          <Text style={{ color: t.accent }}>Tap to allow unrestricted battery use, so Android doesn't hold your routines back.</Text>
+        <Pressable onPress={() => llama!.requestBatteryUnrestricted()} style={{ padding: 12, borderRadius: 10, backgroundColor: t.warnSoft }}>
+          <Text style={{ color: t.warn }}>Tap to allow unrestricted battery use, so Android doesn't hold your routines back.</Text>
         </Pressable>
       )}
       {app.routines.map((r) => {
@@ -52,14 +52,14 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           <Pressable
             key={r.id}
             onPress={() => setEditing(r)}
-            style={{ padding: 14, gap: 6, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}
+            style={{ padding: 16, gap: 6, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}
           >
             <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Text style={{ flex: 1, color: t.text, fontWeight: "700", fontSize: 16 }}>{r.name}</Text>
+              <Text style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 16 }}>{r.name}</Text>
               <Switch
                 value={r.enabled}
                 onValueChange={(enabled) => app.saveRoutine({ ...r, enabled, updatedAt: Date.now() })}
-                trackColor={{ true: t.accent }}
+                trackColor={{ true: t.accentFill }}
                 accessibilityLabel={`${r.name} on`}
               />
             </View>
@@ -120,7 +120,7 @@ function RoutineEditor({ app, initial, onDone }: { app: CrewbitState; initial: R
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-      <Text style={{ color: t.text, fontSize: 22, fontWeight: "700", marginBottom: 16 }}>Edit {initial.name}</Text>
+      <Text style={{ color: t.text, fontSize: 22, fontWeight: "600", marginBottom: 16 }}>Edit {initial.name}</Text>
       <Field label="Name">
         <Input value={r.name} onChangeText={(name) => setR({ ...r, name })} />
       </Field>

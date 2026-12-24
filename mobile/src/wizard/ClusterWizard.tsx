@@ -102,10 +102,10 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
               <PrivateNetwork c={c} />
             ) : (
               <>
-                <Text style={{ color: t.text, fontWeight: "700" }}>Add a phone</Text>
+                <Text style={{ color: t.text, fontWeight: "600" }}>Add a phone</Text>
                 <Note>On that phone: Crewbit → Local AI → Let this phone help another one. Then scan this code.</Note>
                 <WifiCode c={c} />
-                <Text style={{ color: t.text, fontWeight: "700" }}>Add a computer</Text>
+                <Text style={{ color: t.text, fontWeight: "600" }}>Add a computer</Text>
                 <FindHelpers c={c} />
               </>
             )}
@@ -136,7 +136,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
           <>
             <PhoneChecks charging />
             {link === "private" && <Note color={t.accent}>The private network ends when Crewbit closes on a phone. For helping overnight, go back and choose home Wi-Fi.</Note>}
-            <Text style={{ color: t.text, fontWeight: "700" }}>On each helper</Text>
+            <Text style={{ color: t.text, fontWeight: "600" }}>On each helper</Text>
             <Note>📱 Android phone: choose "Overnight" in its setup, plug it in, then lock it.</Note>
             <Note>💻 Computer: leave the Crewbit Helper window open. It keeps the computer awake; you can lock it. Laptop: plugged in, lid open.</Note>
             <Note>iPhone and iPad can't help while locked: iOS pauses apps then.</Note>
@@ -147,7 +147,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
           <>
             <HelperList c={c} />
             <Button title="Test it now" disabled={!!test && test.ok === undefined} onPress={() => void tryIt()} />
-            {test && <Note color={test.ok ? "#10b981" : test.ok === false ? t.danger : undefined}>{test.text}</Note>}
+            {test && <Note color={test.ok ? t.ok : test.ok === false ? t.danger : undefined}>{test.text}</Note>}
             <Note>To have it work at night, make a routine and pick the agent that uses {nameOf(model ?? "")}.</Note>
           </>
         );
@@ -180,7 +180,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
         );
       case "join":
         return c.sharing ? (
-          <Text style={{ color: "#10b981", fontWeight: "700" }}>✓ This phone is sharing.</Text>
+          <Text style={{ color: t.ok, fontWeight: "600" }}>✓ This phone is sharing.</Text>
         ) : (
           <>
             <ScanCode c={c} />
@@ -190,7 +190,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
       default:
         return (
           <>
-            <Note color="#10b981">✓ {c.worker?.peer ? `Helping ${c.worker.peer}` : "Ready. It starts helping when the main phone loads a model."}</Note>
+            <Note color={t.ok}>✓ {c.worker?.peer ? `Helping ${c.worker.peer}` : "Ready. It starts helping when the main phone loads a model."}</Note>
             <PhoneChecks charging={when === "night"} />
             {when === "night" ? (
               <Note>You can lock this phone now. It also carries on after a restart. To stop, use the button in its notification or under Local AI.</Note>
@@ -215,7 +215,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button title="Done" onPress={onDone} />
             <View style={{ flex: 1 }}>
-              <Button title="💬 Chat with it" kind="primary" onPress={chat} />
+              <Button title="Chat with it" kind="primary" onPress={chat} />
             </View>
           </View>
         ) : (
@@ -224,7 +224,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
       }
     >
       {content()}
-      {c.status ? <Note color={/^✓/.test(c.status) ? "#10b981" : t.accent}>{c.status}</Note> : null}
+      {c.status ? <Note color={/^✓/.test(c.status) ? t.ok : t.accent}>{c.status}</Note> : null}
     </Wizard>
   );
 }

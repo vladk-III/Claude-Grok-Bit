@@ -5,6 +5,7 @@ import { ChatView } from "../components/ChatView";
 import { ComputerView } from "../components/ComputerView";
 import { CrewsView } from "../components/CrewsView";
 import { GetAppView } from "../components/GetAppView";
+import { Icon } from "../components/Icon";
 import { SettingsView } from "../components/SettingsView";
 import { SyncBadge, initialTab, type Intent, type Nav, type Tab } from "./common";
 
@@ -28,16 +29,16 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
     <div className="layout">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">⚡</span> Crewbit
+          <span className="brand-mark"><Icon name="bolt" size={18} fill /></span> Crewbit
         </div>
         <button
-          className="btn primary wide"
+          className="btn wide new-chat"
           onClick={() => {
             app.newConversation();
             setTab("chat");
           }}
         >
-          + New chat
+          <Icon name="compose" size={18} /> New chat
         </button>
         <div className="quick-row">
           <button className="btn" onClick={() => nav.go("agents", { kind: "new-agent" })}>
@@ -62,12 +63,13 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
               <button
                 className="icon-btn"
                 title="Delete chat"
+                aria-label={`Delete ${c.title}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (confirm(`Delete "${c.title}"?`)) app.deleteConversation(c.id);
                 }}
               >
-                ×
+                <Icon name="close" size={16} />
               </button>
             </div>
           ))}
@@ -75,19 +77,19 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
         <SyncBadge app={app} />
         <div className="side-nav">
           <button className={tab === "agents" ? "active" : ""} onClick={() => setTab("agents")}>
-            🤖 Agents <span className="count">{app.agents.length}</span>
+            <Icon name="agents" /> Agents <span className="count">{app.agents.length}</span>
           </button>
           <button className={tab === "crews" ? "active" : ""} onClick={() => setTab("crews")}>
-            👥 Crews <span className="count">{app.crews.length}</span>
+            <Icon name="crews" /> Crews <span className="count">{app.crews.length}</span>
           </button>
           <button className={tab === "computer" ? "active" : ""} onClick={() => setTab("computer")}>
-            💻 This computer + phones
+            <Icon name="computer" /> This computer + phones
           </button>
           <button className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}>
-            ⚙️ Settings
+            <Icon name="settings" /> Settings
           </button>
           <button className={tab === "get-app" ? "active" : ""} onClick={() => setTab("get-app")}>
-            📲 Get the app
+            <Icon name="download" /> Get the app
           </button>
         </div>
       </aside>

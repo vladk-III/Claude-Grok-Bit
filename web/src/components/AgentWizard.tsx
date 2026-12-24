@@ -26,6 +26,7 @@ import {
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedModels } from "../local/runtime";
 import { Wizard } from "./Wizard";
+import { tint } from "./Icon";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -93,7 +94,7 @@ export function AgentWizard({
                 className={`pick-card ${role === r.id ? "selected" : ""}`}
                 onClick={() => pickRole(r.id)}
               >
-                <span className="avatar" style={{ background: r.color }}>
+                <span className="avatar" style={tint(r.color)}>
                   {r.emoji}
                 </span>
                 <span>
@@ -298,7 +299,7 @@ export function AgentWizard({
         return (
           <>
             <div className="review-card">
-              <span className="avatar lg" style={{ background: a.color }}>
+              <span className="avatar lg" style={tint(a.color)}>
                 {a.emoji}
               </span>
               <div>
@@ -410,14 +411,14 @@ export function AgentCreated({
 }) {
   return (
     <div className="page wizard done-panel">
-      <span className="avatar xl" style={{ background: agent.color }}>
+      <span className="avatar xl" style={tint(agent.color)}>
         {agent.emoji}
       </span>
       <h2>{agent.name} is ready</h2>
       <p className="muted">What next?</p>
       <div className="done-actions">
         <button className="btn primary lg" onClick={onChat}>
-          💬 Chat with {agent.name}
+          Chat with {agent.name}
         </button>
         <button className="btn lg" onClick={onCrew}>
           👥 Put {agent.name} in a crew

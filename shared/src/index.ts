@@ -18,3 +18,4 @@ export * from "./connect";
 export * from "./memory";
 export * from "./accounts";
 export { isPerson } from "./engine/personal";
+export * from "./icons";

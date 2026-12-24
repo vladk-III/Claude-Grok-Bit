@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { connectorOffer, connectorsFor, providerNeedsKey, withConnector } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { useConnectors } from "../connectors/context";
 import type { Nav } from "../shells/common";
+import { Icon } from "./Icon";
 import { MemoryCard } from "./Memory";
 import { MessageBubble } from "./MessageBubble";
 
@@ -56,16 +57,35 @@ export function ChatView({
         )
       : [];
 
-  // Keep the newest message in view while streaming.
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 200) el.scrollTop = el.scrollHeight;
+  // Follow the reply as it grows, until the user scrolls up to read; back at the end, follow again.
+  const follow = useRef(true);
+  const lastTop = useRef(0);
+  const [away, setAway] = useState(false);
+  const toEnd = (behavior: ScrollBehavior = "instant") => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior });
+  const onScroll = () => {
+    const el = scrollRef.current!;
+    const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (left < 60) follow.current = true;
+    else if (el.scrollTop < lastTop.current - 2) follow.current = false;
+    lastTop.current = el.scrollTop;
+    setAway(!follow.current && left > 200);
+  };
+  const chatId = app.active?.id;
+  useLayoutEffect(() => {
+    follow.current = true;
+    lastTop.current = 0;
+    setAway(false);
+    toEnd();
+  }, [chatId]);
+  useLayoutEffect(() => {
+    if (follow.current) toEnd();
   }, [messages]);
 
   const submit = () => {
     if (!draft.trim() || app.running) return;
     // Nobody to answer yet: set that up first, then come back to this message.
     if (!crew && nav) return nav.go("crews", { kind: "new-crew", draft });
+    follow.current = true;
     void app.send(draft);
     setDraft("");
     // On phones, close the keyboard so the reply has the whole screen.
@@ -94,7 +114,7 @@ export function ChatView({
           ))}
           {nav && (
             <button className="m-crew add" onClick={() => nav.go("crews", { kind: "new-crew" })}>
-              ＋ New crew
+              New crew
             </button>
           )}
         </div>
@@ -116,7 +136,7 @@ export function ChatView({
         {crew && (
           <span className="crew-members">
             {crew.agentIds.map((id) => agentsById.get(id)).filter(Boolean).map((a) => (
-              <span key={a!.id} className="chip" style={{ borderColor: a!.color }}>
+              <span key={a!.id} className="chip">
                 {a!.emoji} {a!.name}
               </span>
             ))}
@@ -134,10 +154,11 @@ export function ChatView({
       </div>
       )}
 
-      <div className="messages" ref={scrollRef}>
+      <div className="messages-wrap">
+      <div className="messages" ref={scrollRef} onScroll={onScroll}>
         {messages.length === 0 && (
           <div className="empty">
-            <div className="empty-mark">⚡</div>
+            <div className="empty-mark"><Icon name="bolt" size={30} fill /></div>
             <h2>What's on your mind?</h2>
             <p className="muted">
               {crew ? (
@@ -150,24 +171,15 @@ export function ChatView({
             </p>
             {nav && (
               <div className="quick-start">
-                {crew && (
-                  <button className="quick-card primary" onClick={() => inputRef.current?.focus()}>
-                    <span className="quick-icon">💬</span>
-                    <span>
-                      <strong>Ask {crew.name}</strong>
-                      <span className="small">Start typing</span>
-                    </span>
-                  </button>
-                )}
                 <button className={`quick-card ${crew ? "" : "primary"}`} onClick={() => nav.go("crews", { kind: "new-crew", draft })}>
-                  <span className="quick-icon">👥</span>
+                  <span className="quick-icon"><Icon name="crews" /></span>
                   <span>
                     <strong>{crew ? "Build a crew" : "Set up your first crew"}</strong>
                     <span className="small muted">From a suggestion, or your own</span>
                   </span>
                 </button>
                 <button className="quick-card" onClick={() => nav.go("agents", { kind: "new-agent" })}>
-                  <span className="quick-icon">🤖</span>
+                  <span className="quick-icon"><Icon name="agents" /></span>
                   <span>
                     <strong>Create an agent</strong>
                     <span className="small muted">Your own persona</span>
@@ -193,6 +205,12 @@ export function ChatView({
             <span />
           </div>
         )}
+      </div>
+      {away && (
+        <button className="to-end" aria-label="Go to the newest message" onClick={() => toEnd("smooth")}>
+          <Icon name="down" size={18} />
+        </button>
+      )}
       </div>
 
       {googleExpired && (
@@ -285,8 +303,7 @@ export function ChatView({
             onTypingChange?.(true);
             // Once the keyboard is up, show the newest message just above the box.
             setTimeout(() => {
-              const el = scrollRef.current;
-              if (el) el.scrollTop = el.scrollHeight;
+              if (follow.current) toEnd("smooth");
               inputRef.current?.scrollIntoView({ block: "nearest" });
             }, 350);
           }}
@@ -300,14 +317,14 @@ export function ChatView({
           }}
         />
         {app.running ? (
-          <button type="button" className="btn danger" onClick={app.stop}>
-            Stop
+          <button type="button" className="btn send stop" aria-label="Stop" title="Stop" onClick={app.stop}>
+            <Icon name="stop" fill />
           </button>
         ) : (
           // Keeps the box focused until the tap is done; otherwise the keyboard closes
           // first, the button moves away and the message isn't sent.
-          <button type="submit" className="btn primary" disabled={!draft.trim()} onMouseDown={(e) => e.preventDefault()}>
-            Send
+          <button type="submit" className="btn primary send" aria-label="Send" title="Send" disabled={!draft.trim()} onMouseDown={(e) => e.preventDefault()}>
+            <Icon name="send" />
           </button>
         )}
       </form>

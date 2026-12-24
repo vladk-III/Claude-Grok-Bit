@@ -29,7 +29,7 @@ export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; na
   }, [nav]);
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Settings</Text>
+      <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Settings</Text>
       {connectFirst && <ConnectorsSection app={app} connectors={connectors} />}
       <Providers app={app} />
       <MemorySection app={app} />
@@ -54,16 +54,16 @@ export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; na
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   const t = useTheme();
   return (
-    <View style={{ padding: 14, gap: 10, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
-      <Text style={{ color: t.text, fontSize: 18, fontWeight: "700" }}>{title}</Text>
+    <View style={{ padding: 18, gap: 12, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+      <Text style={{ color: t.text, fontSize: 17, fontWeight: "600" }}>{title}</Text>
       {children}
     </View>
   );
 }
 
-export function Note({ children, color }: { children: ReactNode; color?: string }) {
+export function Note({ children, color, ok }: { children: ReactNode; color?: string; ok?: boolean }) {
   const t = useTheme();
-  return <Text style={{ color: color ?? t.muted, fontSize: 13 }}>{children}</Text>;
+  return <Text style={{ color: ok ? t.ok : color ?? t.muted, fontSize: 13, lineHeight: 19 }}>{children}</Text>;
 }
 
 // ---------------------------------------------------------------------------
@@ -85,7 +85,7 @@ function Providers({ app }: { app: CrewbitState }) {
           style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, borderTopWidth: 1, borderColor: t.border }}
         >
           <Text style={{ color: t.text, flex: 1 }}>{p.name}</Text>
-          <Text style={{ color: p.apiKey || p.kind === "local" ? "#10b981" : t.accent, fontSize: 13 }}>{p.kind === "local" ? "on this phone" : p.apiKey ? "✓ key set" : "no key"}</Text>
+          <Text style={{ color: p.apiKey || p.kind === "local" ? t.ok : t.warn, fontSize: 13 }}>{p.kind === "local" ? "on this phone" : p.apiKey ? "✓ key set" : "no key"}</Text>
         </Pressable>
       ))}
       {adding ? (
@@ -206,7 +206,7 @@ function GitHubSync({ app }: { app: CrewbitState }) {
         return;
       }
       app.setGitHub({ ...gh, enabled: true });
-      setStatus({ text: `✓ Connected to private repo ${gh.repo}.`, color: "#10b981" });
+      setStatus({ text: `✓ Connected to private repo ${gh.repo}.`, color: t.ok });
     } catch (err) {
       setStatus({ text: err instanceof Error ? err.message : String(err), color: t.danger });
     }
@@ -311,7 +311,7 @@ function WebResearch() {
   const service = SEARCH_SERVICES.find((s) => s.id === cfg.search)!;
   const keyField = KEY_FIELD[cfg.search];
   return (
-    <Section title="🌐 Web & research">
+    <Section title="Web & research">
       <Note>
         Agents with "Search the web" on can search the internet and read pages. Agents with 📚 Research papers &
         Wikipedia can search 250M+ scholarly papers and Wikipedia. Both work with no setup. Claude agents use

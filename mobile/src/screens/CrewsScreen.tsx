@@ -58,16 +58,16 @@ export function CrewsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Crews</Text>
+      <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Crews</Text>
       <Text style={{ color: t.muted }}>Pair agents together to research, debate and fact-check.</Text>
       <CreateCard title="New crew" subtitle="Start from a suggestion or build your own" onPress={() => setWizard({ agentIds: [] })} />
       {app.crews.map((c) => (
         <Pressable
           key={c.id}
           onPress={() => setEditing(c)}
-          style={{ padding: 14, gap: 6, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}
+          style={{ padding: 16, gap: 6, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}
         >
-          <Text style={{ color: t.text, fontWeight: "700", fontSize: 16 }}>{c.name}</Text>
+          <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{c.name}</Text>
           <Text style={{ color: t.muted }}>
             {c.agentIds.map((id) => agentsById.get(id)).filter(Boolean).map((a) => `${a!.emoji} ${a!.name}`).join("  ·  ")}
           </Text>
@@ -78,7 +78,7 @@ export function CrewsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           </Text>
           <View style={{ alignSelf: "flex-end" }}>
             <Button
-              title="💬 Chat"
+              title="Chat"
               kind="primary"
               onPress={() => {
                 app.newConversation(c.id);
@@ -113,7 +113,7 @@ function CrewEditor({
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-      <Text style={{ color: t.text, fontSize: 22, fontWeight: "700", marginBottom: 16 }}>
+      <Text style={{ color: t.text, fontSize: 22, fontWeight: "600", marginBottom: 16 }}>
         {isNew ? "New crew" : `Edit ${initial.name}`}
       </Text>
       <Field label="Name">

@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
+import type { IconName } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
 import { ChatView } from "../components/ChatView";
 import { CrewsView } from "../components/CrewsView";
 import { GetAppView } from "../components/GetAppView";
+import { Icon } from "../components/Icon";
 import { SettingsView } from "../components/SettingsView";
 import { isInstalled } from "../install";
 import { SyncBadge, initialTab, type Intent, type Nav, type Tab } from "./common";
 
-const ALL_TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "chat", label: "Chat", icon: "💬" },
-  { id: "agents", label: "Agents", icon: "🤖" },
-  { id: "crews", label: "Crews", icon: "👥" },
-  { id: "settings", label: "Settings", icon: "⚙️" },
-  { id: "get-app", label: "Get app", icon: "📲" },
+const ALL_TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "chat", label: "Chat", icon: "chat" },
+  { id: "agents", label: "Agents", icon: "agents" },
+  { id: "crews", label: "Crews", icon: "crews" },
+  { id: "settings", label: "Settings", icon: "settings" },
+  { id: "get-app", label: "Get app", icon: "download" },
 ];
 // Once installed, the "Get app" tab has done its job.
 const TABS = isInstalled() ? ALL_TABS.filter((t) => t.id !== "get-app") : ALL_TABS;
@@ -46,16 +48,16 @@ export function MobileShell({ app }: { app: CrewbitState }) {
       <header className="m-header">
         {tab === "chat" ? (
           <button className="m-icon" aria-label="Your chats" onClick={() => setChatsOpen(true)}>
-            ☰
+            <Icon name="menu" size={22} />
           </button>
         ) : (
-          <span className="m-brand">⚡</span>
+          <span className="m-brand"><Icon name="bolt" size={18} fill /></span>
         )}
         <h1 className="m-title">{title}</h1>
         <SyncBadge app={app} compact />
         {tab === "chat" && (
           <button className="m-icon accent" aria-label="New chat" onClick={() => app.newConversation()}>
-            ＋
+            <Icon name="compose" size={22} />
           </button>
         )}
       </header>
@@ -73,8 +75,8 @@ export function MobileShell({ app }: { app: CrewbitState }) {
       {!typing && (
         <nav className="m-tabs">
           {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>
-              <span className="m-tab-icon">{t.icon}</span>
+            <button key={t.id} className={tab === t.id ? "active" : ""} aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}>
+              <Icon name={t.icon} size={22} />
               <span>{t.label}</span>
             </button>
           ))}
@@ -96,7 +98,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
               setChatsOpen(false);
             }}
           >
-            ＋ New chat
+            New chat
           </button>
           <div className="m-list">
             {app.conversations.length === 0 && <p className="muted m-pad">No chats yet.</p>}
@@ -120,7 +122,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
                   aria-label={`Delete ${c.title}`}
                   onClick={() => confirm(`Delete "${c.title}"?`) && app.deleteConversation(c.id)}
                 >
-                  🗑
+                  <Icon name="trash" size={18} />
                 </button>
               </div>
             ))}

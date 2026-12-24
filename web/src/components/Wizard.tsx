@@ -63,16 +63,13 @@ export function Wizard({
                 onClick={() => open && setStep(i)}
                 title={open ? s.title : "Finish the earlier steps first"}
               >
-                <span className="dot">{done ? "✓" : open ? i + 1 : "🔒"}</span>
+                <span className="dot" />
                 <span className="label">{s.title}</span>
               </button>
             </li>
           );
         })}
       </ol>
-      <div className="progress" aria-hidden>
-        <span style={{ width: `${((step + (blocked ? 0 : 1)) / steps.length) * 100}%` }} />
-      </div>
 
       <form
         className="wizard-body"
@@ -88,7 +85,7 @@ export function Wizard({
           <br />
           <strong>{current.hint}</strong>
         </p>
-        <div ref={bodyRef} className="wizard-content">
+        <div ref={bodyRef} key={current.id} className="wizard-content">
           {children}
         </div>
 
@@ -109,7 +106,7 @@ export function Wizard({
         </div>
         {blocked && !last && (
           <p className="wizard-lock" role="status">
-            🔒 {blocked}
+            {blocked}
           </p>
         )}
       </form>

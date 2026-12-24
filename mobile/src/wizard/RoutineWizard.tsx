@@ -34,7 +34,7 @@ export function TimeAndDays({ r, onChange }: { r: Routine; onChange: (r: Routine
   return (
     <>
       <Field label="Report ready by">
-        <Text style={{ color: t.text, fontSize: 28, fontWeight: "700" }}>{clockTime(r.minutes)}</Text>
+        <Text style={{ color: t.text, fontSize: 28, fontWeight: "600" }}>{clockTime(r.minutes)}</Text>
         <Row>
           <Button title="− 1h" onPress={() => move(-60)} />
           <Button title="− 5m" onPress={() => move(-5)} />
@@ -163,7 +163,7 @@ export function RoutineWizard({ app, onDone }: { app: CrewbitState; onDone: () =
             <Field label="Name">
               <Input value={r.name} maxLength={60} onChangeText={(name) => setR({ ...r, name })} />
             </Field>
-            <View style={{ padding: 14, gap: 8, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+            <View style={{ padding: 16, gap: 8, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
               <Text style={{ color: t.text }}>
                 ⏰ {describeDays(r.days)}, ready by {clockTime(r.minutes)}
               </Text>

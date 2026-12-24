@@ -19,6 +19,7 @@ import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedModels } from "../local/runtime";
 import type { Nav } from "../shells/common";
 import { AgentCreated, AgentWizard } from "./AgentWizard";
+import { tint } from "./Icon";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -102,7 +103,7 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
         </button>
         {app.agents.map((a) => (
           <button key={a.id} className="card" onClick={() => setEditing(a)} title={`Edit ${a.name}`}>
-            <div className="avatar" style={{ background: a.color }}>
+            <div className="avatar" style={tint(a.color)}>
               {a.emoji}
             </div>
             <div>

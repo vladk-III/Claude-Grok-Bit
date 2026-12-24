@@ -18,7 +18,7 @@ import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedGguf, type GgufModel } from "../local/gguf";
 import type { Nav } from "../nav";
 import { AgentCreated, AgentWizard } from "../wizard/AgentWizard";
-import { Button, Chip, CreateCard, Field, Input, Row, useTheme } from "../ui";
+import { Avatar, Button, Chip, CreateCard, Field, Input, Row, useTheme } from "../ui";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 const COLORS = ["#f97316", "#3b82f6", "#a855f7", "#10b981", "#ec4899", "#eab308", "#ef4444", "#64748b"];
@@ -89,7 +89,7 @@ export function AgentsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Agents</Text>
+      <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Agents</Text>
       <Text style={{ color: t.muted }}>Personas with their own prompt and model. Pair them up in Crews.</Text>
       <CreateCard title="New agent" subtitle="Guided setup, about 30 seconds" onPress={() => setWizard(true)} />
       {app.agents.map((a) => (
@@ -106,20 +106,9 @@ export function AgentsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
             backgroundColor: t.panel,
           }}
         >
-          <View
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 19,
-              backgroundColor: a.color,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text style={{ fontSize: 18 }}>{a.emoji}</Text>
-          </View>
+          <Avatar emoji={a.emoji} color={a.color} size={38} />
           <View style={{ flex: 1 }}>
-            <Text style={{ color: t.text, fontWeight: "700", fontSize: 16 }}>{a.name}</Text>
+            <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{a.name}</Text>
             <Text style={{ color: t.muted }} numberOfLines={2}>
               {a.tagline || a.systemPrompt}
             </Text>
@@ -172,7 +161,7 @@ function AgentEditor({
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-      <Text style={{ color: t.text, fontSize: 22, fontWeight: "700", marginBottom: 16 }}>
+      <Text style={{ color: t.text, fontSize: 22, fontWeight: "600", marginBottom: 16 }}>
         {isNew ? "New agent" : `Edit ${initial.name}`}
       </Text>
       <View style={{ flexDirection: "row", gap: 10 }}>

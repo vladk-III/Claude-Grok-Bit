@@ -20,16 +20,16 @@ export function PrivateNetwork({ c: { net, busy, hostNetwork, stopNetwork } }: {
     <>
       {net?.role === "host" ? (
         <View style={{ alignItems: "center", gap: 8, padding: 12, borderRadius: 12, backgroundColor: t.panel2 }}>
-          <Text style={{ color: "#10b981", fontWeight: "700" }}>
+          <Text style={{ color: t.ok, fontWeight: "600" }}>
             ✓ Private network on{net.band ? ` (${net.band})` : ""}
           </Text>
           <QrCode value={encodePairing({ name: net.networkName ?? "", passphrase: net.passphrase ?? "", host: net.hostIp ?? undefined })} />
           <Text style={{ color: t.text, textAlign: "center" }}>
-            On each helper phone: Local AI → Let this phone help another one → <Text style={{ fontWeight: "700" }}>Scan</Text>
+            On each helper phone: Local AI → Let this phone help another one → <Text style={{ fontWeight: "600" }}>Scan</Text>
           </Text>
           {net.code && (
             <Text style={{ color: t.muted, fontSize: 13 }} selectable>
-              Or type: <Text style={{ color: t.text, fontWeight: "700", letterSpacing: 1 }}>{net.code}</Text>
+              Or type: <Text style={{ color: t.text, fontWeight: "600", letterSpacing: 1 }}>{net.code}</Text>
             </Text>
           )}
           <Note>iPhone or iPad: scanning works too, but you then pick this network yourself in Settings → Wi-Fi. Using your home Wi-Fi is easier.</Note>
@@ -39,9 +39,9 @@ export function PrivateNetwork({ c: { net, busy, hostNetwork, stopNetwork } }: {
         <Pressable
           onPress={() => void hostNetwork()}
           disabled={!!busy}
-          style={{ padding: 14, borderRadius: 12, borderWidth: 2, borderColor: t.accent, backgroundColor: "#f9731614", gap: 4 }}
+          style={{ padding: 16, borderRadius: 12, borderWidth: 1, borderColor: "transparent", backgroundColor: t.accentSoft, gap: 4 }}
         >
-          <Text style={{ color: t.text, fontWeight: "700", fontSize: 16 }}>
+          <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>
             {busy === "host" ? "Starting…" : "📡 Start a private network"}
           </Text>
           <Text style={{ color: t.muted, fontSize: 13 }}>
@@ -57,10 +57,10 @@ export function PrivateNetwork({ c: { net, busy, hostNetwork, stopNetwork } }: {
 export function HelperList({ c: { settings, latency, update } }: { c: ClusterState }) {
   const t = useTheme();
   if (!settings) return null;
-  const toneColor = (tone: "good" | "ok" | "bad") => (tone === "good" ? "#10b981" : tone === "ok" ? t.accent : t.danger);
+  const toneColor = (tone: "good" | "ok" | "bad") => (tone === "good" ? t.ok : tone === "ok" ? t.accent : t.danger);
   return (
     <>
-      <Text style={{ color: t.text, fontWeight: "700", marginTop: 4 }}>
+      <Text style={{ color: t.text, fontWeight: "600", marginTop: 4 }}>
         Helpers {settings.workers.length ? `(${settings.workers.length})` : ""}
       </Text>
       {settings.workers.length === 0 && <Note>None yet. Helpers appear here as they join.</Note>}
@@ -104,16 +104,16 @@ export function WifiCode({ c: { pairCode, net, busy, setCodeShown, showWifiCode 
           <QrCode value={encodeWifiPairing(pairCode)} />
           <Text style={{ color: t.text, textAlign: "center" }}>
             On each phone, iPhone or iPad on this Wi-Fi: Crewbit → Local AI →{" "}
-            <Text style={{ fontWeight: "700" }}>Scan the main phone's code</Text>. It adds itself here.
+            <Text style={{ fontWeight: "600" }}>Scan the main phone's code</Text>. It adds itself here.
           </Text>
           <Text style={{ color: t.muted, fontSize: 13 }} selectable>
-            Or type: <Text style={{ color: t.text, fontWeight: "700" }}>{typedWifiPairing(pairCode)}</Text>
+            Or type: <Text style={{ color: t.text, fontWeight: "600" }}>{typedWifiPairing(pairCode)}</Text>
           </Text>
           <Button title="Hide code" onPress={() => setCodeShown(false)} />
         </View>
       ) : (
         net?.role !== "host" && (
-          <Button title="📷 Show a code for helpers to scan" kind="primary" disabled={!!busy} onPress={() => void showWifiCode()} />
+          <Button title="Show a code for helpers to scan" kind="primary" disabled={!!busy} onPress={() => void showWifiCode()} />
         )
       )}
     </>
@@ -174,9 +174,9 @@ export function ScanCode({ c: { busy, join, setStatus } }: { c: ClusterState }) 
       <Pressable
         onPress={() => setScanning(true)}
         disabled={!!busy}
-        style={{ padding: 14, borderRadius: 12, borderWidth: 2, borderColor: t.accent, backgroundColor: "#f9731614", gap: 4 }}
+        style={{ padding: 16, borderRadius: 12, borderWidth: 1, borderColor: "transparent", backgroundColor: t.accentSoft, gap: 4 }}
       >
-        <Text style={{ color: t.text, fontWeight: "700", fontSize: 16 }}>{busy === "join" ? "Joining…" : "📷 Scan the main phone's code"}</Text>
+        <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{busy === "join" ? "Joining…" : "📷 Scan the main phone's code"}</Text>
         <Text style={{ color: t.muted, fontSize: 13 }}>{helperOnly
             ? "On the Android phone: Local AI → Set up this phone to run the model → Home Wi-Fi. Both need the same Wi-Fi."
             : "Your main phone shows it: Local AI → Set up this phone to run the model."}</Text>

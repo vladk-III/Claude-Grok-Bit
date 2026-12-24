@@ -11,7 +11,7 @@ export function MemoryCard({ app }: { app: CrewbitState }) {
   const { suggestion, remembered } = app;
   if (!suggestion && !remembered) return null;
   return (
-    <View style={{ marginHorizontal: 12, padding: 12, gap: 8, borderRadius: 12, borderWidth: 1, borderColor: t.accent, backgroundColor: t.panel }}>
+    <View style={{ marginHorizontal: 12, padding: 12, gap: 8, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
       {remembered ? (
         <>
           <Text style={{ color: t.text }}>
@@ -42,7 +42,7 @@ function Suggestion({ app, suggestion }: { app: CrewbitState; suggestion: NonNul
   const old = app.memories.find((m) => m.id === suggestion.replaces);
   return (
     <>
-      <Text style={{ color: t.text, fontWeight: "700" }}>
+      <Text style={{ color: t.text, fontWeight: "600" }}>
         {label.icon} {label.ask}
       </Text>
       {editing ? <Input value={text} onChangeText={setText} maxLength={300} autoFocus /> : <Text style={{ color: t.text }}>“{text}”</Text>}
@@ -108,7 +108,7 @@ export function MemorySection({ app }: { app: CrewbitState }) {
         const list = app.memories.filter((m) => m.kind === k);
         return list.length === 0 ? null : (
           <View key={k} style={{ gap: 8 }}>
-            <Text style={{ color: t.text, fontWeight: "700" }}>
+            <Text style={{ color: t.text, fontWeight: "600" }}>
               {MEMORY_LABEL[k].icon} {MEMORY_LABEL[k].name}
             </Text>
             {list.map((m) => (

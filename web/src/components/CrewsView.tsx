@@ -102,7 +102,7 @@ export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
                 nav.go("chat");
               }}
             >
-              💬 Chat
+              Chat
             </button>
           </div>
         ))}

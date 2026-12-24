@@ -45,7 +45,6 @@ interface Props {
   app: CrewbitState;
   connectors: ConnectorsHandle;
 }
-const GREEN = "#10b981";
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const open = (url: string) => void Linking.openURL(url);
 
@@ -72,7 +71,7 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   const t = useTheme();
   return (
     <View style={{ gap: 10, paddingTop: 12, borderTopWidth: 1, borderColor: t.border }}>
-      <Text style={{ color: t.text, fontWeight: "700", fontSize: 16 }}>{title}</Text>
+      <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{title}</Text>
       {children}
     </View>
   );
@@ -82,7 +81,7 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
   const t = useTheme();
   return (
     <View style={{ flexDirection: "row", gap: 8 }}>
-      <Text style={{ color: t.accent, fontWeight: "700" }}>{n}.</Text>
+      <Text style={{ color: t.accent, fontWeight: "600" }}>{n}.</Text>
       <Text style={{ color: t.text, flex: 1 }}>{children}</Text>
     </View>
   );
@@ -144,7 +143,7 @@ function Texts({ app, connectors }: Props) {
     await connectors.refresh();
   };
   return (
-    <Block title="💬 Text messages">
+    <Block title="Text messages">
       {!textsSupported ? (
         <Note>{Platform.OS === "ios" ? "iPhones don't let any app read texts." : "Available in the Android app."}</Note>
       ) : !texts ? (
@@ -154,7 +153,7 @@ function Texts({ app, connectors }: Props) {
         </>
       ) : (
         <>
-          <Note color={GREEN}>✓ Connected</Note>
+          <Note ok>✓ Connected</Note>
           {!contacts && <Button title="Also find texts by contact name" onPress={() => void ask()} />}
           <WhoMayUse app={app} ids={["texts"]} />
           <Preview connectors={connectors} tool="texts_search" />
@@ -173,7 +172,7 @@ function Chats({ app, connectors }: Props) {
     <Block title="📨 WhatsApp and other chat apps">
       {chats ? (
         <>
-          <Note color={GREEN}>✓ Connected: new messages from now on, kept on this phone for 30 days</Note>
+          <Note ok>✓ Connected: new messages from now on, kept on this phone for 30 days</Note>
           <WhoMayUse app={app} ids={["messages"]} />
           <Preview connectors={connectors} tool="messages_search" />
           <Button
@@ -236,7 +235,7 @@ function Email({ app, connectors }: Props) {
   if (mail) {
     return (
       <Block title="✉️ Email">
-        <Note color={GREEN}>✓ {mail.address}</Note>
+        <Note ok>✓ {mail.address}</Note>
         {!mail.smtpHost && <Note>Agents can read this account, but not send from it.</Note>}
         <WhoMayUse app={app} ids={["gmail"]} />
         <Preview connectors={connectors} tool="email_search" />
@@ -324,7 +323,7 @@ function PhoneCalendar({ app, connectors }: Props) {
     <Block title="📅 Calendar">
       {connectors.state.calendar ? (
         <>
-          <Note color={GREEN}>✓ Connected to the calendars on this phone, including synced Google ones</Note>
+          <Note ok>✓ Connected to the calendars on this phone, including synced Google ones</Note>
           <WhoMayUse app={app} ids={["calendar"]} />
         </>
       ) : (
@@ -411,7 +410,7 @@ function Google({ app }: Props) {
     <Block title="🗃️ Google Drive, Docs, Gmail and Calendar">
       {google?.tokens ? (
         <>
-          <Note color={google.expired ? undefined : GREEN}>
+          <Note ok={!google.expired}>
             {google.expired
               ? "Google ended the sign-in."
               : ids.length === 0
@@ -476,7 +475,7 @@ function Apps({ app }: Props) {
       {apps.map((a) => (
         <View key={a.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Text style={{ color: t.text, flex: 1 }}>
-            {a.icon} {a.name} <Text style={{ color: GREEN, fontSize: 12 }}>✓ {a.tools.length} tools</Text>
+            {a.icon} {a.name} <Text style={{ color: t.ok, fontSize: 12 }}>✓ {a.tools.length} tools</Text>
           </Text>
           <Button title="Disconnect" kind="danger" onPress={() => void accounts.removeApp(a.id)} />
         </View>
@@ -490,7 +489,7 @@ function Apps({ app }: Props) {
             <View style={{ flex: 1 }}>
               <Text style={{ color: t.text }}>
                 {s.icon} {s.name}
-                {s.id === "composio" ? <Text style={{ color: GREEN, fontSize: 12 }}> Recommended</Text> : null}
+                {s.id === "composio" ? <Text style={{ color: t.ok, fontSize: 12 }}> Recommended</Text> : null}
               </Text>
               <Note>{s.description}</Note>
             </View>
@@ -539,7 +538,7 @@ function ConnectService({ service, onDone }: { service?: AppService; onDone(): v
 
   return (
     <View style={{ gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: t.accent }}>
-      <Text style={{ color: t.text, fontWeight: "700" }}>
+      <Text style={{ color: t.text, fontWeight: "600" }}>
         {service?.icon ?? "🔌"} {service?.name ?? "Another service"}
       </Text>
       {!service && (

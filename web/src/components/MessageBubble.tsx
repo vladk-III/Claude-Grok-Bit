@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { outlineOf, type Agent, type ChatMessage } from "@crewbit/shared";
+import { tint } from "./Icon";
 
 export function MessageBubble({
   message,
@@ -26,11 +27,11 @@ export function MessageBubble({
   const color = agent?.color ?? "#64748b";
   return (
     <div className="msg agent">
-      <div className="avatar" style={{ background: color }}>
+      <div className="avatar" style={tint(color)}>
         {agent?.emoji ?? "🤖"}
       </div>
       <div className="msg-body">
-        <div className="msg-name" style={{ color }}>
+        <div className="msg-name">
           {message.agentName ?? agent?.name ?? "Agent"}
           {message.model && <span className="msg-model">{message.model}</span>}
         </div>
@@ -38,12 +39,12 @@ export function MessageBubble({
           <div className="searches">
             {message.searches?.map((q, i) => (
               <span key={`s${i}`} className="chip small">
-                🔎 {q}
+                {q}
               </span>
             ))}
             {message.tools?.map((t, i) => (
               <span key={`t${i}`} className={`chip small ${t.ok ? "" : "chip-error"}`}>
-                {t.ok ? "🔧" : "⚠️"} {t.label}
+                {t.ok ? "" : "⚠️ "}{t.label}
               </span>
             ))}
           </div>
@@ -67,6 +68,7 @@ export function MessageBubble({
           streaming && !message.error && <div className="muted small">{message.status ?? "thinking"}…</div>
         )}
         {message.error && <div className="msg-error">⚠️ {message.error}</div>}
+        <div className="msg-actions">
         {message.text && !streaming && (
           <button className="link-btn" onClick={() => void navigator.clipboard?.writeText(message.text)}>
             Copy
@@ -77,6 +79,7 @@ export function MessageBubble({
             Use this layout again
           </button>
         )}
+        </div>
       </div>
     </div>
   );

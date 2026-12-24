@@ -129,7 +129,7 @@ export function CrewWizard({
               <Field label="Rounds">
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
                   <Button title="−" onPress={() => setC({ ...c, rounds: Math.max(1, c.rounds - 1) })} />
-                  <Text style={{ color: t.text, fontSize: 18, fontWeight: "700" }}>{c.rounds}</Text>
+                  <Text style={{ color: t.text, fontSize: 18, fontWeight: "600" }}>{c.rounds}</Text>
                   <Button title="+" onPress={() => setC({ ...c, rounds: Math.min(5, c.rounds + 1) })} />
                 </View>
               </Field>
@@ -164,8 +164,8 @@ export function CrewWizard({
         );
       default:
         return (
-          <View style={{ padding: 14, gap: 6, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
-            <Text style={{ color: t.text, fontWeight: "700", fontSize: 17 }}>{c.name}</Text>
+          <View style={{ padding: 16, gap: 6, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+            <Text style={{ color: t.text, fontWeight: "600", fontSize: 17 }}>{c.name}</Text>
             <Text style={{ color: t.muted, fontSize: 12 }}>
               {CREW_MODES.find((m) => m.id === c.mode)?.label}
               {c.mode === "roundtable" ? ` × ${c.rounds} rounds` : ""}
@@ -210,7 +210,7 @@ export function CrewWizard({
         <View style={{ flexDirection: "row", gap: 8 }}>
           <Button title="Just save" onPress={() => create(false)} />
           <View style={{ flex: 1 }}>
-            <Button title="💬 Create & chat" kind="primary" onPress={() => create(true)} />
+            <Button title="Create & chat" kind="primary" onPress={() => create(true)} />
           </View>
         </View>
       }

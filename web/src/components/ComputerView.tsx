@@ -112,7 +112,7 @@ export function ComputerView({ app, nav }: { app: CrewbitState; nav: Nav }) {
               <h3>Model</h3>
               <Run status={status} model={chosen} run={run} />
               <button className="btn primary" disabled={!chosen} onClick={startChat}>
-                💬 Chat with it
+                Chat with it
               </button>
               <Models status={status} model={chosen} pick={setPicked} run={run} />
             </section>
@@ -149,7 +149,7 @@ export function ComputerView({ app, nav }: { app: CrewbitState; nav: Nav }) {
             startChat();
           }}
         >
-          💬 Start chatting
+          Start chatting
         </button>
       }
     >

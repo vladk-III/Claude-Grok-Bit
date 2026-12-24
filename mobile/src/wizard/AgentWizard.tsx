@@ -24,7 +24,7 @@ import {
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedGguf } from "../local/gguf";
-import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
+import { Avatar, Button, Chip, Field, Input, Row, useTheme } from "../ui";
 import { CardGrid, PickCard, Wizard } from "./Wizard";
 
 export function AgentWizard({
@@ -147,7 +147,7 @@ export function AgentWizard({
               placeholder="You are… You answer… You always…"
               onChangeText={(v) => set("systemPrompt", v)}
             />
-            <Text style={{ color: promptLen >= MIN_PROMPT_LENGTH ? "#10b981" : t.muted, fontSize: 12 }}>
+            <Text style={{ color: promptLen >= MIN_PROMPT_LENGTH ? t.ok : t.muted, fontSize: 12 }}>
               {promptLen >= MIN_PROMPT_LENGTH ? "✓ Looks good" : `${promptLen}/${MIN_PROMPT_LENGTH} characters`} · Say
               who it is, its focus, and how long answers should be.
             </Text>
@@ -250,7 +250,7 @@ export function AgentWizard({
                 backgroundColor: t.panel,
               }}
             >
-              <Text style={{ color: t.text, fontWeight: "700", marginBottom: 4 }}>Tools</Text>
+              <Text style={{ color: t.text, fontWeight: "600", marginBottom: 4 }}>Tools</Text>
               <ToolSwitch
                 label="🌐 Search the web and read pages"
                 hint={webSearchHint(provider)}
@@ -329,23 +329,12 @@ export function AgentCreated({
   const t = useTheme();
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 }}>
-      <View
-        style={{
-          width: 84,
-          height: 84,
-          borderRadius: 42,
-          backgroundColor: agent.color,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Text style={{ fontSize: 40 }}>{agent.emoji}</Text>
-      </View>
-      <Text style={{ color: t.text, fontSize: 22, fontWeight: "700" }}>{agent.name} is ready</Text>
+      <Avatar emoji={agent.emoji} color={agent.color} size={84} />
+      <Text style={{ color: t.text, fontSize: 22, fontWeight: "600" }}>{agent.name} is ready</Text>
       <Text style={{ color: t.muted }}>What next?</Text>
       <View style={{ alignSelf: "stretch", gap: 10 }}>
-        <Button title={`💬 Chat with ${agent.name}`} kind="primary" onPress={onChat} />
-        <Button title={`👥 Put ${agent.name} in a crew`} onPress={onCrew} />
+        <Button title={`Chat with ${agent.name}`} kind="primary" onPress={onChat} />
+        <Button title={`Put ${agent.name} in a crew`} onPress={onCrew} />
         <Button title="Back to agents" onPress={onDone} />
       </View>
     </View>

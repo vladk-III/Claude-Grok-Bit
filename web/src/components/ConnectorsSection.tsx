@@ -38,7 +38,7 @@ export function ConnectorsSection({ app }: { app: CrewbitState }) {
       <AppsConnector app={app} />
       <hr />
       <div>
-        <strong>💬 Texts, WhatsApp and other chats</strong>
+        <strong>Texts, WhatsApp and other chats</strong>
         <p className="muted small">
           Available in the Android app (see <strong>Get the app</strong>), which can also connect most email accounts
           with just an address and an app password. Web browsers can't do either, and iPhones don't let any app read

@@ -2,7 +2,7 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Dimensions, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import type { ToolHost } from "@crewbit/shared";
+import type { IconName, ToolHost } from "@crewbit/shared";
 import { useCrewbit } from "@crewbit/shared/react";
 import { AgentsScreen } from "./src/screens/AgentsScreen";
 import { ChatScreen } from "./src/screens/ChatScreen";
@@ -14,16 +14,16 @@ import { backgroundAgents } from "./modules/background-agents";
 import { catchUp, chatWatcher, scheduleRoutines, setReportListener } from "./src/background";
 import { localRuntime, storage, streamingFetch } from "./src/runtime";
 import { accounts, createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
-import { useTheme } from "./src/ui";
+import { Appear, Icon, useTheme } from "./src/ui";
 
 import type { Intent, Nav, Tab } from "./src/nav";
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "chat", label: "Chat", icon: "💬" },
-  { id: "agents", label: "Agents", icon: "🤖" },
-  { id: "crews", label: "Crews", icon: "👥" },
-  { id: "routines", label: "Routines", icon: "⏰" },
-  { id: "local", label: "Local AI", icon: "📱" },
-  { id: "settings", label: "Settings", icon: "⚙️" },
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "chat", label: "Chat", icon: "chat" },
+  { id: "agents", label: "Agents", icon: "agents" },
+  { id: "crews", label: "Crews", icon: "crews" },
+  { id: "routines", label: "Routines", icon: "routines" },
+  { id: "local", label: "Local AI", icon: "local" },
+  { id: "settings", label: "Settings", icon: "settings" },
 ];
 
 export interface ConnectorsHandle {
@@ -147,11 +147,15 @@ function Main() {
       <View ref={rootRef} collapsable={false} style={{ flex: 1 }} onLayout={onRootLayout}>
         <View style={{ flex: 1, paddingBottom: keyboard }}>
           {tab === "chat" && <ChatScreen app={app} nav={nav} connectors={connectors} onOpenSettings={() => setTab("settings")} />}
-          {tab === "agents" && <AgentsScreen app={app} nav={nav} />}
-          {tab === "crews" && <CrewsScreen app={app} nav={nav} />}
-          {tab === "routines" && <RoutinesScreen app={app} nav={nav} />}
-          {tab === "local" && <LocalScreen app={app} nav={nav} />}
-          {tab === "settings" && <SettingsScreen app={app} nav={nav} connectors={connectors} />}
+          {tab !== "chat" && (
+            <Appear key={tab} style={{ flex: 1 }}>
+              {tab === "agents" && <AgentsScreen app={app} nav={nav} />}
+              {tab === "crews" && <CrewsScreen app={app} nav={nav} />}
+              {tab === "routines" && <RoutinesScreen app={app} nav={nav} />}
+              {tab === "local" && <LocalScreen app={app} nav={nav} />}
+              {tab === "settings" && <SettingsScreen app={app} nav={nav} connectors={connectors} />}
+            </Appear>
+          )}
         </View>
         {/* While the keyboard is up, the tab bar steps aside so the screen keeps the room. */}
         {keyboard === 0 && (
@@ -161,16 +165,17 @@ function Main() {
               flexDirection: "row",
               borderTopWidth: 1,
               borderColor: t.border,
-              backgroundColor: t.panel,
             }}
           >
             {TABS.map((x) => (
               <Pressable
                 key={x.id}
                 onPress={() => setTab(x.id)}
-                style={{ flex: 1, alignItems: "center", paddingVertical: 8 }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: tab === x.id }}
+                style={{ flex: 1, alignItems: "center", gap: 3, paddingVertical: 9 }}
               >
-                <Text style={{ fontSize: 20, opacity: tab === x.id ? 1 : 0.5 }}>{x.icon}</Text>
+                <Icon name={x.icon} color={tab === x.id ? t.accent : t.muted} />
                 <Text
                   style={{
                     fontSize: 11,

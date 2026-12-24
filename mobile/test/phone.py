@@ -87,14 +87,14 @@ def launch():
 
 
 def find(**want):
-    """Centre of the first thing on screen whose attributes match, or None."""
+    """Centre of the first thing on screen whose attributes match, or None. An icon's name counts as its text."""
     shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
     try:
         root = ET.fromstring(shell("cat /sdcard/ui.xml"))
     except ET.ParseError:
         return None
     for n in root.iter("node"):
-        if all(n.get(k) == v for k, v in want.items()):
+        if all(v in (n.get(k), n.get("content-desc") if k == "text" else None) for k, v in want.items()):
             left, top, right, bottom = map(int, re.findall(r"\d+", n.get("bounds")))
             return (left + right) // 2, (top + bottom) // 2
     return None

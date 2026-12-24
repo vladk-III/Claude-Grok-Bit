@@ -36,7 +36,7 @@ export function QrScanner({ visible, onClose, onPaired }: { visible: boolean; on
             Point at the QR code on the main phone
           </Text>
           <Pressable onPress={onClose} style={{ backgroundColor: "#fff", paddingHorizontal: 24, paddingVertical: 10, borderRadius: 999 }}>
-            <Text style={{ fontWeight: "700" }}>Cancel</Text>
+            <Text style={{ fontWeight: "600" }}>Cancel</Text>
           </Pressable>
         </View>
       </View>

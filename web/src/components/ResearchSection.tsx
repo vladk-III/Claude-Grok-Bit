@@ -27,7 +27,7 @@ export function ResearchSection() {
 
   return (
     <section className="section" id="research">
-      <h3>🌐 Web &amp; research</h3>
+      <h3>Web &amp; research</h3>
       <p className="muted small">
         Agents with <strong>Search the web</strong> turned on can search the internet and read pages; agents with{" "}
         <strong>📚 Research papers &amp; Wikipedia</strong> can search 250M+ scholarly papers and Wikipedia. Both work

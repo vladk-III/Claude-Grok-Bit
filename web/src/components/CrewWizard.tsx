@@ -14,6 +14,7 @@ import {
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Wizard } from "./Wizard";
+import { tint } from "./Icon";
 
 export function CrewWizard({
   app,
@@ -117,7 +118,7 @@ export function CrewWizard({
                     aria-pressed={pos >= 0}
                     onClick={() => toggle(a.id)}
                   >
-                    <span className="avatar" style={{ background: a.color }}>
+                    <span className="avatar" style={tint(a.color)}>
                       {a.emoji}
                     </span>
                     <span>
@@ -261,7 +262,7 @@ export function CrewWizard({
             Just save
           </button>
           <button type="button" className="btn primary lg" onClick={() => create(true)}>
-            💬 Create & start chatting
+            Create & start chatting
           </button>
         </>
       }
