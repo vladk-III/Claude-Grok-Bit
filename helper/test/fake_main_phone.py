@@ -1,16 +1,25 @@
 """Stands in for the main phone's pairing server: waits for one helper to
-announce itself with the right token, prints what it sent, and exits 0."""
-import json, socket, sys, time
+announce itself with the right token, prints what it sent, and exits 0.
+SIGUSR1 says that the app has been opened: it then has five minutes."""
+import json, signal, socket, sys, time
 
 token = sys.argv[1]
 server = socket.create_server(("0.0.0.0", 50053))
-deadline = time.time() + 300  # a cold simulator can take minutes to open the app
+deadline = time.time() + 1200  # a slow simulator can take many minutes to open the app
+
+
+def opened(*_):
+    global deadline
+    deadline = time.time() + 300
+
+
+signal.signal(signal.SIGUSR1, opened)
 while time.time() < deadline:
-    server.settimeout(max(1, deadline - time.time()))
+    server.settimeout(5)
     try:
         conn, addr = server.accept()
     except socket.timeout:
-        break
+        continue
     with conn:
         conn.settimeout(3)
         try:

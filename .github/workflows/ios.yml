@@ -111,6 +111,7 @@ jobs:
           python3 helper/test/fake_main_phone.py testtoken1 &
           phone=$!
           xcrun simctl launch --stdout="$PWD/app.log" --stderr="$PWD/app.log" "$ipad" com.crewbit.app -CrewbitAutoHelp 127.0.0.1-testtoken1
+          kill -USR1 $phone || true # already gone if the app was quick
           wait $phone || { tail -50 app.log; xcrun simctl io "$ipad" screenshot ipad.png; exit 1; }
           perl -e 'alarm 120; exec @ARGV' ./check/cluster-check smol.gguf 127.0.0.1:50052 > reply.txt 2> master.log || { tail -20 master.log; tail -40 app.log; xcrun simctl spawn "$ipad" launchctl list | grep crewbit || echo "The app is no longer running"; exit 1; }
           grep REPLY reply.txt
