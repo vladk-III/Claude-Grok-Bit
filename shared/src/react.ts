@@ -447,6 +447,7 @@ export function useCrewbit(options: {
           mode: crew.mode,
           rounds: crew.rounds,
           depth: crew.depth,
+          hours: crew.hours,
           synthesizerId: agents.some((a) => a.id === crew.synthesizerId) ? crew.synthesizerId : undefined,
         },
         history,

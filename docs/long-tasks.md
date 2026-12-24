@@ -1,7 +1,7 @@
 # How a small model finishes a big job
 
 Why models get stuck or run out of room on long jobs, what research suggests doing about it, and how Crewbit's
-on-device **research reviews** put it to use.
+on-device **research reviews**, **helper chains** and **director crews** put it to use.
 
 ## The problem
 
@@ -119,6 +119,60 @@ Why the app passes the work on, and why there are checks in between: in
 [one comparison of 180 setups](https://arxiv.org/html/2512.08296v2), agents working independently amplified errors about 17 times,
 against about 4 times with a coordinator. [Another study](https://arxiv.org/abs/2604.02460) found that a single agent often
 does as well for the same amount of thinking. A chain is for questions with several parts, not for quick ones.
+
+## Director crews
+
+Reviews and chains follow a fixed route. A crew whose teamwork is **Director** (Crews → New crew → **Project crew**) is for any other big job: you
+say what you want and how long it may take, and it works until the job is done or the time is up.
+
+| Who | Does |
+|---|---|
+| **Director** (first member) | Decides which parts the result needs, makes up a helper for each piece of work, and decides what happens when work is sent back |
+| **Helpers** (the other members) | Each does one task, with an empty context. The name and the instructions are made up for the task; the model, the tools and what it may access are those of your agent |
+| **Checker** (the one you choose, or a member who doesn't search) | Looks at each result before it is used |
+
+One agent can play all of them. They work **one after another**, never at the same time, so a phone only has to run one model at a time. Members
+that use the same model save it from being loaded again.
+
+### The loop
+
+1. **Plan the parts** of the finished result, such as *getting there, where to stay, day by day, costs*.
+2. **Plan the work for one part.** The director names one to five tasks, each with its own helper: *Fare finder: look up train fares from …*
+3. **A helper works.** It sees the job, its task and the passages of earlier results that fit, not the whole conversation.
+4. **Checks.** First by the app: is it empty, a refusal, a question, a promise, the same sentence over and over, or without sources? These need no
+   model. Then the checker says pass, or what is wrong.
+5. **The checker's report goes to the director**, who picks one: do it again with a new instruction, split it in two, or drop it. A result that passes
+   goes straight on, because there is nothing to decide.
+6. **Write the part** from what passed. Source numbers and figures that aren't in the results are taken out.
+7. **Improve** while there is time: the checker names the weakest point of a part, the director plans work to fix it, and the part is written again.
+8. **Put it together** with a short summary, what is still open, and the sources.
+
+### What keeps it going for hours, and from going round in circles
+
+- **The app keeps the books, not a model**: what is planned, done, sent back and dropped, and how much time is left.
+- **Limits.** A task gets two tries with small models, three with others. A second result that is nearly the same as the first ends the task. A part is improved at most
+  three times (five with larger models), and no longer than it gets better.
+- **Each part gets a share of the time**, so the last one isn't left out.
+- **No internet?** It waits 1, 5 and then 15 minutes and tries again. The helper isn't blamed.
+- **Everything is saved after each step.** After Stop, a closed app or the end of the time, say **continue** in the same chat, or *continue for 2 hours*.
+- **Nothing is sent or changed while you're away.** Anything that needs your OK is listed at the end under *Waiting for your OK*.
+
+### How long
+
+Choose the longest working time when you make the crew (30 minutes to 7 hours, 2 hours to begin with), or say it in the message: *work on this for 3 hours*, *until 7 am*, *overnight*. It
+stops earlier when nothing is left to improve. Seven hours is the limit because Android lets an app work for eight hours at a time, and the end needs some room. On an iPhone or iPad, keep the
+app open. The website has to stay open too. Online models cost money per request, so such a crew stops after 250 steps until you say *continue*. A routine can use a director crew: it then starts early enough to have its full time.
+
+Before it starts, the director may ask you one or two things. Say "go ahead" to skip that. In a routine it never asks.
+
+### Why it is built like this
+
+- [Magentic-One](https://arxiv.org/abs/2411.04468) works in a similar way: one lead agent plans, hands out work, tracks progress and changes the plan when it stalls.
+  There the lead model writes that record itself. A small model can't be relied on for that, so here the app does it.
+- A [study of why such teams fail](https://arxiv.org/abs/2503.13657) found 14 kinds of failure in three groups: unclear tasks, agents working at cross purposes, and
+  poor checking, including stopping too early. Hence one task per helper, one place where decisions are made, and a check on every result.
+- Models are [poor at correcting themselves without outside feedback](https://arxiv.org/abs/2310.01798). So what can be checked without a model is checked by the app. The
+  checker is a weaker safeguard, especially when it is the same small model: it can pass bad work or send back good work, which is why tries are limited.
 
 ## Agents that call tools
 

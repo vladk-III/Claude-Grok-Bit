@@ -15,6 +15,11 @@ import {
   type Agent,
   type Crew,
   CHAIN_DEPTHS,
+  DEFAULT_HOURS,
+  missionNote,
+  missionSteps,
+  WORK_HOURS,
+  WORK_HOURS_HELP,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Button, Chip, Field, Input, Row, useTheme, IconText } from "../ui";
@@ -36,12 +41,28 @@ export function DepthPicker({ crew, onChange }: { crew: Pick<Crew, "depth">; onC
   );
 }
 
-/** Who does which step of a helper chain. */
-export function ChainSteps({ crew, agents }: { crew: Pick<Crew, "agentIds" | "synthesizerId">; agents: Agent[] }) {
+/** How long a director crew may work on one job. */
+export function HoursPicker({ crew, onChange }: { crew: Pick<Crew, "hours">; onChange: (hours: number) => void }) {
   const t = useTheme();
   return (
+    <Field label="Longest working time per job">
+      <Row>
+        {WORK_HOURS.map((w) => (
+          <Chip key={w.hours} label={w.label} selected={(crew.hours ?? DEFAULT_HOURS) === w.hours} onPress={() => onChange(w.hours)} />
+        ))}
+      </Row>
+      <Text style={{ color: t.muted, fontSize: 13, marginTop: 6 }}>{WORK_HOURS_HELP}</Text>
+    </Field>
+  );
+}
+
+/** Who does which step of a helper chain. */
+export function ChainSteps({ crew, agents }: { crew: Pick<Crew, "agentIds" | "synthesizerId" | "mode">; agents: Agent[] }) {
+  const t = useTheme();
+  const note = crew.mode === "director" ? missionNote(crew, agents) : null;
+  return (
     <View style={{ gap: 10, paddingVertical: 6 }}>
-      {chainSteps(crew, agents).map((s, i) => (
+      {(crew.mode === "director" ? missionSteps : chainSteps)(crew, agents).map((s, i) => (
         <View key={s.step} style={{ flexDirection: "row", gap: 10 }}>
           <Text style={{ color: t.muted, fontSize: 15, width: 16 }}>{i + 1}</Text>
           <View style={{ flex: 1, gap: 2 }}>
@@ -56,6 +77,7 @@ export function ChainSteps({ crew, agents }: { crew: Pick<Crew, "agentIds" | "sy
           </View>
         </View>
       ))}
+      {note && <Text style={{ color: t.muted, fontSize: 13 }}>{note}</Text>}
     </View>
   );
 }
@@ -183,10 +205,16 @@ export function CrewWizard({
                 <ChainSteps crew={c} agents={app.agents} />
               </>
             )}
+            {c.mode === "director" && (
+              <>
+                <HoursPicker crew={c} onChange={(hours) => setC({ ...c, hours })} />
+                <ChainSteps crew={c} agents={app.agents} />
+              </>
+            )}
             {c.agentIds.length > 1 && (
-              <Field label="Who writes the final answer? (optional)">
+              <Field label={c.mode === "director" ? "Who checks the work? (optional)" : "Who writes the final answer? (optional)"}>
                 <Row>
-                  <Chip label={c.mode === "chain" ? "The first member" : "Nobody"} selected={!c.synthesizerId} onPress={() => setC({ ...c, synthesizerId: undefined })} />
+                  <Chip label={c.mode === "director" ? "Choose for me" : c.mode === "chain" ? "The first member" : "Nobody"} selected={!c.synthesizerId} onPress={() => setC({ ...c, synthesizerId: undefined })} />
                   {app.agents.map((a) => (
                     <Chip key={a.id} label={`${a.emoji} ${a.name}`} selected={c.synthesizerId === a.id} onPress={() => setC({ ...c, synthesizerId: a.id })} />
                   ))}
@@ -218,10 +246,11 @@ export function CrewWizard({
             <Text style={{ color: t.muted, fontSize: 12 }}>
               {CREW_MODES.find((m) => m.id === c.mode)?.label}
               {c.mode === "roundtable" ? ` × ${c.rounds} rounds` : ""}
-              {c.mode !== "chain" && c.synthesizerId && agentsById.get(c.synthesizerId) ? ` · ${agentsById.get(c.synthesizerId)!.name} sums up` : ""}
+              {c.mode === "director" ? ` · up to ${WORK_HOURS.find((w) => w.hours === (c.hours ?? DEFAULT_HOURS))?.label ?? `${c.hours} hours`} per job` : ""}
+              {c.mode !== "chain" && c.mode !== "director" && c.synthesizerId && agentsById.get(c.synthesizerId) ? ` · ${agentsById.get(c.synthesizerId)!.name} sums up` : ""}
             </Text>
-            {c.mode === "chain" && <ChainSteps crew={c} agents={app.agents} />}
-            {c.mode !== "chain" && c.agentIds.map((id, i) => {
+            {(c.mode === "chain" || c.mode === "director") && <ChainSteps crew={c} agents={app.agents} />}
+            {c.mode !== "chain" && c.mode !== "director" && c.agentIds.map((id, i) => {
               const a = agentsById.get(id);
               if (!a) return null;
               return (

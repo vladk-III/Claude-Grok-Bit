@@ -159,6 +159,11 @@ gaps by [a checklist](docs/long-tasks.md#how-gaps-are-found) and sends them out 
 the notes. **Thorough** (the default) does several rounds and writes a detailed report, good for overnight; **Quick** does one. Works with online models, on-device
 models and a mix. [How it works](docs/long-tasks.md#helper-chains).
 
+**Director crew.** For big jobs that may take hours (Crews → New crew → **Project crew**, or choose **Director** under Teamwork). One agent plans
+the job and makes up a helper for each piece of it. The helpers work one after another, so a phone can keep up; a checker looks at every result, and
+the director decides what happens with work that is sent back. Say how long it may take, such as *work on this for 3 hours* or *until 7 am*. It saves
+after every step, so **continue** picks up where it was. [How it works](docs/long-tasks.md#director-crews).
+
 **Crew scout.** Mark one agent as a scout (or pick the **Scout** role in the wizard): it answers
 first on every message, always looks things up, and posts numbered sources. The rest of the
 crew reads those instead of each searching again, which matters when every search costs a

@@ -58,6 +58,7 @@ h1, h2, h3, strong { font-weight: 600; letter-spacing: -0.01em; }
 .uses { display: flex; gap: 8px; margin-top: 6px; font-size: 0.9rem; }
 .who-does { margin-right: 6px; white-space: nowrap; }
 .depth .check { margin-top: 6px; }
+.hours { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 
 /* Motion: quick feedback on touch, a short fade for anything that appears. */
 button, a, input, select, textarea, .card, .conv { transition: background-color var(--fast), border-color var(--fast), color var(--fast), opacity var(--fast), transform var(--fast) var(--ease); }

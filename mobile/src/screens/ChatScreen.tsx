@@ -271,7 +271,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
           onChangeText={setDraft}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          placeholder={`Message ${app.activeCrew?.name ?? "Crewbit"}…`}
+          placeholder={app.activeCrew?.mode === "director" ? `Give ${app.activeCrew.name} a job…` : `Message ${app.activeCrew?.name ?? "Crewbit"}…`}
           placeholderTextColor={t.muted}
           multiline
           style={{

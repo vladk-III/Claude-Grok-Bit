@@ -19,6 +19,7 @@ export * from "./memory";
 export * from "./accounts";
 export { REVIEW_START } from "./engine/review";
 export { chainIssue, chainSteps } from "./engine/chain";
+export { DEFAULT_HOURS, LONGEST_MISSION, missionNote, missionSteps } from "./engine/mission";
 export { isPerson } from "./engine/personal";
 export * from "./glyphs";
 export * from "./icons";

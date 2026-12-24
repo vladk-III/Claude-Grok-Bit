@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { chainIssue, CREW_MODES as MODES, newId, type Crew } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Intent, Nav } from "../shells/common";
-import { ChainSteps, CrewWizard, DepthPicker } from "./CrewWizard";
+import { ChainSteps, CrewWizard, DepthPicker, HoursPicker } from "./CrewWizard";
 import { Glyph } from "./Icon";
 
 export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
@@ -84,7 +84,7 @@ export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
               <div className="muted small">
                 {MODES.find((m) => m.id === c.mode)?.label}
                 {c.mode === "roundtable" ? ` × ${c.rounds} rounds` : ""}
-                {c.mode !== "chain" && c.synthesizerId && agentsById.get(c.synthesizerId)
+                {c.mode !== "chain" && c.mode !== "director" && c.synthesizerId && agentsById.get(c.synthesizerId)
                   ? ` · ${agentsById.get(c.synthesizerId)!.name} sums up`
                   : ""}
               </div>
@@ -212,15 +212,21 @@ function CrewEditor({
             {chainIssue(c, app.agents) && <span className="small">{chainIssue(c, app.agents)}</span>}
           </>
         )}
+        {c.mode === "director" && c.agentIds.length > 0 && (
+          <>
+            <HoursPicker crew={c} onChange={(hours) => setC({ ...c, hours })} />
+            <ChainSteps crew={c} agents={app.agents} />
+          </>
+        )}
       </fieldset>
 
       <label className="field">
-        Final answer by (optional)
+        {c.mode === "director" ? "Who checks the work? (optional)" : "Final answer by (optional)"}
         <select
           value={c.synthesizerId ?? ""}
           onChange={(e) => setC({ ...c, synthesizerId: e.target.value || undefined })}
         >
-          <option value="">{c.mode === "chain" ? "The first member" : "Nobody - just show each agent's reply"}</option>
+          <option value="">{c.mode === "director" ? "Choose for me" : c.mode === "chain" ? "The first member" : "Nobody - just show each agent's reply"}</option>
           {app.agents.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}

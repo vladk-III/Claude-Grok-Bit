@@ -4,7 +4,7 @@ import { chainIssue, CREW_MODES as MODES, newId, type Crew } from "@crewbit/shar
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Intent, Nav } from "../nav";
 import { Button, Chip, CreateCard, Field, Input, Row, useTheme, IconText } from "../ui";
-import { ChainSteps, CrewWizard, DepthPicker } from "../wizard/CrewWizard";
+import { ChainSteps, CrewWizard, DepthPicker, HoursPicker } from "../wizard/CrewWizard";
 
 export function CrewsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const t = useTheme();
@@ -72,7 +72,7 @@ export function CrewsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           <Text style={{ color: t.muted, fontSize: 12 }}>
             {MODES.find((m) => m.id === c.mode)?.label}
             {c.mode === "roundtable" ? ` × ${c.rounds}` : ""}
-            {c.mode !== "chain" && c.synthesizerId && agentsById.get(c.synthesizerId) ? ` → ${agentsById.get(c.synthesizerId)!.name} sums up` : ""}
+            {c.mode !== "chain" && c.mode !== "director" && c.synthesizerId && agentsById.get(c.synthesizerId) ? ` → ${agentsById.get(c.synthesizerId)!.name} sums up` : ""}
           </Text>
           <View style={{ alignSelf: "flex-end" }}>
             <Button
@@ -162,9 +162,15 @@ function CrewEditor({
           {chainIssue(c, app.agents) && <Text style={{ color: t.muted, fontSize: 13 }}>{chainIssue(c, app.agents)}</Text>}
         </Field>
       )}
-      <Field label="Final answer by (optional)">
+      {c.mode === "director" && <HoursPicker crew={c} onChange={(hours) => setC({ ...c, hours })} />}
+      {c.mode === "director" && c.agentIds.length > 0 && (
+        <Field label="Who does what">
+          <ChainSteps crew={c} agents={app.agents} />
+        </Field>
+      )}
+      <Field label={c.mode === "director" ? "Who checks the work? (optional)" : "Final answer by (optional)"}>
         <Row>
-          <Chip label={c.mode === "chain" ? "The first member" : "Nobody"} selected={!c.synthesizerId} onPress={() => setC({ ...c, synthesizerId: undefined })} />
+          <Chip label={c.mode === "director" ? "Choose for me" : c.mode === "chain" ? "The first member" : "Nobody"} selected={!c.synthesizerId} onPress={() => setC({ ...c, synthesizerId: undefined })} />
           {app.agents.map((a) => (
             <Chip
               key={a.id}

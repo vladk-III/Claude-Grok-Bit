@@ -45,10 +45,11 @@ export const runRequestSchema = z
     providers: z.array(provider).max(20),
     crew: z.object({
       agentIds: z.array(z.string()).min(1).max(8),
-      mode: z.enum(["parallel", "relay", "roundtable", "chain"]),
+      mode: z.enum(["parallel", "relay", "roundtable", "chain", "director"]),
       rounds: z.number().int().min(1).max(5),
       synthesizerId: z.string().optional(),
       depth: z.enum(["quick", "thorough"]).optional(),
+      hours: z.number().min(0.05).max(7).optional(),
       noQuestions: z.boolean().optional(),
     }),
     history: z.array(message).min(1).max(500),

@@ -7,7 +7,7 @@ import { Icon, Glyph } from "./Icon";
 import { MemoryCard } from "./Memory";
 import { MessageBubble } from "./MessageBubble";
 
-const MODE_LABEL = { parallel: "all at once", relay: "in turn", roundtable: "roundtable", chain: "helper chain" } as const;
+const MODE_LABEL = { parallel: "all at once", relay: "in turn", roundtable: "roundtable", chain: "helper chain", director: "director" } as const;
 
 export function ChatView({
   app,
@@ -149,7 +149,7 @@ export function ChatView({
               </span>
             )}
             {crew.synthesizerId && agentsById.get(crew.synthesizerId) && (
-              <span className="muted small">→ {agentsById.get(crew.synthesizerId)!.name} {crew.mode === "chain" ? "writes the answer" : "sums up"}</span>
+              <span className="muted small">→ {agentsById.get(crew.synthesizerId)!.name} {crew.mode === "director" ? "checks" : crew.mode === "chain" ? "writes the answer" : "sums up"}</span>
             )}
           </span>
         )}
@@ -321,7 +321,7 @@ export function ChatView({
           ref={inputRef}
           value={draft}
           rows={1}
-          placeholder={`Message ${crew?.name ?? "Crewbit"}…`}
+          placeholder={crew?.mode === "director" ? `Give ${crew.name} a job…` : `Message ${crew?.name ?? "Crewbit"}…`}
           onChange={(e) => setDraft(e.target.value)}
           onFocus={() => {
             onTypingChange?.(true);

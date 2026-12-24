@@ -22,6 +22,7 @@ import { NO_RUNTIME, type LocalRuntime } from "./local";
 import { afterEmptyThink, fitTurns, scoutTurn, sharedSourcesSince, type Generate } from "./scout";
 import { appAsk, appToolsFor, performApp, runAppTool, tableText, type AppAccess } from "../apps/build";
 import type { MiniAppStore } from "../apps/store";
+import { missionAsk, missionRoles, readTime, runMission, savedMission, DEFAULT_HOURS } from "./mission";
 import { reviewTopic, unfinishedReview, writeReview, type Helper, type HelperRole, type ReviewStorage } from "./review";
 import { CLEARED_NOTE, Results } from "./trim";
 import { listOpenAIModels, openaiTurn } from "./openai";
@@ -97,6 +98,11 @@ export async function runCrew(
     return;
   }
 
+  if (req.crew.mode === "director") {
+    await directorCrew({ req, providers, history, emit, signal, fetchImpl, options: shared, access, asked });
+    return;
+  }
+
   // Scouts research first, once per message; everyone else then sees their sources.
   const scouts = members.filter((a) => a.scout);
   const rest = members.filter((a) => !a.scout);
@@ -134,21 +140,15 @@ interface ChainRun {
   asked: string;
 }
 
-/** A helper chain (chain.ts). With a small model among them, all follow the fixed steps of review.ts. */
-async function chainCrew(run: ChainRun): Promise<void> {
+/** The messages helpers write in the chat, and what they need to work. */
+function chainDesks(run: ChainRun) {
   const { req, providers, history, emit, signal, fetchImpl, options } = run;
-  const roles = chainRoles(req.crew, req.agents);
-  if (!roles) return;
-  const { lead, readers, critic, writer } = roles;
-  const everyone = new Set([lead, ...readers, critic, writer]);
-  const thorough = req.crew.depth !== "quick";
-
   const desks: ChainDesk[] = [];
-  const open = (agent: Agent): ChainDesk => {
+  const open = (agent: Agent, name = agent.name): ChainDesk => {
     const turnId = newId("turn");
     let ended = false;
     const usage = { inputTokens: 0, outputTokens: 0 };
-    emit({ type: "turn_start", turnId, agentId: agent.id, agentName: agent.name, model: agent.model });
+    emit({ type: "turn_start", turnId, agentId: agent.id, agentName: name, model: agent.model });
     const desk: ChainDesk = {
       turnId,
       said: false,
@@ -171,11 +171,11 @@ async function chainCrew(run: ChainRun): Promise<void> {
     desks.push(desk);
     return desk;
   };
-  const generatorFor = (agent: Agent, desk: ChainDesk): Generate => {
+  const generatorFor = (agent: Agent, desk: ChainDesk, until = signal): Generate => {
     const provider = providers.get(agent.provider);
     if (!provider) throw new ProviderError(`${agent.name} uses a provider that no longer exists - edit the agent.`);
     const generate = makeGenerate(
-      { agent, provider, system: "", messages: [], fetch: fetchImpl, signal, onText: () => {}, onThinking: () => {}, onSearch: () => {}, onStatus: desk.status, tools: [], runTools: async () => [] },
+      { agent, provider, system: "", messages: [], fetch: fetchImpl, signal: until, onText: () => {}, onThinking: () => {}, onSearch: () => {}, onStatus: desk.status, tools: [], runTools: async () => [] },
       options.local,
     );
     return async (r) => {
@@ -184,22 +184,35 @@ async function chainCrew(run: ChainRun): Promise<void> {
       return out;
     };
   };
-  const alone = (view: ChatMessage[], agent: Agent, send: Emit, system: string, access?: AppAccess) =>
-    agentTurn(agent, providers.get(agent.provider), system, view, send, signal, fetchImpl, options, access);
+  const alone = (view: ChatMessage[], agent: Agent, send: Emit, system: string, access?: AppAccess, until = signal, how = options) =>
+    agentTurn(agent, providers.get(agent.provider), system, view, send, until, fetchImpl, how, access);
   const memory = (agent: Agent) => memoryPrompt(req.memories, run.asked, isStepwise(providers.get(agent.provider)) ? 1000 : 6000);
   /** The lead answers as in an ordinary chat, in the message it has already started. */
-  const answer = async (desk?: ChainDesk) => {
+  const answer = async (lead: Agent, desk?: ChainDesk) => {
     const send: Emit = desk ? (e) => (e.type === "turn_start" || e.type === "turn_end" ? undefined : emit("turnId" in e && e.turnId ? { ...e, turnId: desk.turnId } : e)) : emit;
     const msg = await alone(history, lead, send, [lead.systemPrompt, memory(lead)].filter(Boolean).join("\n\n"), run.access);
     desk?.used({ inputTokens: msg.inputTokens ?? 0, outputTokens: msg.outputTokens ?? 0 });
     desk?.end();
   };
+  return { desks, open, generatorFor, alone, memory, answer };
+}
+
+/** A helper chain (chain.ts). With a small model among them, all follow the fixed steps of review.ts. */
+async function chainCrew(run: ChainRun): Promise<void> {
+  const { req, providers, history, emit, signal, options } = run;
+  const roles = chainRoles(req.crew, req.agents);
+  if (!roles) return;
+  const { lead, readers, critic, writer } = roles;
+  const everyone = new Set([lead, ...readers, critic, writer]);
+  const thorough = req.crew.depth !== "quick";
+
+  const { desks, open, generatorFor, alone, memory, answer } = chainDesks(run);
   const cantSearch = chainIssue(req.crew, req.agents);
   const ask = chainAsk(history);
 
   try {
     if (![...everyone].some((a) => isStepwise(providers.get(a.provider)))) {
-      if (cantSearch) return void (await answer());
+      if (cantSearch) return void (await answer(lead));
       await runChain({
         roles,
         ask,
@@ -237,7 +250,7 @@ async function chainCrew(run: ChainRun): Promise<void> {
           return msg.text;
         },
         asks: (desk) => emit({ type: "asks", turnId: (desk as ChainDesk).turnId }),
-        answer: (desk: Desk) => answer(desk as ChainDesk),
+        answer: (desk: Desk) => answer(lead, desk as ChainDesk),
       });
       return;
     }
@@ -250,7 +263,7 @@ async function chainCrew(run: ChainRun): Promise<void> {
     const unfinished = saved && unattended && Date.now() - saved.updatedAt > 12 * 3600_000 ? null : saved;
     const upTo = ask.answers === undefined ? history : history.slice(0, -2);
     let topic = unfinished?.topic ?? chainTopic(lines(upTo));
-    if (topic === null && ask.answers === undefined) return void (await answer());
+    if (topic === null && ask.answers === undefined) return void (await answer(lead));
     let focus = ask.answers || undefined;
     if (!topic && focus) [topic, focus] = [focus.split("\n")[0].slice(0, 200), undefined];
 
@@ -338,8 +351,143 @@ async function chainCrew(run: ChainRun): Promise<void> {
   }
 }
 
+/** A director with made-up helpers, working for hours (mission.ts). */
+async function directorCrew(run: ChainRun): Promise<void> {
+  const { req, providers, history, emit, signal, options } = run;
+  const roles = missionRoles(req.crew, req.agents);
+  if (!roles) return;
+  const { desks, open, generatorFor, alone, memory, answer } = chainDesks(run);
+  const { director } = roles;
+  const small = (a: Agent) => isStepwise(providers.get(a.provider));
+  const clean = (text: string) => text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+  const say = async (agent: Agent, desk: Desk, r: { system: string; prompt: string; maxTokens?: number; grammar?: string }, until = signal) => {
+    const noThink = small(agent) && /qwen3/i.test(agent.model);
+    const out = await generatorFor(agent, desk as ChainDesk, until)({
+      system: r.system,
+      messages: [{ role: "user", content: r.prompt + (noThink ? " /no_think" : "") }],
+      maxTokens: r.maxTokens,
+      temperature: small(agent) ? 0.3 : undefined,
+      grammar: r.grammar && noThink ? afterEmptyThink(r.grammar) : r.grammar,
+      onThinking: small(agent) ? undefined : desk.thinking,
+    });
+    return clean(out.text);
+  };
+  const unattended = !!req.crew.noQuestions;
+  const ask = chainAsk(history);
+  const lines = (view: ChatMessage[]): ChatLine[] => view.filter((m) => m.text.trim()).map((m) => ({ role: m.role, text: m.text }));
+
+  try {
+    const goalNow = readTime(ask.request).rest;
+    const saved = await savedMission(options.storage, history.map((m) => m.id), unattended ? goalNow : undefined);
+    const answered = ask.answers !== undefined;
+    let todo = missionAsk(answered ? lines(history.slice(0, -2)) : lines(history), !!saved && !answered);
+    if (unattended) todo = saved ? { do: "continue" } : { do: "start", goal: goalNow || ask.request };
+    if (todo.do === "answer") return void (await answer(director));
+    if (todo.do === "unsure") {
+      const desk = open(director);
+      desk.status("Thinking about your request");
+      const word = await say(director, desk, {
+        system: "You decide how to handle the user's message, after a big job was finished for them. Reply with one word.",
+        prompt: `The finished job: ${clipMiddle(saved!.goal, 400)}\n\nThe user's new message: ${clipMiddle(todo.goal, 600)}\n\nJOB: it asks for a new big piece of work that takes several helpers\nREPLY: a question, a remark, a small change, or anything that one answer settles`,
+        maxTokens: 12,
+        grammar: 'root ::= "JOB" | "REPLY"\n',
+      });
+      if (!/\bJOB\b/.test(word)) return void (await answer(director, desk));
+      desk.text("That's a new job, so I'll plan it from the start.");
+      desk.end();
+      todo = { ...todo, do: "start" };
+    }
+    const goal = todo.do === "start" ? todo.goal : saved!.goal;
+    if (todo.do === "start" && !unattended && !answered) {
+      let questions: string[] = [];
+      if (isVague(goal)) questions = ["What should be ready at the end: a plan, a comparison, a text, a list?", "What does it have to fit, such as a budget, a date, or who it's for?"];
+      else if (!small(director)) {
+        const desk = open(director);
+        desk.status("Thinking about your request");
+        const raw = await say(director, desk, {
+          system: "You direct a crew that is about to work on the user's job for hours without them. This is the only moment to ask something.",
+          prompt: `The job: ${goal}\n\nIf it can be read in clearly different ways, or something is missing that would change the whole result, reply with one or two short questions, each on a line starting with "- ". Otherwise reply only: GO`,
+        });
+        questions = /^\W*GO\b/.test(raw) ? [] : raw.split("\n").map((l) => l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.+)/)?.[1].trim()).filter((q): q is string => !!q).slice(0, 2);
+        if (questions.length === 0) desk.text("The job is clear, so I'm starting.");
+        else {
+          desk.text(beforeStart(questions));
+          emit({ type: "asks", turnId: desk.turnId });
+        }
+        desk.end();
+        if (questions.length > 0) return;
+      }
+      if (questions.length > 0) {
+        const desk = open(director);
+        desk.text(beforeStart(questions));
+        emit({ type: "asks", turnId: desk.turnId });
+        return desk.end();
+      }
+    }
+    if (signal.aborted) return;
+
+    const hours = (answered ? readTime(ask.answers!).hours : undefined) ?? todo.hours ?? req.crew.hours ?? DEFAULT_HOURS;
+    const everyone = [director, ...roles.workers, roles.checker];
+    // Nobody is waiting at the screen: what needs an OK is collected for later.
+    const how: TurnOptions = { ...options, confirm: undefined, mission: true };
+    await runMission({
+      roles,
+      goal,
+      focus: ask.answers || undefined,
+      memory: memory(director),
+      hours,
+      start: history.filter((m) => m.role === "user").pop()!.id,
+      state: todo.do === "continue" ? saved : null,
+      storage: options.storage,
+      signal,
+      maxCalls: staysHome(everyone, req.providers) ? Infinity : 250,
+      small,
+      room: (a) => roomFor(providers.get(a.provider), options.local).budget,
+      open,
+      say: (agent, desk, r, until) => say(agent, desk, r, until),
+      work: async (agent, desk, task, until) => {
+        const d = desk as ChainDesk;
+        if (small(agent) && task.kind === "work") {
+          const text = await say(agent, desk, { system: task.system, prompt: task.job, maxTokens: 900 }, until);
+          return { text, ok: 0, failed: 0, left: [] };
+        }
+        const done = { ok: 0, failed: 0, left: [] as string[] };
+        const send: Emit = (e) => {
+          if (e.type === "status") d.status(e.text);
+          if (e.type === "search") {
+            done.ok++;
+            emit({ ...e, turnId: d.turnId });
+          }
+          if (e.type === "thinking" && !small(agent)) d.thinking(e.text);
+          if (e.type === "tool") {
+            d.tool(e.label, e.ok);
+            if (e.label.startsWith("Not allowed: ")) done.left.push(e.label.slice(13));
+            else if (e.ok) done.ok++;
+            else done.failed++;
+          }
+        };
+        const view: ChatMessage[] = [{ id: newId("msg"), role: "user", text: task.job, createdAt: Date.now() }];
+        const msg = await alone(view, small(agent) ? { ...agent, scout: true } : agent, send, task.system, undefined, until, how);
+        d.used({ inputTokens: msg.inputTokens ?? 0, outputTokens: msg.outputTokens ?? 0 });
+        if (msg.error && !clean(msg.text)) throw new ProviderError(msg.error);
+        return { text: clean(msg.text), ...done };
+      },
+    });
+  } catch (err) {
+    if (!signal.aborted) {
+      const message = err instanceof Error ? err.message : String(err);
+      emit({ type: "error", turnId: desks[desks.length - 1]?.turnId, message: `${message} What is done is saved: say "continue" to go on.` });
+    }
+  } finally {
+    for (const d of desks) d.end();
+  }
+}
+const beforeStart = (questions: string[]) => `Before I start:\n\n${questions.map((q, i) => `${i + 1}. ${q}`).join("\n")}\n\nSay "go ahead" to skip this. After that I won't need you until it's done.`;
+
 /** What the turns of one run share. */
 interface TurnOptions extends RunOptions {
+  /** One task of a long job (mission.ts): look further, and don't turn it into a whole review. */
+  mission?: boolean;
   /** The agent writing the research review, so a crew doesn't write several. */
   review: { by?: string };
 }
@@ -623,8 +771,8 @@ async function stepwiseTurn(
   }
 
   // "Write a research review on …": many small steps instead of one reply.
-  const unfinished = researchTools.length > 0 && !othersShared ? await unfinishedReview(chat, options.storage) : null;
-  const topic = unfinished?.topic ?? (input.agent.id === REVIEWER ? null : reviewTopic(chat));
+  const unfinished = researchTools.length > 0 && !othersShared && !options.mission ? await unfinishedReview(chat, options.storage) : null;
+  const topic = unfinished?.topic ?? (input.agent.id === REVIEWER || options.mission ? null : reviewTopic(chat));
   if (topic !== null) {
     const done = { stopReason: "end_turn", ...usage };
     if (othersShared) {
@@ -776,6 +924,7 @@ async function stepwiseTurn(
       budget,
       answerTokens,
       alwaysSearch: !!input.agent.scout,
+      ...(options.mission && { maxSteps: 5 }),
       noThink: /qwen3/i.test(input.agent.model),
     });
     return { stopReason: r.stopReason, inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };

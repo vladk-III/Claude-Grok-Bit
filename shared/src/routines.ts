@@ -4,6 +4,7 @@
 import { applyRunEvent, runOnServer, type ServerSettings } from "./client";
 import type { FetchLike } from "./engine/adapter";
 import { runCrew, type RunOptions } from "./engine/run";
+import { DEFAULT_HOURS, LONGEST_MISSION } from "./engine/mission";
 import { withoutSources } from "./engine/intent";
 import { newId } from "./presets";
 import { staysHome } from "./memory";
@@ -82,8 +83,13 @@ export function missedDue(r: Routine, run: RoutineRun | undefined, now = new Dat
 /** Agents may work for eight hours at a time (AgentService.kt). */
 const LONGEST_LEAD = 7.5 * 60;
 
+/** All topics of a director crew have to fit in the time agents may work. */
+const hoursPerTopic = (r: Pick<Routine, "topics">, crew: Pick<Crew, "hours">) => Math.min(crew.hours ?? DEFAULT_HOURS, LONGEST_MISSION / Math.max(1, r.topics.length));
+
 /** Minutes to start before the report time, from how long it took last time. */
-export function leadMinutes(r: Routine, run?: RoutineRun, crew?: Pick<Crew, "mode" | "depth">): number {
+export function leadMinutes(r: Routine, run?: RoutineRun, crew?: Pick<Crew, "mode" | "depth" | "hours">): number {
+  // A director crew knows how long it takes: the time it was given, and a little to finish.
+  if (crew?.mode === "director") return Math.min(LONGEST_LEAD, Math.ceil(hoursPerTopic(r, crew) * 60 * r.topics.length) + 15);
   const thorough = crew?.mode === "chain" && crew.depth !== "quick";
   // Nobody knows yet how long thorough research takes on this phone: start well ahead the first time.
   if (thorough && !run?.durationMs) return Math.min(LONGEST_LEAD, 120 * Math.max(1, r.topics.length));
@@ -186,13 +192,15 @@ export async function runRoutine(routine: Routine, data: RoutineData, deps: Rout
     systemPrompt: `${a.systemPrompt}\n\n${TOPIC_PROMPT}`,
     ...(!hasScout && i === 0 && { scout: true, webSearch: true }),
   });
-  const topicAgents = members.map(forTopic);
-  if (synthesizer && !members.includes(synthesizer)) topicAgents.push({ ...synthesizer, systemPrompt: `${synthesizer.systemPrompt}\n\n${TOPIC_PROMPT}` });
+  // A director gives its own orders.
+  const directed = crew.mode === "director";
+  const topicAgents = directed ? [...new Set(everyone)] : members.map(forTopic);
+  if (!directed && synthesizer && !members.includes(synthesizer)) topicAgents.push({ ...synthesizer, systemPrompt: `${synthesizer.systemPrompt}\n\n${TOPIC_PROMPT}` });
 
   const lookUp = async (topic: string, i: number): Promise<{ text: string; complete: boolean; error?: string }> => {
     const label = topics.length > 1 ? `${i + 1} of ${topics.length}, ${topic.slice(0, 40)}` : topic.slice(0, 40);
     try {
-      const messages = await ask(topicAgents, { ...crew, noQuestions: true }, topic, label);
+      const messages = await ask(topicAgents, { ...crew, ...(directed && { hours: hoursPerTopic(routine, crew) }), noQuestions: true }, topic, label);
       const answers = messages.filter((m) => m.text.trim());
       const everyone = crew.mode === "parallel" && !synthesizer && answers.length > 1;
       const text = everyone ? answers.map((m) => `**${m.agentName}:** ${m.text.trim()}`).join("\n\n") : (answers[answers.length - 1]?.text.trim() ?? "");

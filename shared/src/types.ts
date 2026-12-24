@@ -62,8 +62,10 @@ export interface Agent {
  * - roundtable: like relay, repeated for several rounds - a discussion/debate.
  * - chain:      each does one step of a piece of research (engine/chain.ts):
  *               clear up the request, plan, look things up, find gaps, write.
+ * - director:   one plans and makes up helpers, who work one after another for
+ *               hours, each result checked (engine/mission.ts).
  */
-export type CrewMode = "parallel" | "relay" | "roundtable" | "chain";
+export type CrewMode = "parallel" | "relay" | "roundtable" | "chain" | "director";
 
 export interface Crew {
   id: string;
@@ -76,6 +78,8 @@ export interface Crew {
   synthesizerId?: string;
   /** How far a helper chain goes. Thorough unless it says quick. */
   depth?: "quick" | "thorough";
+  /** Longest time a director crew works on one job, unless the message says otherwise. */
+  hours?: number;
 }
 
 /** One message in a conversation. Agent messages carry the agent id. */
@@ -134,7 +138,7 @@ export interface RunRequest {
   agents: Agent[];
   /** Providers those agents use (keys may be blank when a server fills them in). */
   providers: Provider[];
-  crew: Pick<Crew, "agentIds" | "mode" | "rounds" | "synthesizerId" | "depth"> & {
+  crew: Pick<Crew, "agentIds" | "mode" | "rounds" | "synthesizerId" | "depth" | "hours"> & {
     /** Nobody is there to answer, as in scheduled reports: don't ask, get on with it. */
     noQuestions?: boolean;
   };

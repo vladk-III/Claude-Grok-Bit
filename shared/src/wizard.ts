@@ -183,6 +183,7 @@ export const CREW_SUGGESTIONS: (Omit<Crew, "id"> & { id: string; icon: string; a
   { id: "planner", icon: "🗓️", name: "Personal planner", about: "Plans your day; can use your calendar and email", agentIds: ["sidekick"], mode: "relay", rounds: 1 },
   { id: "facts", icon: "🔎", name: "Fact-checkers", about: "One finds sources, one doubts them, one decides", agentIds: ["researcher", "skeptic"], mode: "relay", rounds: 1, synthesizerId: "judge" },
   { id: "research", icon: "🔗", name: "Research team", about: "A helper chain: asks, plans, looks things up, fills gaps, writes a detailed report", agentIds: ["bit", "researcher", "skeptic"], mode: "chain", rounds: 1, synthesizerId: "judge" },
+  { id: "director", icon: "🎯", name: "Project crew", about: "Give it a big job and a few hours: a director makes up helpers, and every result is checked", agentIds: ["bit", "researcher"], mode: "director", rounds: 1, synthesizerId: "skeptic", hours: 2 },
   { id: "debate", icon: "⚖️", name: "Debate room", about: "Argues both sides of a hard decision", agentIds: ["bit", "skeptic"], mode: "roundtable", rounds: 2, synthesizerId: "judge" },
   { id: "ideas", icon: "💡", name: "Brainstorm", about: "Three different takes at the same time", agentIds: ["creative", "bit", "coder"], mode: "parallel", rounds: 1 },
   { id: "news", icon: "📰", name: "News desk", about: "Looks things up; good for a daily report", agentIds: ["researcher"], mode: "relay", rounds: 1 },
@@ -199,7 +200,7 @@ export function crewSuggestions(agents: Agent[]) {
 export function applyCrewSuggestion(c: Crew, suggestionId: string | null): Crew {
   const s = CREW_SUGGESTIONS.find((x) => x.id === suggestionId);
   if (!s) return { id: c.id, name: "", agentIds: [], mode: "relay", rounds: 2 };
-  return { id: c.id, name: s.name, agentIds: [...s.agentIds], mode: s.mode, rounds: s.rounds, synthesizerId: s.synthesizerId, ...(s.depth && { depth: s.depth }) };
+  return { id: c.id, name: s.name, agentIds: [...s.agentIds], mode: s.mode, rounds: s.rounds, synthesizerId: s.synthesizerId, ...(s.depth && { depth: s.depth }), ...(s.hours && { hours: s.hours }) };
 }
 
 /** The crew with only this agent, and whether it still has to be saved. */
@@ -219,6 +220,7 @@ export const CREW_MODES: { id: CrewMode; label: string; icon: string; help: stri
   { id: "parallel", label: "Parallel", icon: "⚡", help: "Everyone answers at the same time, independently.", bestFor: "Quick second opinions, fastest replies" },
   { id: "roundtable", label: "Roundtable", icon: "🔁", help: "Agents discuss in turn for several rounds.", bestFor: "Debates and hard decisions" },
   { id: "chain", label: "Helper chain", icon: "🔗", help: "Each does one step: clear up your request, look things up, find gaps, write the answer.", bestFor: "Research on a topic, also overnight" },
+  { id: "director", label: "Director", icon: "🎯", help: "One plans the job and makes up helpers, who work one after another. Every result is checked before it counts.", bestFor: "Big jobs that may take hours, such as a trip plan, a comparison or a guide" },
 ];
 
 /** How far a helper chain goes. */
@@ -226,6 +228,17 @@ export const CHAIN_DEPTHS: { id: "thorough" | "quick"; label: string; help: stri
   { id: "thorough", label: "Thorough", help: "Reads more, checks for gaps several times and writes a detailed report. On a phone's own model this can take hours: good for overnight." },
   { id: "quick", label: "Quick", help: "One round and a shorter answer, in minutes." },
 ];
+
+/** How long a director crew may work on one job. */
+export const WORK_HOURS: { hours: number; label: string }[] = [
+  { hours: 0.5, label: "30 min" },
+  { hours: 1, label: "1 hour" },
+  { hours: 2, label: "2 hours" },
+  { hours: 4, label: "4 hours" },
+  { hours: 7, label: "Overnight (7 h)" },
+];
+export const WORK_HOURS_HELP =
+  "It stops earlier when the job is done. You can also say it in your message, such as \u201cwork on this for 3 hours\u201d or \u201cuntil 7 am\u201d.";
 
 export function crewStepIssue(step: string, c: Crew, agents: Agent[]): string | null {
   const known = new Set(agents.map((a) => a.id));
