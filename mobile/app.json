@@ -22,6 +22,7 @@
     },
     "android": {
       "package": "com.crewbit.app",
+      "allowBackup": false,
       "permissions": [
         "android.permission.READ_SMS",
         "android.permission.READ_CONTACTS",

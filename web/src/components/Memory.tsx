@@ -11,6 +11,7 @@ export function MemoryCard({ app }: { app: CrewbitState }) {
         <span>
           {MEMORY_LABEL[remembered.kind].icon} {remembered.kind === "format" ? "Layout saved for requests like" : "Remembered"}: “{remembered.text}”
         </span>
+        <NotTold app={app} />
         <div className="actions">
           <button className="btn small-btn" onClick={() => app.dismissRemembered(false)}>
             OK
@@ -23,6 +24,10 @@ export function MemoryCard({ app }: { app: CrewbitState }) {
     );
   }
   return suggestion ? <Suggestion key={suggestion.id} app={app} suggestion={suggestion} /> : null;
+}
+
+function NotTold({ app }: { app: CrewbitState }) {
+  return app.memoryUsed ? null : <span className="muted small">Stays on this device. This chat uses an online model, so it isn't told (Settings → Memory).</span>;
 }
 
 function Suggestion({ app, suggestion }: { app: CrewbitState; suggestion: NonNullable<CrewbitState["suggestion"]> }) {
@@ -43,6 +48,7 @@ function Suggestion({ app, suggestion }: { app: CrewbitState; suggestion: NonNul
           <pre>{suggestion.outline}</pre>
         </details>
       )}
+      <NotTold app={app} />
       <div className="actions">
         <button className="btn primary small-btn" disabled={!text.trim() || looksSecret(text)} onClick={() => app.answerSuggestion(suggestion.id, text)}>
           Remember
@@ -78,10 +84,23 @@ export function MemorySection({ app }: { app: CrewbitState }) {
     <section className="section" id="memory">
       <h3>Memory</h3>
       <p className="muted small">
-        What every agent knows about you, in every chat. Say “remember that…” in a chat, or say yes when Crewbit asks. It
-        goes to the AI provider of whichever agent you talk to, and to your data repository if GitHub sync is on. Don't
-        put passwords here.
+        Say “remember that…” in a chat, or say yes when Crewbit asks. Memories stay on this device: they are never synced to GitHub. Don't put passwords here.
       </p>
+      <div>
+        <p className="small">Who can use them:</p>
+        <div className="who">
+          {[false, true].map((online) => (
+            <button key={String(online)} className={`chip toggle ${app.memoryOnline === online ? "on" : ""}`} aria-pressed={app.memoryOnline === online} onClick={() => app.setMemoryOnline(online)}>
+              {online ? "Online agents too" : "Only my own devices"}
+            </button>
+          ))}
+        </div>
+        <p className={app.memoryOnline ? "note warn" : "muted small"}>
+          {app.memoryOnline
+            ? "Memories are also sent to the online AI provider of whichever agent you talk to."
+            : "Only agents running on your own devices use them: on-device models, your phone cluster, or a computer on your own network. A crew with an online agent (like Claude) isn't told."}
+        </p>
+      </div>
       <div>
         <p className="small">Ask me whether to remember things:</p>
         <div className="who">

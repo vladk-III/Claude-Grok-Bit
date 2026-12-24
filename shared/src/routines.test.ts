@@ -96,6 +96,24 @@ test("every topic is looked up, then combined into one report", async () => {
   assert.ok(status.some((s) => s.startsWith("2 of 2, ai news: Searching")));
 });
 
+test("memories only reach a routine whose whole crew runs on the user's own devices", async () => {
+  const memories = [{ id: "1", kind: "fact" as const, text: "I live in Porto", createdAt: 1, updatedAt: 1 }];
+  const told = async (d: RoutineData) => {
+    const { calls, fetch, runOptions } = setup(() => true);
+    await runRoutine(weekdays, { ...d, memories }, { fetch, runOptions, signal: new AbortController().signal });
+    return calls.some((c) => c.messages.some((m) => m.content.includes("Porto")));
+  };
+  assert.ok(await told(data));
+  const mixed: RoutineData = {
+    ...data,
+    agents: [agent, { ...agent, id: "b", provider: "cloud" }],
+    crews: [{ ...data.crews[0], synthesizerId: "b" }],
+    providers: [...data.providers, { id: "cloud", name: "Cloud", kind: "openai-compatible", baseUrl: "https://ai.test/v1", apiKey: "k" }],
+  };
+  assert.ok(!(await told(mixed)));
+  assert.ok(await told({ ...mixed, memoryPrefs: { online: true } }));
+});
+
 test("topics are tried again when the internet wasn't there yet", async () => {
   let requests = 0;
   const { fetch, runOptions } = setup(() => ++requests > 1);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { freshSuggestions, layoutOf, looksSecret, memoryPrompt, newMemory, noticed, outlineOf, parseReview, statedByUser, taskOf, toldToRemember } from "./memory";
+import { freshSuggestions, layoutOf, looksSecret, memoryPrompt, newMemory, noticed, outlineOf, parseReview, isOwnAddress, statedByUser, staysHome, taskOf, toldToRemember } from "./memory";
+import { blankAgent } from "./presets";
 import type { ChatMessage } from "./types";
 
 const u = (text: string): ChatMessage => ({ id: `u${text}`, role: "user", text, createdAt: 0 });
@@ -80,4 +81,19 @@ test("agents get preferences, facts and only the layout that fits, within the li
   assert.ok(memoryPrompt([...many, newMemory({ kind: "fact", text: "My bike is a Trek" })], "fix my bike", 500).includes("Trek"));
   assert.ok(memoryPrompt(many, "x", 500).length < 1100);
   assert.equal(taskOf("Compare A and B"), taskOf("A vs B"));
+});
+
+test("only the user's own devices count as home", () => {
+  for (const u of ["http://localhost:11434/v1", "http://127.0.0.1:59054", "http://192.168.1.20:8787", "http://10.0.0.2/v1", "http://172.20.1.1", "http://my-pc:11434", "http://mac.local:1234/v1", "http://100.101.2.3", "http://[::1]:80"]) assert.ok(isOwnAddress(u), u);
+  for (const u of ["", "https://api.deepseek.com/v1", "http://10.evil.com", "http://localhost.evil.com", "http://localhost@evil.com", "http://localhost:1@evil.com", "http://evil.com\\@localhost", "http://172.32.0.1", "http://100.200.1.1", "https://8.8.8.8"]) assert.ok(!isOwnAddress(u), u);
+  const p = (id: string, kind: "local" | "anthropic" | "openai-compatible", baseUrl = "") => ({ id, name: id, kind, baseUrl, apiKey: "" });
+  const providers = [p("l", "local"), p("c", "anthropic"), p("o", "openai-compatible", "http://localhost:11434/v1"), p("d", "openai-compatible", "https://api.deepseek.com/v1")];
+  const on = (provider: string, model = "m") => ({ ...blankAgent(provider), provider, model });
+  assert.ok(staysHome([on("l"), on("o")], providers));
+  assert.ok(!staysHome([on("l"), on("c")], providers)); // the online one would read the other's reply
+  assert.ok(!staysHome([on("d")], providers));
+  assert.ok(!staysHome([on("o", "gpt-oss:120b-cloud")], providers));
+  assert.ok(!staysHome([on("gone")], providers));
+  assert.ok(staysHome([on("o")], providers, "http://192.168.1.20:8787"));
+  assert.ok(!staysHome([on("o")], providers, "https://my-server.example"));
 });

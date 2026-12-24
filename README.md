@@ -70,7 +70,6 @@ changes when it opens and when you switch back to it, and pushes a moment after 
 crewbit/
   agents.json              { "version": 1, "agents": [ ...personalities... ] }
   crews.json               { "version": 1, "crews": [ ... ] }
-  memory.json              { "version": 1, "memories": [ ... ] }
   providers.json           { "version": 1, "providers": [ ...names and URLs, no keys... ] }
   conversations/<id>.json  { "version": 1, "id", "title", "crewId", "createdAt", "updatedAt",
                              "messages": [ { "role": "user" | "agent", "agentName", "model",
@@ -171,7 +170,7 @@ search. Search keys stay on the device, like your AI keys. For the optional serv
 
 ## Memory
 
-Crewbit remembers what matters to you, across chats and for every agent:
+Crewbit remembers what matters to you, across chats:
 
 - **About you**: "I'm vegetarian", "my dog is called Rex".
 - **How you like answers**: "keep it short", "metric units".
@@ -181,13 +180,30 @@ Crewbit remembers what matters to you, across chats and for every agent:
 Say "remember that…" and it's kept at once, with an **Undo**. Otherwise Crewbit asks: when you state a
 preference, praise an answer's layout, ask to have an answer reshaped, or make the same kind of
 request again, a small card offers **Remember**, **Edit** or **No thanks**. Every couple of messages the
-agent's own model also looks through what you wrote (never what agents, web pages or emails say)
+agent's own model, if it runs on your own devices, also looks through what you wrote (never what agents, web pages or emails say)
 for lasting facts, which costs one short extra request. Nothing is kept without your yes, and what
 you turn down isn't asked again. Passwords and card numbers are never saved.
 
 Settings → **Memory** shows, edits and deletes everything, and sets how often you're asked (often, now
-and then, never). Memories go to the AI provider of the agent you talk to, and to your data repository
-if GitHub sync is on (`memory.json`), so keep that repository private.
+and then, never).
+
+**Memories stay on the device.** They are never synced to GitHub, and only agents on your own devices
+are told: on-device models, the phone cluster, or a computer on your own network (Ollama, for example).
+If anyone in a crew uses an online provider, nobody in it is told, because agents read each other's
+replies. **Online agents too** in Settings → Memory lifts that. Each device has its own memories. The
+web app's backup file (Settings → Backup) includes them.
+
+An earlier version did sync them. The app moves what's in `memory.json` back to the device and deletes
+that file, but GitHub keeps old versions in the repository's history. To be rid of those as well,
+delete the data repository and connect a new one.
+
+### Keeping everything on your own devices
+
+- Use agents with an on-device model, or one on your own computer.
+- Leave **GitHub sync** off: it uploads your chats. It's off unless you set it up.
+- Web search sends the search words out, and the Google, email and other online connectors talk to those
+  services. Leave them off for agents that shouldn't.
+- The Android app is left out of Google's phone backup, so a new phone starts empty.
 
 ## Connectors
 

@@ -6,6 +6,7 @@ import type { FetchLike } from "./engine/adapter";
 import { runCrew, type RunOptions } from "./engine/run";
 import { withoutSources } from "./engine/intent";
 import { newId } from "./presets";
+import { staysHome } from "./memory";
 import type { Agent, ChatMessage, Conversation, Crew, Memory, Provider, RunEvent, RunRequest } from "./types";
 
 export interface Routine {
@@ -107,6 +108,7 @@ export interface RoutineData {
   runMode: "direct" | "server";
   server: ServerSettings;
   memories?: Memory[];
+  memoryPrefs?: { online?: boolean };
 }
 
 export interface RoutineDeps {
@@ -145,13 +147,17 @@ export async function runRoutine(routine: Routine, data: RoutineData, deps: Rout
   const members = (crew?.agentIds ?? []).map((id) => byId.get(id)).filter((a): a is Agent => !!a);
   if (!crew || members.length === 0) throw new Error("This routine's crew no longer exists. Edit the routine and pick another.");
   const synthesizer = crew.synthesizerId ? byId.get(crew.synthesizerId) : undefined;
+  // What the user had remembered only goes to online models if they allowed it.
+  const everyone = synthesizer ? [...members, synthesizer] : members;
+  const home = staysHome(everyone, data.providers, data.runMode === "server" ? data.server.url : undefined);
+  const memories = home || data.memoryPrefs?.online ? data.memories : undefined;
   const topics = routine.topics.map((t) => t.trim()).filter(Boolean);
   if (topics.length === 0) throw new Error("This routine has nothing to look up. Edit it and add a topic.");
 
   const ask = async (agents: Agent[], runCrewAs: RunRequest["crew"], text: string, status: string): Promise<ChatMessage[]> => {
     const user: ChatMessage = { id: newId("msg"), role: "user", text, createdAt: Date.now() };
     const used = new Set(agents.map((a) => a.provider));
-    const request: RunRequest = { agents, providers: data.providers.filter((p) => used.has(p.id)), crew: runCrewAs, history: [user], memories: data.memories };
+    const request: RunRequest = { agents, providers: data.providers.filter((p) => used.has(p.id)), crew: runCrewAs, history: [user], memories };
     let messages: ChatMessage[] = [];
     let failure = "";
     const onEvent = (e: RunEvent) => {

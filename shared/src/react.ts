@@ -18,6 +18,7 @@ import {
   parseReview,
   reviewRequest,
   speaksOfSelf,
+  staysHome,
   toldToRemember,
   type MemoryAsk,
   type MemorySuggestion,
@@ -60,8 +61,8 @@ export interface PersistedState {
   routines: Routine[];
   /** What the user had remembered, for every agent. */
   memories: Memory[];
-  /** How often to suggest remembering something, and what was turned down. This device only. */
-  memoryPrefs: { ask: MemoryAsk; skipped: string[]; sinceReview: number };
+  /** How often to suggest remembering something, what was turned down, and whether online models may see memories (off unless the user says so). */
+  memoryPrefs: { ask: MemoryAsk; skipped: string[]; sinceReview: number; online?: boolean };
 }
 
 export interface SyncStatus {
@@ -118,6 +119,10 @@ export async function readSavedState(storage: KeyValueStorage): Promise<Persiste
   const raw = await storage.getItem(STORAGE_KEY);
   return raw ? load(raw, initialState()) : null;
 }
+
+/** Whether these agents may be told what the user had remembered. */
+const mayKnow = (s: PersistedState, agents: Agent[]) =>
+  !!s.memoryPrefs.online || staysHome(agents, s.providers, s.runMode === "server" ? s.server.url : undefined);
 
 /** An action an agent wants to take, waiting for the user's answer. */
 export interface PendingApproval extends Approval {
@@ -290,7 +295,7 @@ export function useCrewbit(options: {
     if (!loaded || runningId || !state.github.enabled) return;
     const t = setTimeout(() => void enqueue((store) => push(store, syncData(stateRef.current)).then(() => {})), 2500);
     return () => clearTimeout(t);
-  }, [loaded, runningId, state.agents, state.crews, state.providers, state.conversations, state.memories, state.github.enabled, enqueue]);
+  }, [loaded, runningId, state.agents, state.crews, state.providers, state.conversations, state.github.enabled, enqueue]);
 
   // ---- conversations & runs -----------------------------------------------
 
@@ -357,7 +362,7 @@ export function useCrewbit(options: {
       suggest(noticed(conv.messages, earlier.filter((_, i) => i !== own), ask), conv.id);
 
       const since = sinceReview + 1;
-      const due = !!agent && since >= REVIEW_EVERY[ask] && speaksOfSelf(conv.messages, since);
+      const due = !!agent && mayKnow(s, [agent]) && since >= REVIEW_EVERY[ask] && speaksOfSelf(conv.messages, since);
       setState((x) => ({ ...x, memoryPrefs: { ...x.memoryPrefs, sinceReview: due ? 0 : since } }));
       if (!due) return;
       const controller = new AbortController();
@@ -439,7 +444,7 @@ export function useCrewbit(options: {
           synthesizerId: agents.some((a) => a.id === crew.synthesizerId) ? crew.synthesizerId : undefined,
         },
         history,
-        ...(memories.length > 0 && { memories: memories.slice(-200) }),
+        ...(memories.length > 0 && mayKnow(s, agents) && { memories: memories.slice(-200) }),
       };
       const title = conv.messages.length === 0 ? trimmed.slice(0, 60) : conv.title;
       let messages = history;
@@ -538,6 +543,14 @@ export function useCrewbit(options: {
       if (ask === "off") setSuggestions([]);
       setState((s) => ({ ...s, memoryPrefs: { ...s.memoryPrefs, ask } }));
     },
+    /** Whether online models may see memories too; otherwise only models on the user's own devices. */
+    memoryOnline: !!state.memoryPrefs.online,
+    setMemoryOnline: (online: boolean) => setState((s) => ({ ...s, memoryPrefs: { ...s.memoryPrefs, online } })),
+    /** Whether the open chat's agents are told what's remembered. */
+    memoryUsed: mayKnow(
+      state,
+      state.agents.filter((a) => activeCrew?.agentIds.includes(a.id) || a.id === activeCrew?.synthesizerId),
+    ),
     /** Something to maybe remember from the open chat; ask the user. */
     suggestion: suggestions.find((x) => x.conversationId === state.activeId) ?? null,
     /** `text` when the user changed the wording; null for "no thanks". */

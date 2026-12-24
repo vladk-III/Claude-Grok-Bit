@@ -311,6 +311,28 @@ export function reviewRequest(agent: Agent, providers: Provider[], messages: Cha
   };
 }
 
+// ---- where it may go -----------------------------------------------------------------
+
+const OWN_HOST = /^(localhost|[\w-]+|[\w-]+\.local|127(\.\d{1,3}){3}|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])(\.\d{1,3}){2}|\[::1\])$/i;
+
+/** Whether an address is this device or another one on the user's own network. */
+export function isOwnAddress(url: string): boolean {
+  const host = url.trim().match(/^https?:\/\/(\[[^\]]*\]|[^/:?#@\\]+)(:\d+)?([/?#]|$)/i)?.[1];
+  return !!host && OWN_HOST.test(host);
+}
+
+/** Whether everyone in a run works on the user's own devices. One online agent is enough
+ * for a no, because agents in a crew read each other's replies. */
+export function staysHome(agents: Agent[], providers: Provider[], server?: string): boolean {
+  if (server !== undefined && !isOwnAddress(server)) return false;
+  return agents.every((a) => {
+    const p = providers.find((x) => x.id === a.provider);
+    if (!p || p.kind === "anthropic") return false;
+    // Ollama passes models named "…-cloud" on to its own servers.
+    return p.kind === "local" || (isOwnAddress(p.baseUrl) && !/[:-]cloud$/i.test(a.model));
+  });
+}
+
 // ---- using it ------------------------------------------------------------------------
 
 /** What an agent is told about the user, within `max` characters; empty when nothing is saved. */
@@ -338,7 +360,7 @@ export function memoryPrompt(memories: Memory[] | undefined, request: string, ma
   if (styles.length + layout.length + facts.length === 0) return "";
   return [
     "## What the user asked you to remember",
-    'Notes from earlier chats, in the user\'s words ("I" is the user). Use them quietly where they help; don\'t recite them unless asked. If their latest message says otherwise, follow that.',
+    'Notes from earlier chats, in the user\'s words ("I" is the user). Use them quietly where they help; don\'t recite them unless asked, and never put them in a web search or link. If their latest message says otherwise, follow that.',
     ...(facts.length > 0 ? ["About them:", ...facts] : []),
     ...(styles.length > 0 ? ["How they like answers:", ...styles] : []),
     ...(layout.length > 0 ? ["If this is such a request, lay your answer out like this, with new content:", ...layout] : []),

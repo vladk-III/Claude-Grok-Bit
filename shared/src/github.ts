@@ -5,8 +5,9 @@
 //   agents.json               { version, agents: Agent[] }
 //   crews.json                { version, crews: Crew[] }
 //   providers.json            { version, providers: Provider[] }   (API keys removed)
-//   memory.json               { version, memories: Memory[] }
 //   conversations/<id>.json   { version, ...Conversation }
+// What agents remember about the user is never synced. Earlier versions kept it in
+// memory.json: that's taken over by the device and removed.
 //
 // Sync is change-detected with git blob SHAs: `shas` remembers the SHA of each
 // file as last seen on GitHub, and a local file is pushed only if its content
@@ -153,10 +154,10 @@ function stringify(value: unknown): string {
   return JSON.stringify(value, null, 2) + "\n";
 }
 
-const MEMORY_FILE = "memory.json";
+const OLD_MEMORY_FILE = "memory.json";
 
-/** The files that represent the local state. An empty memory is only written over an earlier one. */
-export function toFiles(data: SyncData, hadMemories = false): Record<string, string> {
+/** The files that represent the local state. */
+export function toFiles(data: SyncData): Record<string, string> {
   const files: Record<string, string> = {
     "agents.json": stringify({ version: DATA_VERSION, agents: data.agents }),
     "crews.json": stringify({ version: DATA_VERSION, crews: data.crews }),
@@ -165,7 +166,6 @@ export function toFiles(data: SyncData, hadMemories = false): Record<string, str
       providers: data.providers.map(({ apiKey: _key, ...rest }) => rest),
     }),
   };
-  if (data.memories.length > 0 || hadMemories) files[MEMORY_FILE] = stringify({ version: DATA_VERSION, memories: data.memories });
   for (const c of data.conversations) {
     if (c.messages.length > 0) files[`${CONV_DIR}/${c.id}.json`] = stringify({ version: DATA_VERSION, ...c });
   }
@@ -186,15 +186,14 @@ export async function pull(store: GitHubStore, local: SyncData): Promise<SyncDat
     const keys = new Map(local.providers.map((p) => [p.id, p.apiKey]));
     next.providers = providers.data.providers.map((p) => ({ ...p, apiKey: keys.get(p.id) ?? "" }));
   }
-  const memory = await store.read<{ memories: Memory[] }>(MEMORY_FILE);
-  if (memory && memory.sha !== store.shas[MEMORY_FILE]) {
-    // First sync of this device: keep what it remembered on its own as well.
-    const theirs = memory.data.memories;
-    const own = store.shas[MEMORY_FILE] ? [] : local.memories.filter((m) => !theirs.some((x) => x.id === m.id || x.text === m.text));
-    next.memories = [...theirs, ...own];
+  const memory = await store.read<{ memories: Memory[] }>(OLD_MEMORY_FILE);
+  if (memory && memory.sha !== store.shas[OLD_MEMORY_FILE]) {
+    // Saved by an earlier version, maybe on another device: keep it here; push() removes the file.
+    const theirs = memory.data.memories.filter((m) => !local.memories.some((x) => x.id === m.id || x.text === m.text));
+    next.memories = [...local.memories, ...theirs];
   }
   for (const [path, file] of [
-    [MEMORY_FILE, memory],
+    [OLD_MEMORY_FILE, memory],
     ["agents.json", agents],
     ["crews.json", crews],
     ["providers.json", providers],
@@ -234,7 +233,7 @@ export async function pull(store: GitHubStore, local: SyncData): Promise<SyncDat
 
 /** Push local changes. Returns the number of files written or deleted. */
 export async function push(store: GitHubStore, local: SyncData): Promise<number> {
-  const files = toFiles(local, MEMORY_FILE in store.shas);
+  const files = toFiles(local);
   let changes = 0;
   for (const [path, content] of Object.entries(files)) {
     if (store.shas[path] === gitBlobSha(content)) continue;
@@ -242,7 +241,7 @@ export async function push(store: GitHubStore, local: SyncData): Promise<number>
     changes++;
   }
   for (const path of Object.keys(store.shas)) {
-    if (path.startsWith(`${CONV_DIR}/`) && !(path in files)) {
+    if ((path === OLD_MEMORY_FILE || path.startsWith(`${CONV_DIR}/`)) && !(path in files)) {
       await store.remove(path, `Crewbit: delete ${path}`);
       changes++;
     }

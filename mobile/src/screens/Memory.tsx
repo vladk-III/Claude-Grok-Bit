@@ -17,6 +17,7 @@ export function MemoryCard({ app }: { app: CrewbitState }) {
           <Text style={{ color: t.text }}>
             {MEMORY_LABEL[remembered.kind].icon} {remembered.kind === "format" ? "Layout saved for requests like" : "Remembered"}: “{remembered.text}”
           </Text>
+          <NotTold app={app} />
           <Row>
             <Button title="OK" onPress={() => app.dismissRemembered(false)} />
             <Button title="Undo" onPress={() => app.dismissRemembered(true)} />
@@ -27,6 +28,10 @@ export function MemoryCard({ app }: { app: CrewbitState }) {
       )}
     </View>
   );
+}
+
+function NotTold({ app }: { app: CrewbitState }) {
+  return app.memoryUsed ? null : <Note>Stays on this phone. This chat uses an online model, so it isn't told (Settings → Memory).</Note>;
 }
 
 function Suggestion({ app, suggestion }: { app: CrewbitState; suggestion: NonNullable<CrewbitState["suggestion"]> }) {
@@ -43,6 +48,7 @@ function Suggestion({ app, suggestion }: { app: CrewbitState; suggestion: NonNul
       {editing ? <Input value={text} onChangeText={setText} maxLength={300} autoFocus /> : <Text style={{ color: t.text }}>“{text}”</Text>}
       {old ? <Note>Replaces: “{old.text}”</Note> : null}
       {suggestion.outline ? <Layout outline={suggestion.outline} /> : null}
+      <NotTold app={app} />
       <Row>
         <Button title="Remember" kind="primary" disabled={!text.trim() || looksSecret(text)} onPress={() => app.answerSuggestion(suggestion.id, text)} />
         {editing ? null : <Button title="Edit" onPress={() => setEditing(true)} />}
@@ -80,9 +86,17 @@ export function MemorySection({ app }: { app: CrewbitState }) {
   return (
     <Section title="Memory">
       <Note>
-        What every agent knows about you, in every chat. Say “remember that…” in a chat, or say yes when Crewbit asks. It
-        goes to the AI provider of whichever agent you talk to (or stays on the phone with an on-device model), and to
-        your data repository if GitHub sync is on. Don't put passwords here.
+        Say “remember that…” in a chat, or say yes when Crewbit asks. Memories stay on this phone: they are never synced to GitHub. Don't put passwords here.
+      </Note>
+      <Text style={{ color: t.text }}>Who can use them:</Text>
+      <Row>
+        <Chip label="Only my own devices" selected={!app.memoryOnline} onPress={() => app.setMemoryOnline(false)} />
+        <Chip label="Online agents too" selected={app.memoryOnline} onPress={() => app.setMemoryOnline(true)} />
+      </Row>
+      <Note color={app.memoryOnline ? t.danger : undefined}>
+        {app.memoryOnline
+          ? "Memories are also sent to the online AI provider of whichever agent you talk to."
+          : "Only agents running on your own devices use them: on-device models, your phone cluster, or a computer on your own network. A crew with an online agent (like Claude) isn't told."}
       </Note>
       <Text style={{ color: t.text }}>Ask me whether to remember things:</Text>
       <Row>

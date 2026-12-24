@@ -128,25 +128,25 @@ test("two devices stay in sync, keys never leave the device", async () => {
   assert.equal(b.data.conversations.length, 0);
 });
 
-test("memories sync, merge on a device's first sync, and stay deleted", async () => {
+test("memories stay on the device, and ones an earlier version synced come back to it", async () => {
   const gh = fakeGitHub();
   const mem = (id: string, text: string) => ({ id, kind: "fact" as const, text, createdAt: 1, updatedAt: 1 });
   const a = device();
+  a.data.memories = [mem("1", "I live in Porto")];
   const storeA = new GitHubStore(settings, gh.fetchImpl, a.shas);
   await push(storeA, a.data);
-  assert.ok(!gh.files.has("crewbit/memory.json")); // nothing to say yet
-  a.data = { ...a.data, memories: [mem("1", "I live in Porto")] };
-  await push(storeA, a.data);
+  assert.ok(![...gh.files.values()].some((f) => JSON.stringify(f).includes("Porto")));
+  assert.ok(!gh.files.has("crewbit/memory.json"));
 
-  const b = device();
-  b.data.memories = [mem("2", "I have a cat")];
-  const storeB = new GitHubStore(settings, gh.fetchImpl, b.shas);
-  b.data = await pull(storeB, b.data);
-  assert.deepEqual(b.data.memories.map((m) => m.id), ["1", "2"]);
-  b.data = { ...b.data, memories: [] };
-  await push(storeB, b.data);
+  // As an earlier version left it.
+  await new GitHubStore(settings, gh.fetchImpl, {}).write("memory.json", JSON.stringify({ version: 1, memories: [mem("1", "I live in Porto"), mem("2", "I have a cat")] }), "old");
   a.data = await pull(storeA, a.data);
-  assert.deepEqual(a.data.memories, []);
+  assert.deepEqual(a.data.memories.map((m) => m.id), ["1", "2"]);
+  assert.ok(gh.files.has("crewbit/memory.json")); // only removed once the device has them
+  await push(storeA, a.data);
+  assert.ok(!gh.files.has("crewbit/memory.json"));
+  a.data = await pull(storeA, a.data);
+  assert.equal(a.data.memories.length, 2);
 });
 
 test("a newer local conversation wins over an older remote copy", async () => {
