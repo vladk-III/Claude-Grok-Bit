@@ -155,7 +155,8 @@ support, such as PrivateLM.
 
 **Helper chain.** One of the ways a crew can work together (Crews → New crew → **Research team**, or choose
 **Helper chain** under Teamwork). Each agent does one step: one asks what's unclear and plans, others look things up, one finds
-gaps and sends them out once more, one writes the answer, and it is checked against the notes. Works with online models, on-device
+gaps by [a checklist](docs/long-tasks.md#how-gaps-are-found) and sends them out again, one writes the answer, and it is checked against
+the notes. **Thorough** (the default) does several rounds and writes a detailed report, good for overnight; **Quick** does one. Works with online models, on-device
 models and a mix. [How it works](docs/long-tasks.md#helper-chains).
 
 **Crew scout.** Mark one agent as a scout (or pick the **Scout** role in the wizard): it answers
@@ -364,6 +365,8 @@ They only help (an Android phone still runs the model), and Crewbit must stay on
 protocol come from [PrivateLM](https://github.com/orailnoor/cross-platform-llm-client)
 (MIT, see `mobile/modules/llama-cluster/LICENSE-llama_flutter_android`), so Crewbit and PrivateLM
 phones can help each other. On-device agents can use all connectors except Other apps.
+
+The line icons are from [Lucide](https://lucide.dev) (ISC, see `shared/LICENSE-lucide`).
 
 You can also use a PrivateLM phone as a provider over its OpenAI-compatible server: Settings → AI
 providers → Add **PrivateLM (phone cluster)**, enter `http://<phone-ip>:8080/v1` and its API key.

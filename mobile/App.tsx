@@ -108,10 +108,10 @@ function Main() {
   // missed ones, and open the chat of a notification that was tapped.
   const appRef = useRef(app);
   appRef.current = app;
-  const { loaded, routines, receiveInbox } = app;
+  const { loaded, routines, crews, receiveInbox } = app;
   useEffect(() => {
-    if (loaded) void scheduleRoutines(routines);
-  }, [loaded, routines]);
+    if (loaded) void scheduleRoutines(routines, crews);
+  }, [loaded, routines, crews]);
   useEffect(() => {
     if (!loaded) return;
     const openTapped = async () => {
@@ -129,7 +129,7 @@ function Main() {
     setReportListener(() => {
       void receiveInbox();
       // Runs get shorter or longer; start the next one accordingly.
-      void scheduleRoutines(appRef.current.routines);
+      void scheduleRoutines(appRef.current.routines, appRef.current.crews);
     });
     const active = AppState.addEventListener("change", (s) => s === "active" && onActive());
     const tapped = backgroundAgents?.addListener("onOpenChat", () => void openTapped());

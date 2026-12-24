@@ -312,8 +312,8 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
       <View style={{ flexDirection: "row", gap: 8 }}>
         {(
           [
-            ["main", "📱 This phone runs it"],
-            ["helper", "🤝 Help another phone"],
+            ["main", "This phone runs it"],
+            ["helper", "Help another phone"],
           ] as const
         ).map(([id, label]) => (
           <Pressable

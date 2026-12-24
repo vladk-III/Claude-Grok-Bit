@@ -6,7 +6,7 @@ import { answerPage, appPage, APP_IDEAS, buildRequest, widgetChoices, widgetTitl
 import type { CrewbitState } from "@crewbit/shared/react";
 import { homeWidgets } from "../../modules/home-widgets";
 import type { Nav } from "../nav";
-import { Button, Chip, Field, Icon, IconButton, Input, Press, Row, styles, useTheme } from "../ui";
+import { Button, Chip, Field, Icon, IconButton, Input, Press, Row, styles, useTheme, IconText, Glyph } from "../ui";
 
 /** The apps the user's agents built: open, change, keep or delete them. */
 export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
@@ -52,7 +52,7 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           const n = Object.values(app.appStore.dataOf(a.id).rows).reduce((sum, r) => sum + r.length, 0);
           return (
             <Press key={a.id} onPress={() => setOpenId(a.id)} label={`Open ${a.name}`} style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 14, borderColor: t.border, backgroundColor: t.panel }]}>
-              <Text style={{ fontSize: 24 }}>{a.icon}</Text>
+              <Glyph icon={a.icon} color={t.text} size={24} />
               <View style={{ flex: 1 }}>
                 <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{a.name}</Text>
                 <Text style={{ color: t.muted, fontSize: 13 }}>{a.tables.length === 0 ? "No stored entries" : `${n} ${n === 1 ? "entry" : "entries"}`}</Text>
@@ -94,9 +94,9 @@ function OpenApp({ mini, store, nav, adding, onBack }: { mini: MiniApp; store: M
     <View style={{ flex: 1 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingVertical: 4, borderBottomWidth: 1, borderColor: t.border }}>
         <IconButton name="back" label="All apps" onPress={onBack} />
-        <Text numberOfLines={1} style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 17 }}>
-          {mini.icon} {mini.name}
-        </Text>
+        <IconText icon={mini.icon} numberOfLines={1} style={{ color: t.text, fontWeight: "600", fontSize: 17 }} fill>
+          {mini.name}
+        </IconText>
         {homeWidgets ? <IconButton name="widget" label="Add to home screen" onPress={() => addToHomeScreen(mini)} /> : null}
         <Button title="Change" onPress={() => change(`Change ${mini.name}: `)} />
         <Button title={editing ? "Close" : "Edit"} onPress={() => setEditing(!editing)} />

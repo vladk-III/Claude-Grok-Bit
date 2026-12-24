@@ -19,7 +19,7 @@ import { requestCalendar, requestTexts } from "../connectors";
 import { Markdown } from "../Markdown";
 import type { Nav } from "../nav";
 import { MemoryCard } from "./Memory";
-import { Appear, Avatar, Button, Icon, IconButton, Press, styles, useTheme, type Theme } from "../ui";
+import { Appear, Avatar, Button, Icon, IconButton, Press, styles, useTheme, type Theme, IconText, Glyph } from "../ui";
 
 export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: CrewbitState; nav: Nav; connectors: ConnectorsHandle; onOpenSettings: () => void }) {
   const t = useTheme();
@@ -207,7 +207,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
       )}
       {app.sync.state === "error" && (
         <Pressable onPress={() => void app.syncNow()} style={{ marginHorizontal: 12, padding: 8 }}>
-          <Text style={{ color: t.danger, fontSize: 12 }}>⚠️ GitHub sync failed: {app.sync.message} (tap to retry)</Text>
+          <IconText icon="⚠️" style={{ color: t.danger, fontSize: 12 }}>GitHub sync failed: {app.sync.message} (tap to retry)</IconText>
         </Pressable>
       )}
       {app.error && (
@@ -218,12 +218,11 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
 
       {offer && canUse.length > 0 && (
         <View style={{ marginHorizontal: 12, padding: 10, gap: 10, borderRadius: 12, backgroundColor: t.panel2 }}>
-          <Text style={{ color: t.text }}>
-            {offer.connector.icon}{" "}
+          <IconText icon={offer.connector.icon} style={{ color: t.text }}>
             {offer.state === "off"
               ? `${offer.connector.name}: connected, but switched off for ${canUse.map((a) => a.name).join(", ")}.`
               : `${offer.connector.name}: not connected yet.`}
-          </Text>
+          </IconText>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button title={offer.state === "off" ? "Turn on" : "Connect"} kind="primary" onPress={() => void acceptOffer()} />
             <Button title="Not now" onPress={() => setDismissed(lastUser!.id)} />
@@ -387,9 +386,9 @@ function Bubble({
           </Text>
         ))}
         {message.tools?.map((tool, i) => (
-          <Text key={`t${i}`} style={{ color: tool.ok ? t.muted : t.danger, fontSize: 12 }}>
-            {tool.ok ? "" : "⚠️ "}{tool.label}
-          </Text>
+          <IconText key={`t${i}`} icon={tool.ok ? undefined : "⚠️"} style={{ color: tool.ok ? t.muted : t.danger, fontSize: 12 }}>
+            {tool.label}
+          </IconText>
         ))}
         {message.thinking ? (
           <Pressable onPress={() => setShowThinking((s) => !s)}>
@@ -412,7 +411,7 @@ function Bubble({
         ) : null}
         {madeApp ? (
           <Press onPress={() => onOpenApp(madeApp.id)} label={`Open ${madeApp.name}`} style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8, borderColor: t.border, backgroundColor: t.panel }]}>
-            <Text style={{ fontSize: 24 }}>{madeApp.icon}</Text>
+            <Glyph icon={madeApp.icon} color={t.text} size={24} />
             <Text style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 16 }}>{madeApp.name}</Text>
             <Text style={{ color: t.accent, fontWeight: "600" }}>Open</Text>
           </Press>
@@ -422,7 +421,7 @@ function Bubble({
             <Text style={{ color: t.muted, fontSize: 13 }}>Use this layout again</Text>
           </Pressable>
         ) : null}
-        {message.error ? <Text style={{ color: t.danger }}>⚠️ {message.error}</Text> : null}
+        {message.error ? <IconText icon="⚠️" style={{ color: t.danger }}>{message.error}</IconText> : null}
       </View>
     </Appear>
   );

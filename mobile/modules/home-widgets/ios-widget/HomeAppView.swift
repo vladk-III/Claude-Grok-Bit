@@ -50,7 +50,7 @@ struct HomeAppView: View {
           Text("Tap to open").font(.footnote).foregroundStyle(Palette.muted)
         }
       } else {
-        Text("⚡ Crewbit").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
+        Text("Crewbit").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
         Text("Ask your agents to build an app. It shows up here.").font(.footnote).foregroundStyle(Palette.muted)
       }
       Spacer(minLength: 0)
@@ -60,7 +60,7 @@ struct HomeAppView: View {
 
   private func header(_ app: HomeApp) -> some View {
     HStack {
-      Text("\(app.icon) \(app.name)").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
+      Text(app.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
       Spacer(minLength: 4)
       // The small size can only be tapped as a whole.
       if app.list != nil, size != .small, let url = URL(string: "crewbit://app/\(app.id)?add=1") {

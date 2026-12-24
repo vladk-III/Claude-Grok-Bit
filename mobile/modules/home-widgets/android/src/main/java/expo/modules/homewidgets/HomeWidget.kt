@@ -120,7 +120,7 @@ class HomeWidget : AppWidgetProvider() {
       val width = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180).coerceAtLeast(100)
       var room = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180).coerceAtLeast(100) - HEADER
 
-      views.setTextViewText(R.id.crewbit_title, "${app.getString("icon")} ${app.getString("name")}")
+      views.setTextViewText(R.id.crewbit_title, app.getString("name"))
       views.setOnClickPendingIntent(android.R.id.background, open(context, id, false))
 
       val numbers = app.getJSONArray("numbers")

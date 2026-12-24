@@ -31,6 +31,7 @@ import { HelperSteps } from "./GetAppView";
 import { formatBytes } from "./LocalModelsSection";
 import { QrCode } from "./QrCode";
 import { Wizard } from "./Wizard";
+import { Glyph } from "./Icon";
 
 const nice = (file: string) => file.replace(/\.gguf$/i, "").replace(/[-_.]Q\d.*$/i, "");
 const gb = (mb: number) => `${(mb / 1024).toFixed(1)} GB`;
@@ -160,7 +161,7 @@ export function ComputerView({ app, nav }: { app: CrewbitState; nav: Nav }) {
           </p>
           {status ? (
             <p className="note">
-              ✓ Connected to <strong>{status.name}</strong>. It can give {gb(status.memoryMb)} of memory to a model.
+              <Glyph icon="✓" /> Connected to <strong>{status.name}</strong>. It can give {gb(status.memoryMb)} of memory to a model.
             </p>
           ) : (
             <>
@@ -212,7 +213,7 @@ function NoAnswer() {
       </p>
     );
   }
-  return <p className="muted small">⏳ Waiting for the program. This page notices by itself when it's open.</p>;
+  return <p className="muted small"><Glyph icon="⏳" /> Waiting for the program. This page notices by itself when it's open.</p>;
 }
 
 function Phones({ status, run }: { status: ComputerStatus; run: Runner }) {
@@ -249,7 +250,7 @@ function Phones({ status, run }: { status: ComputerStatus; run: Runner }) {
             return (
               <div key={h.endpoint} className="provider-row">
                 <span>
-                  📱 <strong>{h.name}</strong>{" "}
+                  <Glyph icon="📱" /> <strong>{h.name}</strong>{" "}
                   <span className="muted small">
                     {h.online === null ? "checking…" : h.online ? `connected · ${speed.label.toLowerCase()} link (${Math.round(h.latencyMs ?? 0)} ms)` : "not answering"}
                     {h.ramMb > 0 && ` · ${gb(h.ramMb)} free`}
@@ -465,11 +466,11 @@ function Run({ status, model, run }: { status: ComputerStatus; model: string | n
         </div>
       ) : ready ? (
         <div className="review-card column">
-          <strong>✓ {nice(e.model)} is ready</strong>
+          <strong><Glyph icon="✓" /> {nice(e.model)} is ready</strong>
           {e.split.map((s, i) => (
             <div key={s.endpoint ?? i} className="share-row small">
               <span>
-                {i === 0 ? "💻" : "📱"} {s.name}
+                <Glyph icon={i === 0 ? "💻" : "📱"} /> {s.name}
               </span>
               <span className="progress">
                 <span style={{ width: `${(s.layers / total) * 100}%` }} />

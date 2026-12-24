@@ -51,6 +51,13 @@ body { background: var(--bg); color: var(--text); font-size: 15px; line-height: 
 h1, h2, h3, strong { font-weight: 600; letter-spacing: -0.01em; }
 * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 .icon { display: block; flex-shrink: 0; }
+/* A line icon in running text, as tall as the letters around it. */
+.glyph { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -0.24em; flex-shrink: 0; }
+.avatar .glyph { width: 1.1em; height: 1.1em; vertical-align: 0; }
+.pick-icon .glyph, .app-icon .glyph { display: block; width: 1em; height: 1em; }
+.uses { display: flex; gap: 8px; margin-top: 6px; font-size: 0.9rem; }
+.who-does { margin-right: 6px; white-space: nowrap; }
+.depth .check { margin-top: 6px; }
 
 /* Motion: quick feedback on touch, a short fade for anything that appears. */
 button, a, input, select, textarea, .card, .conv { transition: background-color var(--fast), border-color var(--fast), color var(--fast), opacity var(--fast), transform var(--fast) var(--ease); }

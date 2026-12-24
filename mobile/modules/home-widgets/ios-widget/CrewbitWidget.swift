@@ -75,7 +75,7 @@ struct AppChoice: AppEntity {
 
   init(_ app: HomeApp) {
     id = app.id
-    name = "\(app.icon) \(app.name)"
+    name = app.name
   }
 }
 

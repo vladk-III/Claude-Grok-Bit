@@ -1,8 +1,8 @@
 // Theme and small building blocks for the mobile app. Same colours as web/src/styles.css.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { ICONS, type IconName } from "@crewbit/shared";
+import { AGENT_EMOJIS, glyphName, glyphPath, ICONS, splitGlyph, type IconName } from "@crewbit/shared";
 
 const dark = {
   // Surfaces, from back to front. Neutral, so colour always means something.
@@ -53,6 +53,60 @@ export function Icon({ name, color, size = 22, fill }: { name: IconName; color: 
   );
 }
 
+/** The line icon for an emoji from the data. An emoji without one shows as it is. */
+export function Glyph({ icon, color, size = 18 }: { icon: string; color: string; size?: number }) {
+  const path = glyphPath(icon);
+  if (!path) return <Text style={{ fontSize: size * 0.9, color }}>{icon}</Text>;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d={path} stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** Text with a line icon in front: `icon`, or the emoji `children` starts with. */
+export function IconText({ icon, children, style, numberOfLines, fill }: { icon?: string; children: ReactNode; style: TextStyle; numberOfLines?: number; fill?: boolean }) {
+  const parts = !icon && typeof children === "string" ? splitGlyph(children) : { icon: icon ?? "", text: children };
+  const text = (
+    <Text style={[style, (parts.icon || fill) && { flexShrink: 1 }]} numberOfLines={numberOfLines}>
+      {parts.text}
+    </Text>
+  );
+  if (!parts.icon) return text;
+  const size = (style.fontSize ?? 14) * 1.25;
+  return (
+    <View style={[{ flexDirection: "row", gap: size * 0.4 }, fill && { flex: 1 }]}>
+      <View style={{ marginTop: Math.max(0, ((style.lineHeight ?? (style.fontSize ?? 14) * 1.3) - size) / 2) }}>
+        <Glyph icon={parts.icon} color={typeof style.color === "string" ? style.color : "#888"} size={size} />
+      </View>
+      {text}
+    </View>
+  );
+}
+
+/** Choose an agent's icon. One it already has stays available, also when it isn't in the list. */
+export function IconPicker({ value, onChange }: { value: string; onChange: (icon: string) => void }) {
+  const t = useTheme();
+  return (
+    <Field label="Icon">
+      <Row>
+        {(AGENT_EMOJIS.includes(value) ? AGENT_EMOJIS : [value, ...AGENT_EMOJIS]).map((e) => (
+          <Pressable
+            key={e}
+            onPress={() => onChange(e)}
+            accessibilityRole="button"
+            accessibilityLabel={`Icon ${glyphName(e)}`}
+            accessibilityState={{ selected: value === e }}
+            style={{ width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: value === e ? t.accentSoft : t.panel2 }}
+          >
+            <Glyph icon={e} color={value === e ? t.accent : t.text} size={22} />
+          </Pressable>
+        ))}
+      </Row>
+    </Field>
+  );
+}
+
 /** An icon to tap, with a finger-sized area and a name for screen readers. */
 export function IconButton({ name, label, onPress, color, size }: { name: IconName; label: string; onPress: () => void; color?: string; size?: number }) {
   const t = useTheme();
@@ -63,11 +117,12 @@ export function IconButton({ name, label, onPress, color, size }: { name: IconNa
   );
 }
 
-/** The agent's emoji on a soft tint of its colour. */
+/** The agent's icon on a soft tint of its colour. */
 export function Avatar({ emoji, color, size = 36 }: { emoji: string; color: string; size?: number }) {
+  const t = useTheme();
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: /^#[0-9a-f]{6}$/i.test(color) ? `${color}38` : color, alignItems: "center", justifyContent: "center" }}>
-      <Text style={{ fontSize: size * 0.48 }}>{emoji}</Text>
+      <Glyph icon={emoji} color={t.text} size={size * 0.55} />
     </View>
   );
 }
@@ -141,7 +196,7 @@ export function Chip({
         },
       ]}
     >
-      <Text style={{ color: selected ? t.accent : color ?? t.text, fontSize: 14, fontWeight: selected ? "600" : "400" }}>{label}</Text>
+      <IconText style={{ color: selected ? t.accent : color ?? t.text, fontSize: 14, fontWeight: selected ? "600" : "400" }}>{label}</IconText>
     </Pressable>
   );
 }

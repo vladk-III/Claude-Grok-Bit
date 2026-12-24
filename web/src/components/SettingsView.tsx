@@ -15,6 +15,7 @@ import { ConnectorsSection } from "./ConnectorsSection";
 import { LocalModelsSection } from "./LocalModelsSection";
 import { MemorySection } from "./Memory";
 import { ResearchSection } from "./ResearchSection";
+import { Glyph } from "./Icon";
 
 export function SettingsView({ app, nav, onOpenComputer }: { app: CrewbitState; nav?: Nav; onOpenComputer?: () => void }) {
   // Sent here from a chat to connect something.
@@ -37,7 +38,7 @@ export function SettingsView({ app, nav, onOpenComputer }: { app: CrewbitState; 
             Run a bigger model on this computer, with your phones holding part of it. Chats stay on your own devices.
           </p>
           <button className="btn" onClick={onOpenComputer}>
-            💻 Set up or manage
+            <Glyph icon="💻" /> Set up or manage
           </button>
         </section>
       )}
@@ -82,7 +83,7 @@ function ProvidersSection({ app }: { app: CrewbitState }) {
               {p.kind === "local" || (!p.apiKey && !providerNeedsKey(p)) ? (
                 <span className="muted small">no key needed</span>
               ) : p.apiKey ? (
-                <span className="key-ok">✓ key set</span>
+                <span className="key-ok"><Glyph icon="✓" /> key set</span>
               ) : (
                 <span className="key-missing">no key</span>
               )}

@@ -47,6 +47,11 @@ test("a missed report is made up for once, and only if it's recent", () => {
 
 test("it starts early enough for how long it took last time", () => {
   assert.equal(leadMinutes(weekdays), 20);
+  // Thorough research starts well ahead, and learns from the last run.
+  const thorough = { mode: "chain" as const };
+  assert.equal(leadMinutes(weekdays, undefined, thorough), 120 * weekdays.topics.length);
+  assert.ok(leadMinutes(weekdays, { dueAt: 0, startedAt: 0, attempts: 1, durationMs: 200 * 60_000 }, thorough) > 200);
+  assert.equal(leadMinutes(weekdays, undefined, { mode: "chain", depth: "quick" }), 20);
   assert.equal(leadMinutes(weekdays, { dueAt: 0, startedAt: 0, attempts: 1, durationMs: 10 * 60_000 }), 18);
 });
 

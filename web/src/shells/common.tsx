@@ -24,7 +24,7 @@ export function initialTab(): Tab {
 export function SyncBadge({ app, compact }: { app: CrewbitState; compact?: boolean }) {
   if (app.sync.state === "off") return null;
   const label =
-    app.sync.state === "syncing" ? "⟳ Syncing…" : app.sync.state === "error" ? "⚠️ Sync failed" : "✓ Synced to GitHub";
+    app.sync.state === "syncing" ? "⟳ Syncing…" : app.sync.state === "error" ? "Sync failed" : "✓ Synced to GitHub";
   return (
     <button
       className={`sync-status ${app.sync.state} ${compact ? "compact" : ""}`}

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { MEMORY_LABEL, looksSecret, newMemory, type Memory, type MemoryAsk, type MemoryKind } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
-import { Button, Chip, Input, Row, useTheme } from "../ui";
+import { Button, Chip, Input, Row, useTheme, IconText } from "../ui";
 import { Note, Section } from "./SettingsScreen";
 
 export function MemoryCard({ app }: { app: CrewbitState }) {
@@ -14,9 +14,9 @@ export function MemoryCard({ app }: { app: CrewbitState }) {
     <View style={{ marginHorizontal: 12, padding: 12, gap: 8, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
       {remembered ? (
         <>
-          <Text style={{ color: t.text }}>
-            {MEMORY_LABEL[remembered.kind].icon} {remembered.kind === "format" ? "Layout saved for requests like" : "Remembered"}: “{remembered.text}”
-          </Text>
+          <IconText icon={MEMORY_LABEL[remembered.kind].icon} style={{ color: t.text }}>
+            {remembered.kind === "format" ? "Layout saved for requests like" : "Remembered"}: “{remembered.text}”
+          </IconText>
           <NotTold app={app} />
           <Row>
             <Button title="OK" onPress={() => app.dismissRemembered(false)} />
@@ -42,9 +42,9 @@ function Suggestion({ app, suggestion }: { app: CrewbitState; suggestion: NonNul
   const old = app.memories.find((m) => m.id === suggestion.replaces);
   return (
     <>
-      <Text style={{ color: t.text, fontWeight: "600" }}>
-        {label.icon} {label.ask}
-      </Text>
+      <IconText icon={label.icon} style={{ color: t.text, fontWeight: "600" }}>
+        {label.ask}
+      </IconText>
       {editing ? <Input value={text} onChangeText={setText} maxLength={300} autoFocus /> : <Text style={{ color: t.text }}>“{text}”</Text>}
       {old ? <Note>Replaces: “{old.text}”</Note> : null}
       {suggestion.outline ? <Layout outline={suggestion.outline} /> : null}
@@ -108,9 +108,9 @@ export function MemorySection({ app }: { app: CrewbitState }) {
         const list = app.memories.filter((m) => m.kind === k);
         return list.length === 0 ? null : (
           <View key={k} style={{ gap: 8 }}>
-            <Text style={{ color: t.text, fontWeight: "600" }}>
-              {MEMORY_LABEL[k].icon} {MEMORY_LABEL[k].name}
-            </Text>
+            <IconText icon={MEMORY_LABEL[k].icon} style={{ color: t.text, fontWeight: "600" }}>
+              {MEMORY_LABEL[k].name}
+            </IconText>
             {list.map((m) => (
               <Item key={m.id} app={app} memory={m} />
             ))}

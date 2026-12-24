@@ -38,7 +38,7 @@ import {
   textsSupported,
   type StoredFile,
 } from "../connectors";
-import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
+import { Button, Chip, Field, Input, Row, useTheme, IconText } from "../ui";
 import { Note, Section } from "./SettingsScreen";
 
 interface Props {
@@ -71,7 +71,7 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   const t = useTheme();
   return (
     <View style={{ gap: 10, paddingTop: 12, borderTopWidth: 1, borderColor: t.border }}>
-      <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{title}</Text>
+      <IconText style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{title}</IconText>
       {children}
     </View>
   );
@@ -474,9 +474,9 @@ function Apps({ app }: Props) {
       </Note>
       {apps.map((a) => (
         <View key={a.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={{ color: t.text, flex: 1 }}>
-            {a.icon} {a.name} <Text style={{ color: t.ok, fontSize: 12 }}>✓ {a.tools.length} tools</Text>
-          </Text>
+          <IconText icon={a.icon} style={{ color: t.text }} fill>
+            {a.name} <Text style={{ color: t.ok, fontSize: 12 }}>✓ {a.tools.length} tools</Text>
+          </IconText>
           <Button title="Disconnect" kind="danger" onPress={() => void accounts.removeApp(a.id)} />
         </View>
       ))}
@@ -487,10 +487,10 @@ function Apps({ app }: Props) {
         ) : (
           <View key={s.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: t.text }}>
-                {s.icon} {s.name}
+              <IconText icon={s.icon} style={{ color: t.text }}>
+                {s.name}
                 {s.id === "composio" ? <Text style={{ color: t.ok, fontSize: 12 }}> Recommended</Text> : null}
-              </Text>
+              </IconText>
               <Note>{s.description}</Note>
             </View>
             <Button title="Connect" onPress={() => setOpened(s.id)} />
@@ -538,9 +538,9 @@ function ConnectService({ service, onDone }: { service?: AppService; onDone(): v
 
   return (
     <View style={{ gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: t.accent }}>
-      <Text style={{ color: t.text, fontWeight: "600" }}>
-        {service?.icon ?? "🔌"} {service?.name ?? "Another service"}
-      </Text>
+      <IconText icon={service?.icon ?? "🔌"} style={{ color: t.text, fontWeight: "600" }}>
+        {service?.name ?? "Another service"}
+      </IconText>
       {!service && (
         <Field label="MCP address">
           <Input value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://mcp.example.com/mcp" />

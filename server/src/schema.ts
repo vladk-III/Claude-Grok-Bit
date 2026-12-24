@@ -48,6 +48,7 @@ export const runRequestSchema = z
       mode: z.enum(["parallel", "relay", "roundtable", "chain"]),
       rounds: z.number().int().min(1).max(5),
       synthesizerId: z.string().optional(),
+      depth: z.enum(["quick", "thorough"]).optional(),
       noQuestions: z.boolean().optional(),
     }),
     history: z.array(message).min(1).max(500),

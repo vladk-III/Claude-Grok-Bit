@@ -3,7 +3,7 @@ import { REVIEW_START, connectorOffer, connectorsFor, providerNeedsKey, withConn
 import type { CrewbitState } from "@crewbit/shared/react";
 import { useConnectors } from "../connectors/context";
 import type { Nav } from "../shells/common";
-import { Icon } from "./Icon";
+import { Icon, Glyph } from "./Icon";
 import { MemoryCard } from "./Memory";
 import { MessageBubble } from "./MessageBubble";
 
@@ -139,7 +139,7 @@ export function ChatView({
           <span className="crew-members">
             {crew.agentIds.map((id) => agentsById.get(id)).filter(Boolean).map((a) => (
               <span key={a!.id} className="chip">
-                {a!.emoji} {a!.name}
+                <Glyph icon={a!.emoji} /> {a!.name}
               </span>
             ))}
             {crew.agentIds.length > 1 && (
@@ -248,7 +248,7 @@ export function ChatView({
 
       {offer && canUse.length > 0 && (
         <div className="banner warn">
-          {offer.connector.icon}{" "}
+          <Glyph icon={offer.connector.icon} />{" "}
           {offer.state === "off"
             ? `${offer.connector.name} is connected, but switched off for ${canUse.map((a) => a.name).join(", ")}.`
             : `${offer.connector.name} isn't connected yet.`}{" "}

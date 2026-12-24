@@ -86,7 +86,7 @@ const reply = (content: string) => new Response(`data: ${JSON.stringify({ choice
 const crew = (small: boolean, ...texts: (string | { asks: string })[]): RunRequest => ({
   agents: ["Lead", "Reader", "Critic", "Writer"].map((name) => ({ ...blankAgent(name), name, systemPrompt: `You are ${name}.`, provider: "p", model: "m", webSearch: false, connectors: name === "Reader" ? ["research"] : [] })),
   providers: [{ id: "p", name: "P", kind: "openai-compatible", baseUrl: "http://x/v1", apiKey: "k", ...(small && { supportsTools: false, grammar: true }) } as Provider],
-  crew: { agentIds: ["Lead", "Reader", "Critic"], mode: "chain", rounds: 1, synthesizerId: "Writer" },
+  crew: { agentIds: ["Lead", "Reader", "Critic"], mode: "chain", depth: "quick", rounds: 1, synthesizerId: "Writer" },
   history: texts.map((t, i) => (typeof t === "string" ? { id: `m${i}`, role: "user" as const, text: t, createdAt: i } : { id: `m${i}`, role: "agent" as const, agentId: "Lead", agentName: "Lead", text: t.asks, asks: true, createdAt: i })),
 });
 
@@ -149,7 +149,7 @@ const smallModel = (seen: string[]): FetchLike => async (_u, init) => {
   seen.push(all);
   if (all.includes("You name what people want")) return reply("memory, strength, side effects\n");
   if (all.includes("You plan a research review")) return reply("Does creatine improve memory? | creatine memory\nHow does creatine work? | creatine brain mechanism");
-  if (all.includes("You look for gaps")) return reply("Is creatine safe? | creatine safety side effects\nDoes creatine improve memory? | creatine memory");
+  if (all.includes("You write questions for")) return reply(all.includes("risks, side effects") ? "Is creatine safe? | creatine safety side effects" : "Does creatine improve memory? | creatine memory");
   if (all.includes("You take notes")) {
     const safety = all.includes('Text from "Safety');
     return reply(all.includes(safety ? "Question: Is creatine safe?" : "Question: Does creatine improve memory?") ? ABSTRACTS[safety ? "W2" : "W1"] : "NOTHING");
@@ -164,7 +164,7 @@ test("a chain of small models does the same in fixed steps", async () => {
   assert.deepEqual(out.map((m) => m.error).filter(Boolean), []);
   assert.deepEqual(out.map((m) => m.agentName), ["Lead", "Reader", "Critic", "Reader", "Writer"]);
   assert.match(out[1].text, /^Read 2 sources and kept 1 note\./);
-  assert.equal(out[2].text, "Still open:\n- Is creatine safe?");
+  assert.equal(out[2].text, "Still open:\n- Is creatine safe? *(missing so far: risks, side effects or drawbacks)*");
   assert.match(out[4].text, /## Is creatine safe\?\n\nCreatine caused stomach complaints/);
   // A source's questions come one after another and start with the same text, so it is read once.
   const about = seen.filter((s) => s.includes('Text from "Creatine and memory')).slice(0, 2);
@@ -187,8 +187,42 @@ test("small models ask about a bare topic first, then use the answer", async () 
 
 test("one small agent can be the whole chain, in one message", async () => {
   const req = crew(true, "Does creatine help memory?");
-  req.crew = { agentIds: ["Reader"], mode: "chain", rounds: 1 };
+  req.crew = { agentIds: ["Reader"], mode: "chain", rounds: 1, depth: "quick" };
   const out = await run(req, smallModel([]));
   assert.equal(out.length, 1);
   assert.match(out[0].text, /^# Does creatine help memory/);
+});
+
+test("thorough: the critic goes on by its criteria until nothing is missing", async () => {
+  const seen: string[] = [];
+  const req = crew(false, "Does creatine help memory?");
+  delete req.crew.depth;
+  let round = 0;
+  const model = capable(seen);
+  const out = await run(req, async (u, init) => {
+    if (!init!.body!.includes("You check the notes")) return model(u, init);
+    seen.push(init!.body!);
+    return reply(["- What dose was used? (missing: amounts)", "- For how long? (missing: duration)", "NOTHING"][round++]);
+  });
+  assert.deepEqual(out.map((m) => m.agentName), ["Lead", "Reader", "Reader", "Critic", "Reader", "Critic", "Reader", "Critic", "Writer"]);
+  assert.match(out[3].text, /What dose was used\? \(missing: amounts\)/);
+  assert.equal(out[7].text, "I found no important gaps.");
+  const checks = seen.filter((s) => s.includes("You check the notes"));
+  assert.match(checks[0], /Contradiction[\s\S]*Coverage[\s\S]*Weak evidence/);
+  assert.match(checks[1], /Already looked up[\s\S]*What dose was used/);
+  assert.match(seen.find((s) => s.includes("You write the final answer"))!, /detailed report/);
+});
+
+test("thorough: small models read on until a round brings nothing new, then compare the sources", async () => {
+  const seen: string[] = [];
+  const req = crew(true, "Does creatine help memory?");
+  delete req.crew.depth;
+  const out = await run(req, smallModel(seen));
+  assert.deepEqual(out.map((m) => m.error).filter(Boolean), []);
+  const rounds = out.filter((m) => m.agentName === "Critic").length;
+  assert.ok(rounds >= 1 && rounds <= 4, String(rounds));
+  assert.ok(seen.some((s) => s.includes("Already noted:")));
+  const report = out[out.length - 1].text;
+  assert.match(report, /\*Based on 1 source[^*]*One source is thin evidence\.\*/);
+  assert.match(report, /\| Source \| Type \| Studied \| Main finding \|\n\|---\|---\|---\|---\|\n\| \[1\] \| 2023, [^|]+ \| 66 older adults \|/);
 });

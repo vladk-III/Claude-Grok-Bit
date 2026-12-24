@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { MEMORY_LABEL, looksSecret, newMemory, type Memory, type MemoryAsk, type MemoryKind } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
+import { Glyph } from "./Icon";
 
 export function MemoryCard({ app }: { app: CrewbitState }) {
   const { suggestion, remembered } = app;
@@ -9,7 +10,7 @@ export function MemoryCard({ app }: { app: CrewbitState }) {
     return (
       <div className="memory-card" role="status">
         <span>
-          {MEMORY_LABEL[remembered.kind].icon} {remembered.kind === "format" ? "Layout saved for requests like" : "Remembered"}: “{remembered.text}”
+          <Glyph icon={MEMORY_LABEL[remembered.kind].icon} /> {remembered.kind === "format" ? "Layout saved for requests like" : "Remembered"}: “{remembered.text}”
         </span>
         <NotTold app={app} />
         <div className="actions">
@@ -38,7 +39,7 @@ function Suggestion({ app, suggestion }: { app: CrewbitState; suggestion: NonNul
   return (
     <div className="memory-card" role="group" aria-label={label.ask}>
       <strong>
-        {label.icon} {label.ask}
+        <Glyph icon={label.icon} /> {label.ask}
       </strong>
       {editing ? <input value={text} maxLength={300} autoFocus aria-label="What to remember" onChange={(e) => setText(e.target.value)} /> : <span>“{text}”</span>}
       {old && <span className="muted small">Replaces: “{old.text}”</span>}
@@ -116,7 +117,7 @@ export function MemorySection({ app }: { app: CrewbitState }) {
         return list.length === 0 ? null : (
           <div key={k}>
             <strong>
-              {MEMORY_LABEL[k].icon} {MEMORY_LABEL[k].name}
+              <Glyph icon={MEMORY_LABEL[k].icon} /> {MEMORY_LABEL[k].name}
             </strong>
             {list.map((m) => (
               <Item key={m.id} app={app} memory={m} />

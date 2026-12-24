@@ -14,10 +14,27 @@ import {
   suggestMode,
   type Agent,
   type Crew,
+  CHAIN_DEPTHS,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
-import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
+import { Button, Chip, Field, Input, Row, useTheme, IconText } from "../ui";
 import { CardGrid, PickCard, Wizard } from "./Wizard";
+
+/** How far a helper chain goes. */
+export function DepthPicker({ crew, onChange }: { crew: Pick<Crew, "depth">; onChange: (depth: Crew["depth"]) => void }) {
+  const t = useTheme();
+  const depth = crew.depth ?? "thorough";
+  return (
+    <Field label="How detailed?">
+      <Row>
+        {CHAIN_DEPTHS.map((d) => (
+          <Chip key={d.id} label={d.label} selected={depth === d.id} onPress={() => onChange(d.id)} />
+        ))}
+      </Row>
+      <Text style={{ color: t.muted, fontSize: 13, marginTop: 6 }}>{CHAIN_DEPTHS.find((d) => d.id === depth)?.help}</Text>
+    </Field>
+  );
+}
 
 /** Who does which step of a helper chain. */
 export function ChainSteps({ crew, agents }: { crew: Pick<Crew, "agentIds" | "synthesizerId">; agents: Agent[] }) {
@@ -28,7 +45,13 @@ export function ChainSteps({ crew, agents }: { crew: Pick<Crew, "agentIds" | "sy
         <View key={s.step} style={{ flexDirection: "row", gap: 10 }}>
           <Text style={{ color: t.muted, fontSize: 15, width: 16 }}>{i + 1}</Text>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ color: t.text, fontSize: 15 }}>{s.who.map((a) => `${a.emoji} ${a.name}`).join(", ")}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12 }}>
+              {s.who.map((a) => (
+                <IconText key={a.id} icon={a.emoji} style={{ color: t.text, fontSize: 15 }}>
+                  {a.name}
+                </IconText>
+              ))}
+            </View>
             <Text style={{ color: t.muted, fontSize: 13 }}>{s.step}</Text>
           </View>
         </View>
@@ -154,7 +177,12 @@ export function CrewWizard({
                 </View>
               </Field>
             )}
-            {c.mode === "chain" && <ChainSteps crew={c} agents={app.agents} />}
+            {c.mode === "chain" && (
+              <>
+                <DepthPicker crew={c} onChange={(depth) => setC({ ...c, depth })} />
+                <ChainSteps crew={c} agents={app.agents} />
+              </>
+            )}
             {c.agentIds.length > 1 && (
               <Field label="Who writes the final answer? (optional)">
                 <Row>
@@ -198,9 +226,9 @@ export function CrewWizard({
               if (!a) return null;
               return (
                 <View key={id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 4 }}>
-                  <Text style={{ color: t.text, flex: 1 }}>
-                    {i + 1}. {a.emoji} {a.name}
-                  </Text>
+                  <IconText icon={a.emoji} style={{ color: t.text, flex: 1 }}>
+                    {`${i + 1}. ${a.name}`}
+                  </IconText>
                   <Pressable hitSlop={10} onPress={() => move(id, -1)} style={{ paddingHorizontal: 10 }}>
                     <Text style={{ color: t.muted, fontSize: 18 }}>↑</Text>
                   </Pressable>

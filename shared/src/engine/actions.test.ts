@@ -82,7 +82,7 @@ test("an on-device agent emails someone it finds in the inbox, after the user's 
   const r = await ask([u("Email Sam that I'm running late")], { from: ["Sam Roe <sam@x.com>", "Samantha <samantha@y.com>".replace("Samantha", "Ann")] });
   assert.deepEqual(r.done, [{ name: "email_send", input: { to: "sam@x.com", subject: "Running late", body: "Hi, I'm running late." } }]);
   assert.match(r.asked[0], /To: sam@x\.com\nSubject: Running late\n\nHi, I'm running late\./);
-  assert.match(r.text, /^✅ Sent/);
+  assert.match(r.text, /^Sent/);
 });
 
 test("not allowed, or nobody there to ask: nothing is sent, the draft is shown", async () => {

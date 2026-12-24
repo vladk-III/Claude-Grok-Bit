@@ -19,7 +19,7 @@ import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedModels } from "../local/runtime";
 import type { Nav } from "../shells/common";
 import { AgentCreated, AgentWizard } from "./AgentWizard";
-import { tint } from "./Icon";
+import { tint, Glyph, Label, IconPicker } from "./Icon";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -104,18 +104,20 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
         {app.agents.map((a) => (
           <button key={a.id} className="card" onClick={() => setEditing(a)} title={`Edit ${a.name}`}>
             <div className="avatar" style={tint(a.color)}>
-              {a.emoji}
+              <Glyph icon={a.emoji} />
             </div>
             <div>
               <div className="card-title">{a.name}</div>
               <div className="muted small">{a.tagline || a.systemPrompt.slice(0, 80)}</div>
               <div className="muted small">
                 {app.providers.find((p) => p.id === a.provider)?.name ?? "Missing provider"} · {a.model}
-                {a.webSearch ? " · 🌐" : ""}
-                {a.scout ? " · 🔭 scout" : ""}
-                {a.connectors?.length
-                  ? ` · ${a.connectors.map((id) => CONNECTORS.find((c) => c.id === id)?.icon).join("")}`
-                  : ""}
+                {a.scout ? " · scout" : ""}
+              </div>
+              <div className="uses muted">
+                {a.webSearch && <Glyph icon="🌐" />}
+                {CONNECTORS.filter((c) => a.connectors?.includes(c.id)).map((c) => (
+                  <Glyph key={c.id} icon={c.icon} />
+                ))}
               </div>
             </div>
           </button>
@@ -169,10 +171,6 @@ function AgentEditor({
       }}
     >
       <div className="row">
-        <label className="field narrow">
-          Emoji
-          <input value={a.emoji} maxLength={4} onChange={(e) => set("emoji", e.target.value)} />
-        </label>
         <label className="field">
           Name
           <input value={a.name} maxLength={60} onChange={(e) => set("name", e.target.value)} required />
@@ -182,6 +180,7 @@ function AgentEditor({
           <input type="color" value={a.color} onChange={(e) => set("color", e.target.value)} />
         </label>
       </div>
+      <IconPicker value={a.emoji} onChange={(v) => set("emoji", v)} />
       <label className="field">
         Tagline
         <input
@@ -290,14 +289,14 @@ function AgentEditor({
       <label className="check">
         <input type="checkbox" checked={a.webSearch} onChange={(e) => set("webSearch", e.target.checked)} />
         <span>
-          🌐 Search the web and read pages <span className="muted small">{webSearchHint(provider)}</span>
+          <Glyph icon="🌐" /> Search the web and read pages <span className="muted small">{webSearchHint(provider)}</span>
         </span>
       </label>
       {(a.webSearch || a.connectors?.includes("research")) && (
         <label className="check">
           <input type="checkbox" checked={!!a.scout} onChange={(e) => set("scout", e.target.checked)} />
           <span>
-            {SCOUT_LABEL} <span className="muted small">{SCOUT_HINT}</span>
+            <Label text={SCOUT_LABEL} /> <span className="muted small">{SCOUT_HINT}</span>
           </span>
         </label>
       )}
@@ -327,7 +326,7 @@ function AgentEditor({
                   }
                 />
                 <span>
-                  {c.icon} {c.name} <span className="muted small">{webOk ? c.description : "Android app only"}</span>
+                  <Glyph icon={c.icon} /> {c.name} <span className="muted small">{webOk ? c.description : "Android app only"}</span>
                 </span>
               </label>
             );

@@ -313,7 +313,7 @@ function WebResearch() {
   return (
     <Section title="Web & research">
       <Note>
-        Agents with "Search the web" on can search the internet and read pages. Agents with 📚 Research papers &
+        Agents with "Search the web" on can search the internet and read pages. Agents with Research papers &
         Wikipedia can search 250M+ scholarly papers and Wikipedia. Both work with no setup. Claude agents use
         Claude's own web search; other agents use the service below.
       </Note>

@@ -141,6 +141,7 @@ async function chainCrew(run: ChainRun): Promise<void> {
   if (!roles) return;
   const { lead, readers, critic, writer } = roles;
   const everyone = new Set([lead, ...readers, critic, writer]);
+  const thorough = req.crew.depth !== "quick";
 
   const desks: ChainDesk[] = [];
   const open = (agent: Agent): ChainDesk => {
@@ -210,6 +211,7 @@ async function chainCrew(run: ChainRun): Promise<void> {
           .join("\n\n"),
         memory: memory(writer),
         mayAsk: !req.crew.noQuestions,
+        thorough,
         signal,
         open,
         say: async (agent, desk, r) => {
@@ -242,7 +244,10 @@ async function chainCrew(run: ChainRun): Promise<void> {
 
     // Small models: the app decides what it can, and they fill in the rest.
     const lines = (view: ChatMessage[]): ChatLine[] => view.filter((m) => m.text.trim()).map((m) => ({ role: m.role, text: m.text }));
-    const unfinished = ask.answers === undefined ? await unfinishedReview(lines(history), options.storage, chainTopic) : null;
+    // A scheduled report that was cut off is started again: it goes on where it was.
+    const unattended = !!req.crew.noQuestions;
+    const saved = ask.answers === undefined ? await unfinishedReview(unattended ? [...lines(history), { role: "user", text: "continue" }] : lines(history), options.storage, chainTopic) : null;
+    const unfinished = saved && unattended && Date.now() - saved.updatedAt > 12 * 3600_000 ? null : saved;
     const upTo = ask.answers === undefined ? history : history.slice(0, -2);
     let topic = unfinished?.topic ?? chainTopic(lines(upTo));
     if (topic === null && ask.answers === undefined) return void (await answer());
@@ -313,6 +318,7 @@ async function chainCrew(run: ChainRun): Promise<void> {
       helper,
       readers: readers.length,
       gaps: true,
+      thorough,
       tools: specs,
       runTool: async (name, args) => {
         const parsed = specs.find((t) => t.name === name)?.schema.safeParse(args);

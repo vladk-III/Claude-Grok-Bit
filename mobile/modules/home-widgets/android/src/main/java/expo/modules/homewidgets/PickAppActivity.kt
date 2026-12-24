@@ -20,7 +20,7 @@ class PickAppActivity : Activity() {
     if (apps.isEmpty()) {
       dialog.setTitle("No apps yet").setMessage("Ask your agents in Crewbit to build one, for example a shopping list. Then add the widget.").setPositiveButton("OK", null)
     } else {
-      dialog.setTitle("Which app?").setItems(apps.map { "${it.getString("icon")}  ${it.getString("name")}" }.toTypedArray()) { _, i ->
+      dialog.setTitle("Which app?").setItems(apps.map { it.getString("name") }.toTypedArray()) { _, i ->
         WidgetStore.show(this, widget, apps[i].getString("id"))
         HomeWidget.updateAll(this)
         setResult(RESULT_OK, result)

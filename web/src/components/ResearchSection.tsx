@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { SEARCH_SERVICES, type ResearchConfig, type SearchService } from "@crewbit/shared";
 import { loadResearchConfig, saveResearchConfig } from "../connectors/research";
+import { Glyph } from "./Icon";
 
 const KEY_FIELD: Record<SearchService, keyof ResearchConfig> = {
   tavily: "tavilyKey",
@@ -30,7 +31,7 @@ export function ResearchSection() {
       <h3>Web &amp; research</h3>
       <p className="muted small">
         Agents with <strong>Search the web</strong> turned on can search the internet and read pages; agents with{" "}
-        <strong>📚 Research papers &amp; Wikipedia</strong> can search 250M+ scholarly papers and Wikipedia. Both work
+        <strong><Glyph icon="📚" /> Research papers &amp; Wikipedia</strong> can search 250M+ scholarly papers and Wikipedia. Both work
         with no setup. Claude agents use Claude's own web search; other agents use the service below.
       </p>
       <label className="field">

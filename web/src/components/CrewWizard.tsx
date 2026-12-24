@@ -13,10 +13,28 @@ import {
   suggestMode,
   type Agent,
   type Crew,
+  CHAIN_DEPTHS,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Wizard } from "./Wizard";
-import { tint } from "./Icon";
+import { tint, Glyph } from "./Icon";
+
+/** How far a helper chain goes. */
+export function DepthPicker({ crew, onChange }: { crew: Pick<Crew, "depth">; onChange: (depth: Crew["depth"]) => void }) {
+  return (
+    <fieldset className="field depth">
+      <legend>How detailed?</legend>
+      {CHAIN_DEPTHS.map((d) => (
+        <label key={d.id} className="check">
+          <input type="radio" name="depth" checked={(crew.depth ?? "thorough") === d.id} onChange={() => onChange(d.id)} />
+          <span>
+            <strong>{d.label}</strong> <span className="muted small">{d.help}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
 /** Who does which step of a helper chain. */
 export function ChainSteps({ crew, agents }: { crew: Pick<Crew, "agentIds" | "synthesizerId">; agents: Agent[] }) {
@@ -25,7 +43,12 @@ export function ChainSteps({ crew, agents }: { crew: Pick<Crew, "agentIds" | "sy
       {chainSteps(crew, agents).map((s) => (
         <li key={s.step}>
           <span className="muted small">{s.step}</span>
-          <span>{s.who.map((a) => `${a.emoji} ${a.name}`).join(", ")}</span>
+          <span>{s.who.map((a, i) => (
+              <span key={a.id} className="who-does">
+                <Glyph icon={a.emoji} /> {a.name}
+                {i < s.who.length - 1 ? "," : ""}
+              </span>
+            ))}</span>
         </li>
       ))}
     </ol>
@@ -111,7 +134,7 @@ export function CrewWizard({
             <p className="muted small">Or start from a suggestion. You can change everything in it.</p>
             {crewSuggestions(app.agents).map((s) => (
               <button type="button" key={s.id} className={`pick-row ${idea === s.id ? "selected" : ""}`} onClick={() => start(s.id)}>
-                <span className="pick-icon">{s.icon}</span>
+                <span className="pick-icon"><Glyph icon={s.icon} /></span>
                 <span className="grow">
                   <strong>{s.name}</strong>
                   <span className="muted small">{s.about}</span>
@@ -135,7 +158,7 @@ export function CrewWizard({
                     onClick={() => toggle(a.id)}
                   >
                     <span className="avatar" style={tint(a.color)}>
-                      {a.emoji}
+                      <Glyph icon={a.emoji} />
                     </span>
                     <span>
                       <strong>{a.name}</strong>
@@ -172,7 +195,7 @@ export function CrewWizard({
                     setC({ ...c, mode: m.id });
                   }}
                 >
-                  <span className="pick-icon">{m.icon}</span>
+                  <span className="pick-icon"><Glyph icon={m.icon} /></span>
                   <span className="grow">
                     <strong>{m.label}</strong>
                     <span className="muted small">{m.help}</span>
@@ -195,7 +218,12 @@ export function CrewWizard({
                 </span>
               </div>
             )}
-            {c.mode === "chain" && <ChainSteps crew={c} agents={app.agents} />}
+            {c.mode === "chain" && (
+              <>
+                <DepthPicker crew={c} onChange={(depth) => setC({ ...c, depth })} />
+                <ChainSteps crew={c} agents={app.agents} />
+              </>
+            )}
             {c.agentIds.length > 1 && (
               <label className="field">
                 Who writes the final answer? <span className="muted small">(optional)</span>
@@ -203,7 +231,7 @@ export function CrewWizard({
                   <option value="">{c.mode === "chain" ? "The first member" : "Nobody: show each agent's reply"}</option>
                   {app.agents.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.emoji} {a.name}
+                      {a.name}
                     </option>
                   ))}
                 </select>
@@ -243,7 +271,7 @@ export function CrewWizard({
               return (
                 <div key={id} className="member-row">
                   <span>
-                    {i + 1}. {a.emoji} {a.name}
+                    {i + 1}. <Glyph icon={a.emoji} /> {a.name}
                   </span>
                   <span>
                     <button type="button" className="icon-btn" aria-label={`Move ${a.name} up`} onClick={() => move(id, -1)}>
@@ -258,7 +286,7 @@ export function CrewWizard({
             })}
             {keysMissing.length > 0 && (
               <div className="small">
-                🔑 Needs your API key for {keysMissing.map((p) => p.name).join(", ")}: add it in Settings before you chat.
+                <Glyph icon="🔑" /> Needs your API key for {keysMissing.map((p) => p.name).join(", ")}: add it in Settings before you chat.
               </div>
             )}
           </div>

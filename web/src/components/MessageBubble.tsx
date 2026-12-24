@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { outlineOf, type Agent, type ChatMessage, type MiniApp } from "@crewbit/shared";
-import { Icon, tint } from "./Icon";
+import { Icon, tint, Glyph } from "./Icon";
 
 export function MessageBubble({
   message,
@@ -33,7 +33,7 @@ export function MessageBubble({
   return (
     <div className="msg agent">
       <div className="avatar" style={tint(color)}>
-        {agent?.emoji ?? "🤖"}
+        <Glyph icon={agent?.emoji ?? "🤖"} />
       </div>
       <div className="msg-body">
         <div className="msg-name">
@@ -49,7 +49,7 @@ export function MessageBubble({
             ))}
             {message.tools?.map((t, i) => (
               <span key={`t${i}`} className={`chip small ${t.ok ? "" : "chip-error"}`}>
-                {t.ok ? "" : "⚠️ "}{t.label}
+                {!t.ok && <Glyph icon="⚠️" />} {t.label}
               </span>
             ))}
           </div>
@@ -72,10 +72,10 @@ export function MessageBubble({
         ) : (
           streaming && !message.error && <div className="muted small">{message.status ?? "thinking"}…</div>
         )}
-        {message.error && <div className="msg-error">⚠️ {message.error}</div>}
+        {message.error && <div className="msg-error"><Glyph icon="⚠️" /> {message.error}</div>}
         {madeApp && (
           <button className="app-card" onClick={() => onOpenApp?.(madeApp.id)}>
-            <span className="app-icon">{madeApp.icon}</span>
+            <span className="app-icon"><Glyph icon={madeApp.icon} /></span>
             <strong>{madeApp.name}</strong>
             <span className="app-open">Open</span>
             <Icon name="next" size={18} />

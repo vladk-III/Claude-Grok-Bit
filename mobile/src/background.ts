@@ -16,6 +16,7 @@ import {
   runRoutine,
   type Routine,
   type RoutineData,
+  type Crew,
 } from "@crewbit/shared";
 import { readSavedState, type RunWatcher } from "@crewbit/shared/react";
 import { backgroundAgents } from "../modules/background-agents";
@@ -173,14 +174,14 @@ export async function runNow(routine: Routine, data: RoutineData, dueAt: number)
 }
 
 /** Hands the schedule to Android, so routines start with the app closed. */
-export async function scheduleRoutines(routines: Routine[]): Promise<void> {
+export async function scheduleRoutines(routines: Routine[], crews: Crew[]): Promise<void> {
   if (!backgroundAgents) return;
   const runs = await readRuns(storage);
   backgroundAgents.setRoutines(
     JSON.stringify(
       routines
         .filter((r) => r.enabled && r.days.length > 0)
-        .map((r) => ({ id: r.id, name: r.name, minutes: r.minutes, days: r.days, lead: leadMinutes(r, runs[r.id]) })),
+        .map((r) => ({ id: r.id, name: r.name, minutes: r.minutes, days: r.days, lead: leadMinutes(r, runs[r.id], crews.find((c) => c.id === r.crewId)) })),
     ),
   );
 }

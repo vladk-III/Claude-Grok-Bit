@@ -18,7 +18,7 @@ import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedGguf, type GgufModel } from "../local/gguf";
 import type { Nav } from "../nav";
 import { AgentCreated, AgentWizard } from "../wizard/AgentWizard";
-import { Avatar, Button, Chip, CreateCard, Field, Input, Row, useTheme } from "../ui";
+import { Avatar, Button, Chip, CreateCard, Field, Input, Row, useTheme, IconPicker, IconText } from "../ui";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 const COLORS = ["#f97316", "#3b82f6", "#a855f7", "#10b981", "#ec4899", "#eab308", "#ef4444", "#64748b"];
@@ -164,18 +164,10 @@ function AgentEditor({
       <Text style={{ color: t.text, fontSize: 22, fontWeight: "600", marginBottom: 16 }}>
         {isNew ? "New agent" : `Edit ${initial.name}`}
       </Text>
-      <View style={{ flexDirection: "row", gap: 10 }}>
-        <View style={{ width: 80 }}>
-          <Field label="Emoji">
-            <Input value={a.emoji} onChangeText={(v) => set("emoji", v)} maxLength={4} />
-          </Field>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Field label="Name">
-            <Input value={a.name} onChangeText={(v) => set("name", v)} maxLength={60} />
-          </Field>
-        </View>
-      </View>
+      <Field label="Name">
+        <Input value={a.name} onChangeText={(v) => set("name", v)} maxLength={60} />
+      </Field>
+      <IconPicker value={a.emoji} onChange={(v) => set("emoji", v)} />
       <Field label="Colour">
         <Row>
           {COLORS.map((c) => (
@@ -277,7 +269,7 @@ function AgentEditor({
       )}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: t.text }}>🌐 Search the web and read pages</Text>
+          <IconText style={{ color: t.text }}>🌐 Search the web and read pages</IconText>
           <Text style={{ color: t.muted, fontSize: 12 }}>{webSearchHint(provider)}</Text>
         </View>
         <Switch value={a.webSearch} onValueChange={(v) => set("webSearch", v)} />
@@ -285,7 +277,7 @@ function AgentEditor({
       {(a.webSearch || a.connectors?.includes("research")) && (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: t.text }}>{SCOUT_LABEL}</Text>
+            <IconText style={{ color: t.text }}>{SCOUT_LABEL}</IconText>
             <Text style={{ color: t.muted, fontSize: 12 }}>{SCOUT_HINT}</Text>
           </View>
           <Switch value={!!a.scout} onValueChange={(v) => set("scout", v)} />

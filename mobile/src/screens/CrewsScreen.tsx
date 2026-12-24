@@ -3,8 +3,8 @@ import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { chainIssue, CREW_MODES as MODES, newId, type Crew } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Intent, Nav } from "../nav";
-import { Button, Chip, CreateCard, Field, Input, Row, useTheme } from "../ui";
-import { ChainSteps, CrewWizard } from "../wizard/CrewWizard";
+import { Button, Chip, CreateCard, Field, Input, Row, useTheme, IconText } from "../ui";
+import { ChainSteps, CrewWizard, DepthPicker } from "../wizard/CrewWizard";
 
 export function CrewsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const t = useTheme();
@@ -62,9 +62,13 @@ export function CrewsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           style={{ padding: 16, gap: 6, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}
         >
           <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{c.name}</Text>
-          <Text style={{ color: t.muted }}>
-            {c.agentIds.map((id) => agentsById.get(id)).filter(Boolean).map((a) => `${a!.emoji} ${a!.name}`).join("  ·  ")}
-          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 4 }}>
+            {c.agentIds.map((id) => agentsById.get(id)).filter(Boolean).map((a) => (
+              <IconText key={a!.id} icon={a!.emoji} style={{ color: t.muted }}>
+                {a!.name}
+              </IconText>
+            ))}
+          </View>
           <Text style={{ color: t.muted, fontSize: 12 }}>
             {MODES.find((m) => m.id === c.mode)?.label}
             {c.mode === "roundtable" ? ` × ${c.rounds}` : ""}
@@ -120,7 +124,7 @@ function CrewEditor({
             return (
               <Chip
                 key={a.id}
-                label={`${pos >= 0 ? `${pos + 1}. ` : ""}${a.emoji} ${a.name}`}
+                label={`${a.emoji} ${pos >= 0 ? `${pos + 1}. ` : ""}${a.name}`}
                 selected={pos >= 0}
                 onPress={() => toggle(a.id)}
               />
@@ -151,6 +155,7 @@ function CrewEditor({
           </Row>
         </Field>
       )}
+      {c.mode === "chain" && <DepthPicker crew={c} onChange={(depth) => setC({ ...c, depth })} />}
       {c.mode === "chain" && c.agentIds.length > 0 && (
         <Field label="Who does what">
           <ChainSteps crew={c} agents={app.agents} />

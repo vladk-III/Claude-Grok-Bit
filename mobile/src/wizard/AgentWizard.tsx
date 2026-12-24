@@ -4,7 +4,6 @@ import { Pressable, Switch, Text, View } from "react-native";
 import {
   CONNECTORS,
   AGENT_COLORS,
-  AGENT_EMOJIS,
   AGENT_ROLES,
   AGENT_STEPS,
   CLAUDE_MODELS,
@@ -24,7 +23,7 @@ import {
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedGguf } from "../local/gguf";
-import { Avatar, Button, Chip, Field, Input, Row, useTheme } from "../ui";
+import { Avatar, Button, Chip, Field, Input, Row, useTheme, IconPicker, IconText } from "../ui";
 import { CardGrid, PickCard, Wizard } from "./Wizard";
 
 export function AgentWizard({
@@ -100,13 +99,7 @@ export function AgentWizard({
                 onChangeText={(v) => set("name", v)}
               />
             </Field>
-            <Field label="Emoji">
-              <Row>
-                {AGENT_EMOJIS.map((e) => (
-                  <Chip key={e} label={e} selected={a.emoji === e} onPress={() => set("emoji", e)} />
-                ))}
-              </Row>
-            </Field>
+            <IconPicker value={a.emoji} onChange={(v) => set("emoji", v)} />
             <Field label="Colour">
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {AGENT_COLORS.map((c) => (
@@ -364,7 +357,7 @@ function ToolSwitch({
       }}
     >
       <View style={{ flex: 1 }}>
-        <Text style={{ color: t.text }}>{label}</Text>
+        <IconText style={{ color: t.text }}>{label}</IconText>
         {hint && <Text style={{ color: t.muted, fontSize: 12 }}>{hint}</Text>}
       </View>
       <Switch value={value} onValueChange={onChange} />

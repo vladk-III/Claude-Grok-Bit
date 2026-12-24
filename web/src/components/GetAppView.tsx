@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { deviceKind, isInstalled, useInstallPrompt, type DeviceKind } from "../install";
 import { formatBytes } from "./LocalModelsSection";
+import { Glyph } from "./Icon";
 
 const REPO = import.meta.env.VITE_GITHUB_REPO || "vladk-III/Claude-Grok-Bit";
 const APK_TAG = "android-latest";
@@ -35,7 +36,7 @@ export function GetAppView({ onOpenComputer }: { onOpenComputer?: () => void }) 
   return (
     <div className="page form get-app">
       <h2 className="get-app-title">Get Crewbit on your phone</h2>
-      {installed && <p className="note">✓ You're using the installed app.</p>}
+      {installed && <p className="note"><Glyph icon="✓" /> You're using the installed app.</p>}
       <div className="seg" role="tablist" aria-label="Device">
         {(["android", "ios", "desktop"] as const).map((k) => (
           <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>
@@ -59,7 +60,7 @@ export function GetAppView({ onOpenComputer }: { onOpenComputer?: () => void }) 
 function InstallButton({ fallback }: { fallback: string }) {
   const { canPrompt, prompt } = useInstallPrompt();
   const [done, setDone] = useState(false);
-  if (done) return <p className="note">✓ Installed. Open Crewbit from your home screen.</p>;
+  if (done) return <p className="note"><Glyph icon="✓" /> Installed. Open Crewbit from your home screen.</p>;
   return canPrompt ? (
     <button className="btn primary" onClick={async () => setDone(await prompt())}>
       Install Crewbit
@@ -114,7 +115,7 @@ function Android({ installed }: { installed: boolean }) {
           <p className="note warn">The first APK build hasn't been published yet. Check back after the next build.</p>
         ) : (
           <a className="btn primary" href={APK_URL}>
-            ⬇ Download APK{rel ? ` (${formatBytes(rel.size)}, updated ${new Date(rel.updated).toLocaleDateString()})` : ""}
+            <Glyph icon="⬇" /> Download APK{rel ? ` (${formatBytes(rel.size)}, updated ${new Date(rel.updated).toLocaleDateString()})` : ""}
           </a>
         )}
         <ol className="small">
@@ -142,7 +143,7 @@ function Ios({ installed }: { installed: boolean }) {
           iPhone (Apple doesn't allow any app to read them).
         </p>
         {installed ? (
-          <p className="note">✓ Already installed.</p>
+          <p className="note"><Glyph icon="✓" /> Already installed.</p>
         ) : (
           <ol className="small">
             <li>Open this page in <strong>Safari</strong>.</li>
@@ -167,7 +168,7 @@ function Ios({ installed }: { installed: boolean }) {
           <p className="note warn">The first iPhone and iPad build hasn't been published yet. Check back later.</p>
         ) : (
           <a className="btn primary" href={IPA_URL}>
-            ⬇ Download for iPhone and iPad{rel ? ` (${formatBytes(rel.size)})` : " (.ipa)"}
+            <Glyph icon="⬇" /> Download for iPhone and iPad{rel ? ` (${formatBytes(rel.size)})` : " (.ipa)"}
           </a>
         )}
         <ol className="small">
@@ -240,7 +241,7 @@ export function HelperSteps({ children, main }: { children?: ReactNode; main?: b
         ))}
       </div>
       <a className="btn primary" href={HELPER_URL + file}>
-        ⬇ Download for {label}
+        <Glyph icon="⬇" /> Download for {label}
       </a>
       <ol className="small">
         {os === "windows" && (
@@ -297,7 +298,7 @@ function ComputerHelper({ onOpenComputer }: { onOpenComputer?: () => void }) {
       </p>
       {onOpenComputer && (
         <button className="btn primary" onClick={onOpenComputer}>
-          💻 Run a model here, phones help →
+          <Glyph icon="💻" /> Run a model here, phones help →
         </button>
       )}
       <h4>Or lend this computer to your phone</h4>
@@ -311,7 +312,7 @@ function ComputerHelper({ onOpenComputer }: { onOpenComputer?: () => void }) {
         </li>
         <li>
           On the main phone: <strong>Local AI → Set up this phone to run the model → Home Wi-Fi → Find sharing phones
-          and computers</strong>, then tap <strong>Add</strong> next to the 💻. You can also type the address it shows.
+          and computers</strong>, then tap <strong>Add</strong> next to it. You can also type the address it shows.
         </li>
       </HelperSteps>
       <p className="muted small">

@@ -79,9 +79,15 @@ export function missedDue(r: Routine, run: RoutineRun | undefined, now = new Dat
   return due;
 }
 
+/** Agents may work for eight hours at a time (AgentService.kt). */
+const LONGEST_LEAD = 7.5 * 60;
+
 /** Minutes to start before the report time, from how long it took last time. */
-export function leadMinutes(r: Routine, run?: RoutineRun): number {
-  if (run?.durationMs) return Math.min(120, Math.max(5, Math.ceil((run.durationMs * 1.5) / 60_000) + 3));
+export function leadMinutes(r: Routine, run?: RoutineRun, crew?: Pick<Crew, "mode" | "depth">): number {
+  const thorough = crew?.mode === "chain" && crew.depth !== "quick";
+  // Nobody knows yet how long thorough research takes on this phone: start well ahead the first time.
+  if (thorough && !run?.durationMs) return Math.min(LONGEST_LEAD, 120 * Math.max(1, r.topics.length));
+  if (run?.durationMs) return Math.min(thorough ? LONGEST_LEAD : 120, Math.max(5, Math.ceil((run.durationMs * 1.5) / 60_000) + 3));
   return Math.min(60, 10 + 5 * r.topics.length);
 }
 

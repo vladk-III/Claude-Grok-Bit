@@ -39,7 +39,7 @@ def show_widget():
     """Home, and on to the page of the home screen that has the widget."""
     shell("input keyevent KEYCODE_HOME")
     time.sleep(2)
-    if not find(text="🛒 Shopping"):
+    if not find(text="Shopping"):
         shell("input swipe 900 1000 100 1000 200")
         time.sleep(1)
 
@@ -52,7 +52,7 @@ tap(wait_for("the apps button", lambda: find(text="Your apps"), 60))
 tap(wait_for("the app in the list", lambda: find(text="Open Shopping"), 30))
 pin()
 shell("input keyevent KEYCODE_HOME")
-wait_for("the widget with today's total", lambda: find(text="🛒 Shopping") and find(text="7.50"), 30)
+wait_for("the widget with today's total", lambda: find(text="Shopping") and find(text="7.50"), 30)
 time.sleep(1)
 screenshot("widget")
 

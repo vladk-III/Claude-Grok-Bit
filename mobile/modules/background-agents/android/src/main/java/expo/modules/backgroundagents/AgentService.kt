@@ -72,8 +72,8 @@ class AgentService : HeadlessJsTaskService() {
       data.putString(EXTRA_ROUTINE, it)
       data.putDouble(EXTRA_DUE, intent.getLongExtra(EXTRA_DUE, 0).toDouble())
     }
-    // Three hours at most, so a stuck task can't drain the battery.
-    return HeadlessJsTaskConfig(TASK, data, 3 * 3600 * 1000L, true)
+    // Eight hours at most: thorough research takes a night, and a stuck task mustn't go on for ever.
+    return HeadlessJsTaskConfig(TASK, data, 8 * 3600 * 1000L, true)
   }
 
   override fun onDestroy() {

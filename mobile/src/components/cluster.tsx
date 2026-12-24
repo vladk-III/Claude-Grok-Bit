@@ -4,13 +4,13 @@ import { Pressable, Text, View } from "react-native";
 import { decodeAnyPairing, encodePairing, encodeWifiPairing, latencyRating, typedWifiPairing } from "@crewbit/shared";
 import { endpointOf, fromPeer, parseManual } from "../local/cluster";
 import { helperOnly, type ClusterState } from "../local/useCluster";
-import { Button, Chip, Input, useTheme } from "../ui";
+import { Button, Chip, Input, useTheme, IconText } from "../ui";
 import { QrCode } from "./QrCode";
 import { QrScanner } from "./QrScanner";
 
 export function Note({ children, color }: { children: ReactNode; color?: string }) {
   const t = useTheme();
-  return <Text style={{ color: color ?? t.muted, fontSize: 13 }}>{children}</Text>;
+  return <IconText style={{ color: color ?? t.muted, fontSize: 13 }}>{children}</IconText>;
 }
 
 /** Main phone: make a private network, or its code once it's on. */
@@ -41,9 +41,7 @@ export function PrivateNetwork({ c: { net, busy, hostNetwork, stopNetwork } }: {
           disabled={!!busy}
           style={{ padding: 16, borderRadius: 12, borderWidth: 1, borderColor: "transparent", backgroundColor: t.accentSoft, gap: 4 }}
         >
-          <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>
-            {busy === "host" ? "Starting…" : "📡 Start a private network"}
-          </Text>
+          <IconText style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{busy === "host" ? "Starting…" : "📡 Start a private network"}</IconText>
           <Text style={{ color: t.muted, fontSize: 13 }}>
             This phone makes its own fast Wi-Fi link. No router needed: helpers scan a code and join. Phones keep their internet.
           </Text>
@@ -133,19 +131,18 @@ export function FindHelpers({ c: { busy, found, findOnWifi, addWorker, setStatus
       />
       {found?.map((p) => (
         <View key={`${p.host}:${p.port}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={{ color: t.text, flex: 1 }} numberOfLines={1}>
-            {p.kind === "computer" ? "💻 " : "📱 "}
+          <IconText icon={p.kind === "computer" ? "💻" : "📱"} style={{ color: t.text }} numberOfLines={1} fill>
             {p.model || p.name}{" "}
             <Text style={{ color: t.muted, fontSize: 12 }}>
               {p.host} · {Math.round((p.ramMb ?? 0) / 1024)} GB free
             </Text>
-          </Text>
+          </IconText>
           <Chip label="Add" onPress={() => void addWorker(fromPeer(p))} />
         </View>
       ))}
       <Note>
         Computers can help too: run the free Crewbit Helper on a Windows PC, Mac or Linux machine on the same Wi-Fi
-        (download it from the Crewbit website, under Get the app). It shows up here with a 💻.
+        (download it from the Crewbit website, under Get the app). It shows up here.
       </Note>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1 }}>
@@ -176,7 +173,7 @@ export function ScanCode({ c: { busy, join, setStatus } }: { c: ClusterState }) 
         disabled={!!busy}
         style={{ padding: 16, borderRadius: 12, borderWidth: 1, borderColor: "transparent", backgroundColor: t.accentSoft, gap: 4 }}
       >
-        <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{busy === "join" ? "Joining…" : "📷 Scan the main phone's code"}</Text>
+        <IconText style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{busy === "join" ? "Joining…" : "📷 Scan the main phone's code"}</IconText>
         <Text style={{ color: t.muted, fontSize: 13 }}>{helperOnly
             ? "On the Android phone: Local AI → Set up this phone to run the model → Home Wi-Fi. Both need the same Wi-Fi."
             : "Your main phone shows it: Local AI → Set up this phone to run the model."}</Text>

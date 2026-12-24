@@ -20,7 +20,7 @@ import {
 import type { CrewbitState } from "@crewbit/shared/react";
 import { runNow, runsInBackground } from "../background";
 import { LOCAL_PROVIDER_ID } from "../local/gguf";
-import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
+import { Button, Chip, Field, Input, Row, useTheme, IconText } from "../ui";
 import { PhoneChecks } from "./PhoneChecks";
 import { PickCard, Wizard } from "./Wizard";
 
@@ -137,7 +137,7 @@ export function RoutineWizard({ app, onDone }: { app: CrewbitState; onDone: () =
                 icon={a.emoji}
                 iconBg={a.color}
                 title={a.name}
-                subtitle={a.webSearch ? `🔎 Searches the web${a.tagline ? ` · ${a.tagline}` : ""}` : a.tagline}
+                subtitle={a.webSearch ? `Searches the web${a.tagline ? ` · ${a.tagline}` : ""}` : a.tagline}
               />
             ))}
           </>
@@ -164,14 +164,14 @@ export function RoutineWizard({ app, onDone }: { app: CrewbitState; onDone: () =
               <Input value={r.name} maxLength={60} onChangeText={(name) => setR({ ...r, name })} />
             </Field>
             <View style={{ padding: 16, gap: 8, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
-              <Text style={{ color: t.text }}>
-                ⏰ {describeDays(r.days)}, ready by {clockTime(r.minutes)}
-              </Text>
-              <Text style={{ color: t.text }}>👥 {crew?.name}</Text>
+              <IconText icon="⏰" style={{ color: t.text }}>
+                {describeDays(r.days)}, ready by {clockTime(r.minutes)}
+              </IconText>
+              <IconText icon="👥" style={{ color: t.text }}>{crew?.name}</IconText>
               {r.topics.map((x, i) => (
-                <Text key={i} style={{ color: t.text }}>
-                  🔎 {x}
-                </Text>
+                <IconText key={i} icon="🔎" style={{ color: t.text }}>
+                  {x}
+                </IconText>
               ))}
             </View>
           </>

@@ -52,7 +52,8 @@ The app runs the job, and the model does one small thing at a time. No step sees
 4. **Check the note.** Every number has to be in the text, and the note may not say the opposite of the sentence it came
    from. If it fails, the source's own sentence takes its place. A finding that was bent
    towards the question (blood pressure where the source says triglycerides) is caught the same way.
-5. **Fill gaps.** A question with fewer than two notes gets one more search in other words. Never more than one.
+5. **Fill gaps.** A question with too few sources gets one more search in other words. In a helper chain, a
+   [checklist](#how-gaps-are-found) finds what else is missing.
 6. **Write.** Each part is written only from its own notes. Sentences that no note supports are removed, wrong source numbers
    are corrected, and advice the sources didn't give is left out. "Two sources agree" has to be true of each of them.
 7. **Conclude.** The same again for what the sources say together.
@@ -68,8 +69,7 @@ A crew whose teamwork is **Helper chain** gives each step to an agent of its own
    very different things. "Go ahead" skips it. Scheduled reports never ask.
 2. **Looks things up** (every other member who can search). Each question is separate work with an empty context: a reader
    sees the brief and its question, not the conversation or what the others found.
-3. **Finds gaps** (a member with no other job). Missing parts, contradictions and weak sources lead to at most two more questions,
-   once.
+3. **Finds gaps** (a member with no other job), by [fixed criteria](#how-gaps-are-found). Each gap becomes a question for the readers.
 4. **Writes the answer** (whoever is chosen for the final answer, otherwise the first member), from the notes alone.
 5. **Checks it.** The one who looked for gaps compares the draft with the notes, the writer corrects it, and the app removes links
    that aren't in the notes.
@@ -77,6 +77,43 @@ A crew whose teamwork is **Helper chain** gives each step to an agent of its own
 The chat shows one short line per step. The notes are under *thinking*, and aren't sent along with later messages. One agent can also
 play every part. If a member uses a small on-device model, the whole crew follows the fixed steps above, with the checks done by
 the app.
+
+### Thorough or quick
+
+A chain is **thorough** unless you choose **Quick** (Teamwork → How detailed?).
+
+| | Quick | Thorough |
+|---|---|---|
+| Looks for gaps | once, up to 2 questions | small models: up to 4 times, 3 questions each; others: up to 3 times, 4 questions each |
+| Reads per question (small models) | up to 4 sources | up to 7, and 3 more where the evidence stays thin |
+| Notes per source | the finding | the finding, then a second look for amounts, duration, comparison, side effects and limits |
+| Report | one paragraph per question | several paragraphs, what each answer rests on, a table of the sources side by side |
+
+Thorough research stops early when a round finds no gap, or brings no new note. On a phone's own model it can take hours. A scheduled
+report starts two hours ahead per topic the first time, and afterwards one and a half times as long ahead as the last one took. Android lets it
+work for up to eight hours at a time. If it is cut off, it goes on where it was.
+
+### How gaps are found
+
+"What is missing?" is a vague question, and small models answer it badly. So there is a checklist. The reasons come from a
+[framework by Robinson and colleagues](https://www.ncbi.nlm.nih.gov/books/NBK126708/) for finding gaps in systematic reviews: they
+name the part of the question that is open (who, what, compared with what, outcome) and why the evidence falls short.
+[GRADE](https://doi.org/10.1016/j.jclinepi.2010.04.026), used to rate medical evidence, looks at much the same things.
+
+| Checked | A gap when | What happens |
+|---|---|---|
+| **Right evidence** | What you said matters to you isn't in the notes | A question about exactly that |
+| **Contradiction** | Two findings say the opposite | A question about why: who was studied, how much, how long |
+| **Coverage** | Nothing on risks, alternatives, amount, duration, differences between groups, or reasons | A question for each |
+| **Weak evidence** | No review or trial for an answer | A search for one |
+| **Too little** | Fewer than three sources for an answer | Another search and more reading |
+
+With small models the app goes through the list itself, by looking for words and counting sources, and the model only words the question. Once
+the list is done, the model may add one question of its own. Larger models get the list as instructions. The chat shows each question with
+what was missing.
+
+We found no study showing that such a checklist by itself makes research agents more thorough. What has been tested is going back to the
+plan with what was found, as in [WebWeaver](https://arxiv.org/abs/2509.13312), and the rounds here do that.
 
 Why the app passes the work on, and why there are checks in between: in
 [one comparison of 180 setups](https://arxiv.org/html/2512.08296v2), agents working independently amplified errors about 17 times,

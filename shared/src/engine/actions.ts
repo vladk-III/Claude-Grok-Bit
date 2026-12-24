@@ -155,7 +155,7 @@ export async function perform(action: Action, deps: ActionDeps): Promise<string>
     }
     const r = await deps.act("email_send", { to, subject, body });
     const text = `**To:** ${to}\n**Subject:** ${subject}\n\n${body}`;
-    if (r.done) return `✅ Sent.\n\n${text}`;
+    if (r.done) return `Sent.\n\n${text}`;
     return `${r.asked ? "Not sent." : r.content} Tell me what to change, or say “send it”.\n\n${text}`;
   }
 
@@ -172,14 +172,14 @@ export async function perform(action: Action, deps: ActionDeps): Promise<string>
     // The title is shown above the text already.
     if (heading && title === heading && content.startsWith("#")) content = content.replace(/^#{1,3}\s+.+\n*/, "");
     const r = await deps.act("docs_create", { title, content });
-    return r.done ? `✅ ${linked(r.content)}` : `${r.asked ? "I didn't create it." : r.content}\n\n**${title}**\n\n${content}`;
+    return r.done ? `${linked(r.content)}` : `${r.asked ? "I didn't create it." : r.content}\n\n**${title}**\n\n${content}`;
   }
 
   const doc = await findDoc(action.doc, deps);
   if (!doc) return `I couldn't find a Google Doc called “${action.doc}” in your Drive. Check its name, or ask me to make a new one.`;
   if (action.kind === "doc-replace") {
     const r = await deps.act("docs_replace", { id: doc.id, find: action.find, replace: action.replace });
-    return r.done ? `✅ ${linked(r.content)}` : r.asked ? `OK, I left **${doc.name}** as it is.` : r.content;
+    return r.done ? `${linked(r.content)}` : r.asked ? `OK, I left **${doc.name}** as it is.` : r.content;
   }
   let content = action.text;
   if (/^(this|that|it|your (answer|reply|summary|list|table)|the (above|answer))$/i.test(content) && lastAnswer) content = lastAnswer;
@@ -188,7 +188,7 @@ export async function perform(action: Action, deps: ActionDeps): Promise<string>
     content = plain(await deps.write(DOC_RULES, `Write only the text to add to the user's document "${doc.name}".${material}\n\nThe user's request: ${message}`, 1000));
   } else content = content.replace(/^["“'](.*)["”']$/s, "$1").replace(/^\p{Ll}/u, (c) => c.toUpperCase());
   const r = await deps.act("docs_append", { id: doc.id, content });
-  return r.done ? `✅ ${linked(r.content)}` : `${r.asked ? `OK, I left **${doc.name}** as it is.` : r.content} This is what I would have added:\n\n${content}`;
+  return r.done ? `${linked(r.content)}` : `${r.asked ? `OK, I left **${doc.name}** as it is.` : r.content} This is what I would have added:\n\n${content}`;
 }
 
 const EMAIL_RULES =

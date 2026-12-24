@@ -20,6 +20,7 @@ import { addFile, listFiles, removeFile, type StoredFile } from "../connectors/f
 import { useConnectors } from "../connectors/context";
 import { accounts } from "../connectors/host";
 import { redirectUrl, signInWindow } from "../connectors/oauth";
+import { Glyph } from "./Icon";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -69,7 +70,7 @@ function WhoMayUse({ app, ids }: { app: CrewbitState; ids: ConnectorId[] }) {
         </button>
         {agents.map((a) => (
           <button key={a.id} className={`chip toggle ${uses(a) ? "on" : ""}`} aria-pressed={uses(a)} onClick={() => set(a, !uses(a))}>
-            {a.emoji} {a.name}
+            <Glyph icon={a.emoji} /> {a.name}
           </button>
         ))}
       </div>
@@ -91,7 +92,7 @@ function FilesConnector({ app }: { app: CrewbitState }) {
 
   return (
     <div className="form">
-      <strong>📁 Files</strong>
+      <strong><Glyph icon="📁" /> Files</strong>
       <p className="muted small">
         Add documents (PDF, text, Markdown, CSV, JSON, code). They're stored only in this browser.
       </p>
@@ -177,11 +178,11 @@ function GoogleConnector({ app }: { app: CrewbitState }) {
 
   return (
     <div className="form">
-      <strong>✉️ Google: Gmail, Calendar, Drive and Docs</strong>
+      <strong><Glyph icon="✉️" /> Google: Gmail, Calendar, Drive and Docs</strong>
       {google?.tokens ? (
         <>
           <p className="small">
-            {google.expired ? <span className="key-missing">Google ended the sign-in.</span> : <span className="key-ok">✓ Connected</span>}{" "}
+            {google.expired ? <span className="key-missing">Google ended the sign-in.</span> : <span className="key-ok"><Glyph icon="✓" /> Connected</span>}{" "}
             <span className="muted">
               {ids.length === 0
                 ? "No access was allowed. Sign in again and tick the boxes Google shows."
@@ -290,7 +291,7 @@ function AppsConnector({ app }: { app: CrewbitState }) {
 
   return (
     <div className="form">
-      <strong>🧩 Other apps</strong>
+      <strong><Glyph icon="🧩" /> Other apps</strong>
       <p className="muted small">
         Ready-made connections to Slack, Outlook, Notion and many more. Works with cloud models such as Claude; on-device
         models are too small for it.
@@ -298,7 +299,7 @@ function AppsConnector({ app }: { app: CrewbitState }) {
       {apps.map((a) => (
         <div key={a.id} className="provider-row">
           <span>
-            {a.icon} {a.name} <span className="key-ok">✓ {a.tools.length} tools</span>
+            <Glyph icon={a.icon} /> {a.name} <span className="key-ok"><Glyph icon="✓" /> {a.tools.length} tools</span>
           </span>
           <button className="btn danger" onClick={() => void accounts.removeApp(a.id)}>
             Disconnect
@@ -312,7 +313,7 @@ function AppsConnector({ app }: { app: CrewbitState }) {
         ) : (
           <div key={s.id} className="provider-row">
             <span>
-              {s.icon} {s.name}
+              <Glyph icon={s.icon} /> {s.name}
               {s.id === "composio" && <span className="key-ok"> Recommended</span>}
               <br />
               <span className="muted small">{s.description}</span>
@@ -373,7 +374,7 @@ function ConnectService({ service, onDone }: { service?: AppService; onDone(): v
   return (
     <div className="form connect-card">
       <strong>
-        {service?.icon ?? "🔌"} {service?.name ?? "Another service"}
+        <Glyph icon={service?.icon ?? "🔌"} /> {service?.name ?? "Another service"}
       </strong>
       {!service && (
         <label className="field">

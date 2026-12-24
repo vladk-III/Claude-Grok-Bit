@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { chainIssue, CREW_MODES as MODES, newId, type Crew } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Intent, Nav } from "../shells/common";
-import { ChainSteps, CrewWizard } from "./CrewWizard";
+import { ChainSteps, CrewWizard, DepthPicker } from "./CrewWizard";
+import { Glyph } from "./Icon";
 
 export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const [editing, setEditing] = useState<Crew | null>(null);
@@ -76,7 +77,7 @@ export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
               <div className="crew-members">
                 {c.agentIds.map((id) => agentsById.get(id)).filter(Boolean).map((a) => (
                   <span key={a!.id} className="chip" style={{ borderColor: a!.color }}>
-                    {a!.emoji} {a!.name}
+                    <Glyph icon={a!.emoji} /> {a!.name}
                   </span>
                 ))}
               </div>
@@ -155,7 +156,7 @@ function CrewEditor({
           return (
             <div key={id} className="member-row">
               <span>
-                {i + 1}. {a.emoji} {a.name}
+                {i + 1}. <Glyph icon={a.emoji} /> {a.name}
               </span>
               <span>
                 <button type="button" className="icon-btn" onClick={() => move(id, -1)}>
@@ -176,7 +177,7 @@ function CrewEditor({
             .filter((a) => !c.agentIds.includes(a.id))
             .map((a) => (
               <button type="button" key={a.id} className="chip add" onClick={() => toggle(a.id)}>
-                + {a.emoji} {a.name}
+                + <Glyph icon={a.emoji} /> {a.name}
               </button>
             ))}
         </div>
@@ -206,6 +207,7 @@ function CrewEditor({
         )}
         {c.mode === "chain" && c.agentIds.length > 0 && (
           <>
+            <DepthPicker crew={c} onChange={(depth) => setC({ ...c, depth })} />
             <ChainSteps crew={c} agents={app.agents} />
             {chainIssue(c, app.agents) && <span className="small">{chainIssue(c, app.agents)}</span>}
           </>
@@ -221,7 +223,7 @@ function CrewEditor({
           <option value="">{c.mode === "chain" ? "The first member" : "Nobody - just show each agent's reply"}</option>
           {app.agents.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.emoji} {a.name}
+              {a.name}
             </option>
           ))}
         </select>

@@ -2,7 +2,6 @@
 import { useMemo, useState } from "react";
 import {
   AGENT_COLORS,
-  AGENT_EMOJIS,
   AGENT_ROLES,
   AGENT_STEPS,
   CLAUDE_MODELS,
@@ -26,7 +25,7 @@ import {
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedModels } from "../local/runtime";
 import { Wizard } from "./Wizard";
-import { tint } from "./Icon";
+import { tint, Glyph, IconPicker } from "./Icon";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -95,7 +94,7 @@ export function AgentWizard({
                 onClick={() => pickRole(r.id)}
               >
                 <span className="avatar" style={tint(r.color)}>
-                  {r.emoji}
+                  <Glyph icon={r.emoji} />
                 </span>
                 <span>
                   <strong>{r.name}</strong>
@@ -108,7 +107,7 @@ export function AgentWizard({
               className={`pick-card dashed ${role === null ? "selected" : ""}`}
               onClick={() => pickRole(null)}
             >
-              <span className="avatar">✏️</span>
+              <span className="avatar"><Glyph icon="✏️" /></span>
               <span>
                 <strong>From scratch</strong>
                 <span className="muted small">Write your own</span>
@@ -129,29 +128,7 @@ export function AgentWizard({
                 onChange={(e) => set("name", e.target.value)}
               />
             </label>
-            <div className="field">
-              Emoji
-              <div className="swatches">
-                {AGENT_EMOJIS.map((e) => (
-                  <button
-                    type="button"
-                    key={e}
-                    className={`swatch emoji ${a.emoji === e ? "selected" : ""}`}
-                    onClick={() => set("emoji", e)}
-                    aria-label={`Emoji ${e}`}
-                  >
-                    {e}
-                  </button>
-                ))}
-                <input
-                  className="swatch-input"
-                  value={a.emoji}
-                  maxLength={4}
-                  aria-label="Custom emoji"
-                  onChange={(e) => set("emoji", e.target.value)}
-                />
-              </div>
-            </div>
+            <IconPicker value={a.emoji} onChange={(v) => set("emoji", v)} />
             <div className="field">
               Colour
               <div className="swatches">
@@ -318,7 +295,7 @@ export function AgentWizard({
               <label className="check">
                 <input type="checkbox" checked={a.webSearch} onChange={(e) => set("webSearch", e.target.checked)} />
                 <span>
-                  🌐 Search the web and read pages
+                  <Glyph icon="🌐" /> Search the web and read pages
                   <span className="muted small"> {webSearchHint(provider)}</span>
                 </span>
               </label>
@@ -388,7 +365,7 @@ export function AgentWizard({
       onCancel={onCancel}
       finish={
         <button type="button" className="btn primary lg" onClick={create}>
-          ✓ Create {a.name.trim() || "agent"}
+          <Glyph icon="✓" /> Create {a.name.trim() || "agent"}
         </button>
       }
     >
@@ -412,7 +389,7 @@ export function AgentCreated({
   return (
     <div className="page wizard done-panel">
       <span className="avatar xl" style={tint(agent.color)}>
-        {agent.emoji}
+        <Glyph icon={agent.emoji} />
       </span>
       <h2>{agent.name} is ready</h2>
       <p className="muted">What next?</p>
@@ -421,7 +398,7 @@ export function AgentCreated({
           Chat with {agent.name}
         </button>
         <button className="btn lg" onClick={onCrew}>
-          👥 Put {agent.name} in a crew
+          <Glyph icon="👥" /> Put {agent.name} in a crew
         </button>
         <button className="link-btn" onClick={onDone}>
           Back to agents

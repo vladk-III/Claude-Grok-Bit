@@ -74,6 +74,8 @@ export interface Crew {
   rounds: number;
   /** Optional agent that reads everything and writes a final answer. */
   synthesizerId?: string;
+  /** How far a helper chain goes. Thorough unless it says quick. */
+  depth?: "quick" | "thorough";
 }
 
 /** One message in a conversation. Agent messages carry the agent id. */
@@ -132,7 +134,7 @@ export interface RunRequest {
   agents: Agent[];
   /** Providers those agents use (keys may be blank when a server fills them in). */
   providers: Provider[];
-  crew: Pick<Crew, "agentIds" | "mode" | "rounds" | "synthesizerId"> & {
+  crew: Pick<Crew, "agentIds" | "mode" | "rounds" | "synthesizerId" | "depth"> & {
     /** Nobody is there to answer, as in scheduled reports: don't ask, get on with it. */
     noQuestions?: boolean;
   };

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { answerPage, appPage, APP_IDEAS, buildRequest, widgetChoices, widgetTitle, withEdits, type MiniApp, type MiniAppStore, type PageColors, type PageReply } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../shells/common";
-import { Icon } from "./Icon";
+import { Icon, Glyph } from "./Icon";
 
 /** The apps the user's agents built: open, change, keep or delete them. */
 export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
@@ -45,7 +45,7 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
       <div className="app-ideas">
         {APP_IDEAS.map((x) => (
           <button key={x.name} className="chip toggle" disabled={app.running} onClick={() => build(x.ask)}>
-            {x.icon} {x.name}
+            <Glyph icon={x.icon} /> {x.name}
           </button>
         ))}
       </div>
@@ -53,7 +53,7 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
         <div className="app-list">
           {app.apps.map((a) => (
             <button key={a.id} className="app-card" onClick={() => setOpenId(a.id)}>
-              <span className="app-icon">{a.icon}</span>
+              <span className="app-icon"><Glyph icon={a.icon} /></span>
               <span className="app-main">
                 <strong>{a.name}</strong>
                 <span className="muted small">{summary(a, app.appStore)}</span>
@@ -103,7 +103,7 @@ function OpenApp({ mini, store, nav, onBack }: { mini: MiniApp; store: MiniAppSt
           <Icon name="back" />
         </button>
         <h2>
-          {mini.icon} {mini.name}
+          <Glyph icon={mini.icon} /> {mini.name}
         </h2>
         <button className="btn small-btn" onClick={() => change(`Change ${mini.name}: `)}>
           Change in chat
