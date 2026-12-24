@@ -190,7 +190,7 @@ and then, never).
 **Memories stay on the device.** They are never synced to GitHub, and only agents on your own devices
 are told: on-device models, the phone cluster, or a computer on your own network (Ollama, for example).
 If anyone in a crew uses an online provider, nobody in it is told, because agents read each other's
-replies. **Online agents too** in Settings → Memory lifts that. Each device has its own memories. The
+replies. An online agent still sees everything written in its own chat. **Online agents too** in Settings → Memory lifts that. Each device has its own memories. The
 web app's backup file (Settings → Backup) includes them.
 
 An earlier version did sync them. The app moves what's in `memory.json` back to the device and deletes

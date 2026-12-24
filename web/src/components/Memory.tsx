@@ -27,7 +27,7 @@ export function MemoryCard({ app }: { app: CrewbitState }) {
 }
 
 function NotTold({ app }: { app: CrewbitState }) {
-  return app.memoryUsed ? null : <span className="muted small">Stays on this device. This chat uses an online model, so it isn't told (Settings → Memory).</span>;
+  return app.memoryUsed ? null : <span className="muted small">The saved note stays on this device. This chat's model is online: it sees what you write here, but not your memories.</span>;
 }
 
 function Suggestion({ app, suggestion }: { app: CrewbitState; suggestion: NonNullable<CrewbitState["suggestion"]> }) {
