@@ -52,7 +52,7 @@ The app runs the job, and the model does one small thing at a time. No step sees
    towards the question (blood pressure where the source says triglycerides) is caught the same way.
 5. **Fill gaps.** A question with fewer than two notes gets one more search in other words. Never more than one.
 6. **Write.** Each part is written only from its own notes. Sentences that no note supports are removed, wrong source numbers
-   are corrected, and advice the sources didn't give is left out.
+   are corrected, and advice the sources didn't give is left out. "Two sources agree" has to be true of each of them.
 7. **Conclude.** The same again for what the sources say together.
 
 The number of steps is limited from the start, so it can't go round in circles. Everything is saved on the device after each
@@ -65,4 +65,6 @@ step: if the app is closed or you tap Stop, say **continue** in the same chat wi
 - It reads a handful of sources, not everything. It is a starting point, **not a systematic review**, and no basis for
   medical decisions.
 - Many papers have only their abstract for free. The source list says which ones.
+- It takes a while. With Qwen3 1.7B on a 4-core computer without a graphics card, trial reviews took 4 to 6 minutes, in 17 to
+  23 steps, none with a prompt of more than 4,000 characters. A phone will differ.
 - A larger model writes better text. The steps stay the same.

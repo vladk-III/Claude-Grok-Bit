@@ -201,9 +201,9 @@ const bentTowards = (question: string, claim: string, evidence: string) => {
 };
 
 /** "The text does not say …": about the text, not a finding. */
-const ABSENT = /\b(texts?|notes?|abstract|passages?|excerpt)\b.{0,30}\b(not|n['’]t|no)\b.{0,20}\b(provide|specif|mention|say|state|include|contain|address|discuss|give|direct|information)/i;
+const ABSENT = /\b(texts?|notes?|abstract|passages?|excerpt|sources?)\b.{0,30}\b(not|n['’]t|no)\b.{0,20}\b(provide|specif|mention|say|state|include|contain|address|discuss|cover|give|direct|information)/i;
 /** What a study set out to do, without what it found. */
-const PLAN = /\b(purpose|aims?|objectives?|goal) of (this|the|our) (\w+ )?(study|review|trial|paper|analysis)\b|\bwas to (examine|investigate|determine|assess|evaluate|test)\b/i;
+const PLAN = /\b(purpose|aims?|objectives?|goal) of (this|the|our) (\w+ )?(study|review|trial|paper|analysis)\b|\binclusion criteria\b|\bincluded peer-reviewed\b|\b(databases?|PubMed)\b.{0,60}\bsearched\b|\bwas to (examine|investigate|determine|assess|evaluate|test)\b/i;
 /** The headings inside an abstract: "CONCLUSIONS: …". */
 const LABEL = /^(?:[A-Z][A-Z &/,-]{3,}|Results?|Conclusions?|Findings|Interpretation|Methods?|Background|Objectives?):\s+/;
 /** Advice, which a review may only pass on, not give. */
@@ -285,7 +285,19 @@ export function checkDraft(draft: string, notes: Note[], question = ""): { text:
     const claim = withoutRefs(sentence).replace(LABEL, "").replace(REPORTS, (_, first: string) => first.toUpperCase()).replace(/\bnote(s?)\b/g, "source$1");
     if (ABSENT.test(claim) || PLAN.test(claim)) continue;
     if (claim.length < 25 || kept.some((k) => overlap(claim, k) > 0.9 && overlap(k, claim) > 0.8)) continue;
-    const cited = notes.filter((n) => refsIn(sentence).includes(n.source));
+    const about = (n: Note) => overlap(claim, evidence(n));
+    const named = notes.filter((n) => refsIn(sentence).includes(n.source));
+    // Of several sources cited, those that have nothing to do with the sentence go.
+    const cited = named.length > 1 ? named.filter((n) => about(n) >= 0.3) : named;
+    // "Two sources agree that …" has to be true of each of them.
+    if (/\b(agree|both|consistent)\b/i.test(claim)) {
+      const sources = new Set(cited.map((n) => n.source));
+      const backed = new Set(cited.filter((n) => about(n) >= 0.4 && !contradicts(claim, bestSentence(claim, [n.finding, n.quote]).s)).map((n) => n.source));
+      if (sources.size < 2 || backed.size < sources.size) {
+        dropped++;
+        continue;
+      }
+    }
     const holds = (some: Note[], least: number) => {
       const all = some.map(evidence).join(" ");
       if (some.length === 0 || !numbersHold(claim, all) || overlap(claim, all) < least || (ADVICE.test(claim) && !ADVICE.test(all)) || bentTowards(question, claim, all) > 0.5) return false;

@@ -103,6 +103,13 @@ test("checkDraft drops what the notes don't bear out and repairs citations", () 
   assert.equal(dropped, 2);
 });
 
+test("checkDraft drops an agreement that isn't one", () => {
+  assert.equal(checkDraft("Two sources agree that creatine did not improve memory or reasoning scores [1][2].", notes).text, "");
+  const both: Note[] = [notes[0], { source: 3, question: 0, finding: "Creatine improved memory in adults.", quote: "Creatine improved memory in adults." }];
+  assert.match(checkDraft("The sources agree that creatine improved memory in adults [1][3].", both).text, /\[1\]\[3\]/);
+  assert.equal(checkDraft("One source improved memory in older adults, which one source does not address [1][2].", notes).text, "");
+});
+
 test("citedSentences puts citations at the end, wherever the model put them", () => {
   assert.deepEqual(citedSentences("[7] The sources agree. [2] However, effects vary. More is needed. [5] Additionally, [8] highlights that side effects are common. [4] and [2] indicate that vegetarians gain more."), [
     "The sources agree [7].",
