@@ -35,6 +35,15 @@ def pin():
     time.sleep(3)
 
 
+def show_widget():
+    """Home, and on to the page of the home screen that has the widget."""
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(2)
+    if not find(text="🛒 Shopping"):
+        shell("input swipe 900 1000 100 1000 200")
+        time.sleep(1)
+
+
 install(sys.argv[1])
 close_app()
 save({"crewbit:apps": [APP], "crewbit:app:app_widget": {"rows": {"items": ROWS}, "kept": {}}})
@@ -59,7 +68,7 @@ assert not bought("Apples"), "ticked the wrong entry"
 
 # The next day, nobody has opened the app.
 close_app()
-shell("input keyevent KEYCODE_HOME")
+show_widget()
 wait_for("the tick after the app stored it", lambda: find(text="Untick Bread"), 20)
 shell(f"settings put global auto_time 0; date @{int(time.time()) + 86400}")
 wait_for("today's total starting again", lambda: find(text="0.00"), 60)
