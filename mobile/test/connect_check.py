@@ -62,11 +62,11 @@ save({
 
 
 def scroll_to(text):
-    for _ in range(12):
+    for _ in range(30):
         at = find(text=text)
-        if at:
+        if at and at[1] < 2500:  # lower down, a tap could land on the tabs
             return at
-        shell("input swipe 500 1500 500 900 400")
+        shell("input swipe 500 1900 500 900 500")
         time.sleep(1)
     fail(f"{text!r} isn't on this screen")
 

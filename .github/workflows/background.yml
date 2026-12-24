@@ -17,6 +17,7 @@ on:
       - "mobile/modules/chat-messages/**"
       - "mobile/modules/sms-reader/**"
       - "mobile/modules/tls-socket/**"
+      - "mobile/modules/google-sign-in/**"
       - "mobile/src/connectors.ts"
       - "mobile/modules/llama-cluster/android/**"
       - "mobile/modules/llama-cluster/scripts/**"
