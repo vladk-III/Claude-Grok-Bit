@@ -255,7 +255,7 @@ export function citedSentences(draft: string): string[] {
     .replace(/\[(?:notes?|sources?)\s*/gi, "[")
     .replace(/^\s*(#+ .*|[-*•]\s+)/gm, "")
     .trim();
-  const named = new RegExp(`((?:\\[\\d[\\d,\\s]*\\](?:,? and |, |\\s+)?)+)(?=${SAYS})`, "g");
+  const named = new RegExp(`((?:\\[\\d[\\d,\\s]*\\](?:,? and |, |\\s+)?)+)(?=${SAYS})|(?<=\\b(?:with|and|while) )(?:\\[\\d[\\d,\\s]*\\]\\s+)(?=[a-z]+ing\\b)`, "g");
   const inFront = /^\[\d/.test(text);
   return (inFront ? text.split(/(?<=[.!?])\s+(?=\[\d)/) : [text]).flatMap((piece) => {
     const front = inFront && !new RegExp(`^(?:\\[\\d[\\d,\\s]*\\](?:,? and |, |\\s+)?)+${SAYS}`).test(piece) ? (piece.match(/^(?:\[\d[\d,\s]*\]\s*)+/)?.[0] ?? "") : "";

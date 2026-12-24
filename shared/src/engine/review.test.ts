@@ -111,6 +111,7 @@ test("citedSentences puts citations at the end, wherever the model put them", ()
     "Additionally, one source highlights that side effects are common [8][5].",
     "Two sources indicate that vegetarians gain more [4][2].",
   ]);
+  assert.deepEqual(citedSentences("They differ, with [1] focusing on sleep."), ["They differ, with one source focusing on sleep [1]."]);
   assert.deepEqual(citedSentences("Memory [1] and reasoning [2] improved. It held in adults [3]."), ["Memory [1] and reasoning [2] improved.", "It held in adults [3]."]);
 });
 
