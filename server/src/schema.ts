@@ -49,6 +49,19 @@ export const runRequestSchema = z
       synthesizerId: z.string().optional(),
     }),
     history: z.array(message).min(1).max(500),
+    memories: z
+      .array(
+        z.object({
+          id: z.string().max(100),
+          kind: z.enum(["fact", "style", "format"]),
+          text: z.string().max(500),
+          outline: z.string().max(2000).optional(),
+          createdAt: z.number(),
+          updatedAt: z.number(),
+        }),
+      )
+      .max(200)
+      .optional(),
   })
   .refine((r) => r.history[r.history.length - 1].role === "user", {
     message: "history must end with a user message",

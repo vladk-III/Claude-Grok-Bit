@@ -79,6 +79,7 @@ function device(conversations: Conversation[] = [], apiKey = "") {
     crews: [{ id: "c", name: "Mine", agentIds: ["bit"], mode: "relay", rounds: 1 }],
     providers: DEFAULT_PROVIDERS.map((p) => ({ ...p, apiKey })),
     conversations,
+    memories: [],
   };
   return { data, shas: {} as Record<string, string> };
 }
@@ -125,6 +126,27 @@ test("two devices stay in sync, keys never leave the device", async () => {
   assert.ok(!gh.files.has("crewbit/conversations/c1.json"));
   b.data = await pull(storeB, b.data);
   assert.equal(b.data.conversations.length, 0);
+});
+
+test("memories sync, merge on a device's first sync, and stay deleted", async () => {
+  const gh = fakeGitHub();
+  const mem = (id: string, text: string) => ({ id, kind: "fact" as const, text, createdAt: 1, updatedAt: 1 });
+  const a = device();
+  const storeA = new GitHubStore(settings, gh.fetchImpl, a.shas);
+  await push(storeA, a.data);
+  assert.ok(!gh.files.has("crewbit/memory.json")); // nothing to say yet
+  a.data = { ...a.data, memories: [mem("1", "I live in Porto")] };
+  await push(storeA, a.data);
+
+  const b = device();
+  b.data.memories = [mem("2", "I have a cat")];
+  const storeB = new GitHubStore(settings, gh.fetchImpl, b.shas);
+  b.data = await pull(storeB, b.data);
+  assert.deepEqual(b.data.memories.map((m) => m.id), ["1", "2"]);
+  b.data = { ...b.data, memories: [] };
+  await push(storeB, b.data);
+  a.data = await pull(storeA, a.data);
+  assert.deepEqual(a.data.memories, []);
 });
 
 test("a newer local conversation wins over an older remote copy", async () => {

@@ -8,6 +8,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { Linking, PermissionsAndroid, Platform } from "react-native";
 import { fetch as expoFetch } from "expo/fetch";
 import {
+  GOOGLE_CLIENT,
   OAUTH_REDIRECT,
   RESEARCH_CONFIG_KEY,
   accountsHost,
@@ -17,6 +18,7 @@ import {
   isPerson,
   parseResearchConfig,
   resolveRange,
+  signInWithGoogle,
   withResearch,
   type ConnectorId,
   type FetchLike,
@@ -25,6 +27,7 @@ import {
   type ToolHost,
 } from "@crewbit/shared";
 import { chatMessages } from "../modules/chat-messages";
+import { nativeGoogle } from "../modules/google-sign-in";
 import { readContacts, searchTexts, smsAvailable } from "../modules/sms-reader";
 import { mailConnect } from "../modules/tls-socket";
 
@@ -235,7 +238,7 @@ export const oauthDevice: OAuthDevice = {
     new Promise((resolve, reject) => {
       cancelSignIn();
       const back = Linking.addEventListener("url", (e) => {
-        if (!e.url.startsWith("crewbit://oauth") || !e.url.includes(encodeURIComponent(state))) return;
+        if (!/^(crewbit:\/\/|com\.googleusercontent\.apps\.[\w-]+:\/)oauth/.test(e.url) || !e.url.includes(encodeURIComponent(state))) return;
         back.remove();
         cancelSignIn = () => {};
         resolve(e.url);
@@ -247,6 +250,11 @@ export const oauthDevice: OAuthDevice = {
       Linking.openURL(url).catch(() => cancelSignIn());
     }),
 };
+/** How "Sign in with Google" works here without any setup; undefined until Crewbit has its own client. */
+export const googleVia =
+  Platform.OS === "android" && nativeGoogle && GOOGLE_CLIENT.android ? ("android" as const) : Platform.OS === "ios" && GOOGLE_CLIENT.ios ? ("ios" as const) : undefined;
+export const googleSignIn = (via: "android" | "ios" | "web") => signInWithGoogle(via, oauthDevice, nativeGoogle);
+
 /** Gives up on a sign-in that was started and never finished. */
 export let cancelSignIn = () => {};
 
@@ -291,7 +299,7 @@ export function createNativeToolHost(state: NativeConnectorState): ToolHost {
   return withResearch(personalHost(state), nativeResearch);
 }
 
-const accountTools = accountsHost(accounts, appFetch, mailConnect);
+const accountTools = accountsHost(accounts, appFetch, mailConnect, nativeGoogle);
 
 function personalHost(state: NativeConnectorState): ToolHost {
   return {

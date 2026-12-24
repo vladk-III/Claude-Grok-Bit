@@ -17,6 +17,7 @@ import type { ConnectorsHandle } from "../../App";
 import type { Nav } from "../nav";
 import { loadResearchConfig, saveResearchConfig } from "../connectors";
 import { ConnectorsSection } from "./ConnectorsSection";
+import { MemorySection } from "./Memory";
 import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
 
 export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; nav: Nav; connectors: ConnectorsHandle }) {
@@ -31,6 +32,7 @@ export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; na
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "700" }}>Settings</Text>
       {connectFirst && <ConnectorsSection app={app} connectors={connectors} />}
       <Providers app={app} />
+      <MemorySection app={app} />
       <WebResearch />
       {!connectFirst && <ConnectorsSection app={app} connectors={connectors} />}
       <GitHubSync app={app} />

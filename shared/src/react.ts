@@ -6,9 +6,25 @@ import type { FetchLike } from "./engine/adapter";
 import type { Approval } from "./connectors";
 import { runCrew, type RunOptions } from "./engine/run";
 import { DEFAULT_GITHUB, GitHubStore, pull, push, type GitHubSettings, type ShaMap, type SyncData } from "./github";
+import { isStepwise } from "./connectors";
+import {
+  MAX_MEMORIES,
+  REVIEW_EVERY,
+  freshSuggestions,
+  layoutOf,
+  looksSecret,
+  newMemory,
+  noticed,
+  parseReview,
+  reviewRequest,
+  speaksOfSelf,
+  toldToRemember,
+  type MemoryAsk,
+  type MemorySuggestion,
+} from "./memory";
 import { DEFAULT_PROVIDERS, PRESET_AGENTS, dropBuiltInCrews, newId, normalizeAgent } from "./presets";
 import { addToInbox, progressText, readInbox, removeFromInbox, type Routine } from "./routines";
-import type { Agent, ChatMessage, Conversation, Crew, Provider, RunEvent, RunRequest } from "./types";
+import type { Agent, ChatMessage, Conversation, Crew, Memory, Provider, RunEvent, RunRequest } from "./types";
 
 /** localStorage on web, AsyncStorage on mobile. */
 export interface KeyValueStorage {
@@ -42,6 +58,10 @@ export interface PersistedState {
   seenPresets?: string[];
   /** Scheduled lookups. They belong to this device and aren't synced. */
   routines: Routine[];
+  /** What the user had remembered, for every agent. */
+  memories: Memory[];
+  /** How often to suggest remembering something, and what was turned down. This device only. */
+  memoryPrefs: { ask: MemoryAsk; skipped: string[]; sinceReview: number };
 }
 
 export interface SyncStatus {
@@ -89,6 +109,8 @@ const initialState = (runMode: RunMode = "direct", serverUrl = ""): PersistedSta
   server: { url: serverUrl, token: "" },
   github: DEFAULT_GITHUB,
   routines: [],
+  memories: [],
+  memoryPrefs: { ask: "often", skipped: [], sinceReview: 0 },
 });
 
 /** The saved state, for work done without the app's screens; null if there is none. */
@@ -134,6 +156,11 @@ export function useCrewbit(options: {
     answersRef.current.delete(id);
   }, []);
   const abortRef = useRef<AbortController | null>(null);
+  /** Things to maybe remember, waiting for a yes or no. */
+  const [suggestions, setSuggestions] = useState<(MemorySuggestion & { conversationId: string })[]>([]);
+  /** Just remembered because the user said so; can be undone. */
+  const [remembered, setRemembered] = useState<Memory | null>(null);
+  const reviewRef = useRef<{ stop(): void; done: Promise<void> } | null>(null);
   const runOptionsRef = useRef(options.runOptions);
   runOptionsRef.current = options.runOptions;
   const watcherRef = useRef(options.watcher);
@@ -198,6 +225,7 @@ export function useCrewbit(options: {
     crews: s.crews,
     providers: s.providers,
     conversations: s.conversations,
+    memories: s.memories,
   });
 
   /** Run a sync job after any job already in flight; jobs never overlap. */
@@ -262,7 +290,7 @@ export function useCrewbit(options: {
     if (!loaded || runningId || !state.github.enabled) return;
     const t = setTimeout(() => void enqueue((store) => push(store, syncData(stateRef.current)).then(() => {})), 2500);
     return () => clearTimeout(t);
-  }, [loaded, runningId, state.agents, state.crews, state.providers, state.conversations, state.github.enabled, enqueue]);
+  }, [loaded, runningId, state.agents, state.crews, state.providers, state.conversations, state.memories, state.github.enabled, enqueue]);
 
   // ---- conversations & runs -----------------------------------------------
 
@@ -303,6 +331,63 @@ export function useCrewbit(options: {
     if (loaded) void receiveInbox();
   }, [loaded, receiveInbox]);
 
+  // ---- memory --------------------------------------------------------------
+
+  const suggest = useCallback((found: Omit<MemorySuggestion, "id">[], conversationId: string) => {
+    const s = stateRef.current;
+    if (s.memoryPrefs.ask === "off" || s.memories.length >= MAX_MEMORIES) return;
+    setSuggestions((list) => {
+      const others = list.map((x) => x.text);
+      const fresh = freshSuggestions(found, s.memories, [...s.memoryPrefs.skipped, ...others]);
+      return [...list, ...fresh.map((x) => ({ ...x, conversationId }))].slice(0, 3);
+    });
+  }, []);
+
+  /** After a reply: notice what may be worth keeping, and now and then let the agent's model look. */
+  const lookForMemories = useCallback(
+    (conv: { id: string; messages: ChatMessage[] }, agent: Agent | undefined) => {
+      const s = stateRef.current;
+      const { ask, sinceReview } = s.memoryPrefs;
+      if (ask === "off") return;
+      const earlier = s.conversations
+        .flatMap((c) => c.messages.filter((m) => m.role === "user").map((m) => m.text))
+        .slice(-300);
+      const lastText = conv.messages.filter((m) => m.role === "user").pop()?.text;
+      const own = earlier.lastIndexOf(lastText ?? "");
+      suggest(noticed(conv.messages, earlier.filter((_, i) => i !== own), ask), conv.id);
+
+      const since = sinceReview + 1;
+      const due = !!agent && since >= REVIEW_EVERY[ask] && speaksOfSelf(conv.messages, since);
+      setState((x) => ({ ...x, memoryPrefs: { ...x.memoryPrefs, sinceReview: due ? 0 : since } }));
+      if (!due) return;
+      const controller = new AbortController();
+      const request = reviewRequest(agent, s.providers, conv.messages, s.memories);
+      const strict = isStepwise(request.providers[0]);
+      let answer: ChatMessage[] = [];
+      const onEvent = (e: RunEvent) => void (answer = applyRunEvent(answer, e));
+      const run =
+        s.runMode === "server"
+          ? runOnServer(fetchImpl, s.server, request, onEvent, controller.signal)
+          : runCrew(request, onEvent, controller.signal, fetchImpl, { local: runOptionsRef.current?.local });
+      const done = run
+        .then(() => {
+          if (!controller.signal.aborted) suggest(parseReview(answer[0]?.text ?? "", conv.messages, strict), conv.id);
+        })
+        .catch(() => {}); // only a suggestion: nothing to tell the user
+      reviewRef.current = { stop: () => controller.abort(), done };
+    },
+    [fetchImpl, suggest],
+  );
+
+  const keepLayout = useCallback((messageId: string) => {
+    const conv = stateRef.current.conversations.find((c) => c.messages.some((m) => m.id === messageId));
+    const layout = conv && layoutOf(conv.messages, messageId);
+    if (!layout) return;
+    const memory = newMemory(layout);
+    setState((s) => ({ ...s, memories: [...s.memories, memory] }));
+    setRemembered(memory);
+  }, []);
+
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
   const send = useCallback(
@@ -323,6 +408,13 @@ export function useCrewbit(options: {
         setError("Set up a crew first, so someone can answer.");
         return;
       }
+
+      // "Remember that…" is kept right away, so this very answer knows it too.
+      const told = toldToRemember(trimmed);
+      const memory = told && !looksSecret(told.text) ? newMemory(told) : null;
+      setRemembered(memory);
+      if (memory) setState((x) => ({ ...x, memories: [...x.memories, memory] }));
+      const memories = memory ? [...s.memories, memory] : s.memories;
 
       const userMsg: ChatMessage = { id: newId("msg"), role: "user", text: trimmed, createdAt: Date.now() };
       const history = [...conv.messages, userMsg];
@@ -347,6 +439,7 @@ export function useCrewbit(options: {
           synthesizerId: agents.some((a) => a.id === crew.synthesizerId) ? crew.synthesizerId : undefined,
         },
         history,
+        ...(memories.length > 0 && { memories: memories.slice(-200) }),
       };
       const title = conv.messages.length === 0 ? trimmed.slice(0, 60) : conv.title;
       let messages = history;
@@ -365,6 +458,12 @@ export function useCrewbit(options: {
       setRunningId(convId);
       const watched = watcherRef.current?.start({ title, conversationId: convId, stop: () => controller.abort() });
       try {
+        // An on-device model can only do one thing at a time.
+        if (reviewRef.current) {
+          reviewRef.current.stop();
+          await reviewRef.current.done;
+          reviewRef.current = null;
+        }
         if (s.runMode === "server") {
           await runOnServer(fetchImpl, s.server, request, onEvent, controller.signal);
         } else {
@@ -404,9 +503,12 @@ export function useCrewbit(options: {
         }
         const reply = messages.slice(history.length).filter((m) => m.text.trim()).pop()?.text ?? "";
         watched?.finish({ reply, stopped: controller.signal.aborted });
+        if (reply && !controller.signal.aborted && mountedRef.current) {
+          lookForMemories({ id: convId, messages }, agents.find((a) => a.id === (crew.synthesizerId ?? crew.agentIds[0])) ?? agents[0]);
+        }
       }
     },
-    [activeCrew, fetchImpl, patchConversation, runningId, storage],
+    [activeCrew, fetchImpl, lookForMemories, patchConversation, runningId, storage],
   );
 
   const upsert = <T extends { id: string }>(list: T[], item: T) =>
@@ -430,6 +532,36 @@ export function useCrewbit(options: {
     /** Actions waiting for the user's OK, oldest first. */
     approvals,
     answerApproval,
+    memories: state.memories,
+    memoryAsk: state.memoryPrefs.ask,
+    setMemoryAsk: (ask: MemoryAsk) => {
+      if (ask === "off") setSuggestions([]);
+      setState((s) => ({ ...s, memoryPrefs: { ...s.memoryPrefs, ask } }));
+    },
+    /** Something to maybe remember from the open chat; ask the user. */
+    suggestion: suggestions.find((x) => x.conversationId === state.activeId) ?? null,
+    /** `text` when the user changed the wording; null for "no thanks". */
+    answerSuggestion: (id: string, text: string | null) => {
+      const it = suggestions.find((x) => x.id === id);
+      setSuggestions((list) => list.filter((x) => x.id !== id));
+      if (!it) return;
+      setState((s) => {
+        if (!text?.trim()) return { ...s, memoryPrefs: { ...s.memoryPrefs, skipped: [...s.memoryPrefs.skipped, it.text].slice(-100) } };
+        const m = newMemory({ ...it, text });
+        const old = s.memories.find((x) => x.id === it.replaces);
+        return { ...s, memories: old ? s.memories.map((x) => (x === old ? { ...m, id: old.id, createdAt: old.createdAt } : x)) : [...s.memories, m] };
+      });
+    },
+    /** What was just kept because the user said so, until undone or dismissed. */
+    remembered,
+    dismissRemembered: (undo: boolean) => {
+      if (undo && remembered) setState((s) => ({ ...s, memories: s.memories.filter((m) => m.id !== remembered.id) }));
+      setRemembered(null);
+    },
+    keepLayout,
+    saveMemory: (m: Memory) => setState((s) => ({ ...s, memories: upsert(s.memories, { ...m, updatedAt: Date.now() }) })),
+    deleteMemory: (id: string) => setState((s) => ({ ...s, memories: s.memories.filter((m) => m.id !== id) })),
+    clearMemories: () => setState((s) => ({ ...s, memories: [] })),
     sync,
     fetch: fetchImpl,
     clearError: () => setError(null),
@@ -482,6 +614,7 @@ export function useCrewbit(options: {
         crews: s.crews,
         providers: s.providers.map(({ apiKey: _k, ...p }) => p),
         conversations: s.conversations,
+        memories: s.memories,
       };
     },
     importData: (data: Partial<SyncData>) =>
@@ -495,6 +628,7 @@ export function useCrewbit(options: {
           crews: data.crews ?? s.crews,
           providers: data.providers?.map((p) => ({ ...p, apiKey: keys.get(p.id) ?? "" })) ?? s.providers,
           conversations: [...convs.values()].sort((a, b) => b.updatedAt - a.updatedAt),
+          memories: [...s.memories, ...(data.memories ?? []).filter((m) => !s.memories.some((x) => x.id === m.id))],
         };
       }),
   };

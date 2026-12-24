@@ -105,6 +105,21 @@ export interface Conversation {
   updatedAt: number;
 }
 
+/** fact: about the user. style: how they like answers. format: a layout to use again. */
+export type MemoryKind = "fact" | "style" | "format";
+
+/** Something the user agreed to have remembered in every chat. */
+export interface Memory {
+  id: string;
+  kind: MemoryKind;
+  /** In the user's words; for a layout, the request it was made for. */
+  text: string;
+  /** Layouts only: the answer's shape. */
+  outline?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 /** Everything needed to run one user message through a crew. */
 export interface RunRequest {
   /** Agents taking part. Sent in full so the runner stays stateless. */
@@ -114,6 +129,8 @@ export interface RunRequest {
   crew: Pick<Crew, "agentIds" | "mode" | "rounds" | "synthesizerId">;
   /** Full history, ending with the new user message. */
   history: ChatMessage[];
+  /** What the user had remembered, for every agent's prompt. */
+  memories?: Memory[];
 }
 
 /** Events emitted while a run streams. */

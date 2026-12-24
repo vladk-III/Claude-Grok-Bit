@@ -4,10 +4,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { test } from "node:test";
 import type { FetchLike } from "./engine/adapter";
 import { runCrew } from "./engine/run";
-import { createGoogleTools, gmailQuery, parseGoogleClient, type GoogleAccount } from "./google";
+import { accountsHost, createAccounts } from "./accounts";
+import { createGoogleTools, docRequests, gmailQuery, parseGoogleClient, type GoogleAccount } from "./google";
 import { buildMessage, checkMail, decodeHeader, mailServiceFor, parseMessage, readMail, searchMail, sendMail, type MailAccount, type MailConnect } from "./mail";
 import { appToolSpecs, connectApp, runAppTool, type AppConnection } from "./mcp";
-import type { OAuthDevice } from "./oauth";
+import { signInForToken, type OAuthDevice } from "./oauth";
 import { blankAgent } from "./presets";
 import type { RunEvent } from "./types";
 
@@ -213,6 +214,72 @@ test("tools that change something run only after the user's OK", async () => {
   assert.deepEqual(await run(undefined), ["SLACK_FIND"]); // nobody there to ask
 });
 
+test("Google Docs: light Markdown becomes styled text at the right places", () => {
+  const reqs = docRequests("# Trip\n**Pack** warm\n- socks\n- hat\n1. go", 10, true) as Record<string, any>[];
+  const text = reqs[0].insertText.text as string;
+  assert.equal(text, "\nTrip\nPack warm\nsocks\nhat\ngo");
+  const at = (r: { startIndex: number; endIndex: number }) => text.slice(r.startIndex - 10, r.endIndex - 10);
+  const heading = reqs.find((r) => r.updateParagraphStyle?.paragraphStyle.namedStyleType === "HEADING_1")!;
+  assert.equal(at(heading.updateParagraphStyle.range), "Trip\n");
+  assert.equal(at(reqs.find((r) => r.updateTextStyle?.textStyle.bold)!.updateTextStyle.range), "Pack");
+  assert.deepEqual(reqs.filter((r) => r.createParagraphBullets).map((r) => at(r.createParagraphBullets.range)), ["socks\nhat\n", "go"]);
+});
+
+test("Google Docs: creating, adding, and changing; the approval names the real document", async () => {
+  const sent: { url: string; body: any }[] = [];
+  const google = { tokens: { accessToken: "t", expiresAt: Date.now() + 1e6, scope: "https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.readonly" }, clientId: "", clientSecret: "" };
+  const accounts = createAccounts({ getItem: (k) => (k.includes("google") ? JSON.stringify(google) : null), setItem: () => {} });
+  await accounts.load();
+  let found = 1;
+  const host = accountsHost(accounts, async (url, init) => {
+    if (init?.method === "POST") sent.push({ url, body: JSON.parse(init.body!) });
+    if (url.endsWith(":batchUpdate")) return json({ replies: [{ replaceAllText: { occurrencesChanged: found } }] });
+    if (init?.method === "POST") return json({ documentId: "new1" });
+    return json({ title: "Groceries", body: { content: [{ endIndex: 1 }, { endIndex: 30 }] } });
+  });
+  assert.ok(host.supports!("docs_append"));
+  assert.match(await host.run("docs_create", { title: "Plan", content: "Hi" }), /Created "Plan": https:\/\/docs\.google\.com\/document\/d\/new1/);
+  assert.equal(await host.target!("docs_append", { id: "d1" }), "Document: Groceries");
+  assert.match(await host.run("docs_append", { id: "d1", content: "Milk" }), /Added to "Groceries"/);
+  assert.deepEqual(sent.at(-1)!.body.requests[0], { insertText: { location: { index: 29 }, text: "\nMilk" } });
+  assert.match(await host.run("docs_replace", { id: "d1", find: "a", replace: "b" }), /Changed 1 place/);
+  found = 0;
+  await assert.rejects(host.run("docs_replace", { id: "d1", find: "a", replace: "b" }), /isn't in the document/);
+});
+
+test("Google through the phone: tokens renew silently, once more after a refusal, and end cleanly", async () => {
+  let saved: GoogleAccount = { clientId: "", clientSecret: "", via: "android", tokens: { accessToken: "a", expiresAt: 0, scope: "s" } };
+  const asked: (string | undefined)[] = [];
+  let end = false;
+  const { run } = createGoogleTools(
+    async (_u, init) => (init!.headers!.Authorization === "Bearer good" ? json({ files: [] }) : json({ error: {} }, 401)),
+    { get: () => saved, set: async (a) => void (saved = a) },
+    async (_s, ask, stale) => {
+      assert.equal(ask, false);
+      if (end) throw Object.assign(new Error("x"), { code: "ERR_GOOGLE_SIGN_IN_NEEDED" });
+      asked.push(stale);
+      return { accessToken: asked.length > 1 ? "good" : "old", scope: "s" };
+    },
+  );
+  assert.equal(await run("drive_search", {}), "No files match.");
+  assert.deepEqual(asked, [undefined, "old"]);
+  end = true;
+  saved.tokens!.expiresAt = 0;
+  await assert.rejects(run("drive_search", {}), /Sign in again/);
+  assert.equal(saved.expired, true);
+});
+
+test("a web page signs in without a secret", async () => {
+  const device = { fetch: async () => json({}), randomBytes: (n: number) => new Uint8Array(randomBytes(n)), sha256: async () => new Uint8Array(), redirect: "https://app.x/oauth.html", statePrefix: "web" as const,
+    authorize: async (url: string, st: string) => {
+      assert.equal(new URL(url).searchParams.get("response_type"), "token");
+      return `https://app.x/oauth.html#state=${encodeURIComponent(st)}&access_token=tok&expires_in=3599&scope=a%20b`;
+    } };
+  const t = await signInForToken(device, { authorizeUrl: "https://g/auth", tokenUrl: "", clientId: "c", scope: "a b" });
+  assert.deepEqual([t.accessToken, t.scope, t.refreshToken], ["tok", "a b", undefined]);
+  await assert.rejects(signInForToken({ ...device, authorize: async (_u, st) => `https://app.x/oauth.html#state=${encodeURIComponent(st)}&error=access_denied` }, { authorizeUrl: "https://g/auth", tokenUrl: "", clientId: "c" }), /cancelled/);
+});
+
 // ---- Google ----------------------------------------------------------------------------------
 
 test("Google: the client file is read, sign-ins renew themselves, and end cleanly", async () => {
@@ -222,7 +289,7 @@ test("Google: the client file is read, sign-ins renew themselves, and end cleanl
   let saved: GoogleAccount = { clientId: id, clientSecret: "s", tokens: { accessToken: "old", refreshToken: "r", expiresAt: 0, scope: "a" } };
   let ended = false;
   const urls: string[] = [];
-  const tools = createGoogleTools(
+  const { run: tools } = createGoogleTools(
     async (url, init) => {
       urls.push(url);
       if (url.endsWith("/token")) return ended ? json({ error: "invalid_grant" }, 400) : json({ access_token: "new", expires_in: 3600 });

@@ -1,6 +1,7 @@
 // Which of the user's sources a message needs and an agent can't reach yet, so
 // the chat can offer to switch it on right there.
 import { CONNECTORS, type ConnectorId, type ConnectorInfo, type Platform, type ToolHost } from "./connectors";
+import { actionConnector, actionIn } from "./engine/actions";
 import { asksToConnect, personalPlan, SOURCE_CONNECTORS } from "./engine/personal";
 import type { Agent, ChatMessage } from "./types";
 
@@ -18,8 +19,9 @@ export function connectorOffer(messages: ChatMessage[], agents: Agent[], host: T
   const has = (c: ConnectorId) => ready.has(c) && agents.some((a) => a.connectors?.includes(c));
   const info = (c: ConnectorId) => CONNECTORS.find((x) => x.id === c)!;
   const wanted = asksToConnect(last);
-  const plan = wanted ? null : personalPlan(chat);
-  const groups: ConnectorId[][] = wanted ? [wanted] : plan?.sure ? plan.sources.map((s) => SOURCE_CONNECTORS[s]) : [];
+  const action = wanted ? null : actionIn(chat);
+  const plan = wanted || action ? null : personalPlan(chat);
+  const groups: ConnectorId[][] = wanted ? [wanted] : action?.sure ? [[actionConnector(action)]] : plan?.sure ? plan.sources.map((s) => SOURCE_CONNECTORS[s]) : [];
   for (const group of groups) {
     const here = group.filter((c) => info(c).platforms.includes(platform));
     if (here.length === 0 || here.some(has)) continue;

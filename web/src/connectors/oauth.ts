@@ -33,7 +33,7 @@ export function signInWindow(needed = true): { device: OAuthDevice; done(): void
         };
         stop = () => finish(() => reject(new Error("Sign-in was cancelled.")));
         channel.onmessage = (e: MessageEvent<string>) => {
-          if (new URL(e.data).searchParams.get("state") === state) finish(() => resolve(e.data));
+          if (new URL(e.data.replace("#", "?")).searchParams.get("state") === state) finish(() => resolve(e.data));
         };
         used = true;
         popup.location.href = url;

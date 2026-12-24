@@ -19,7 +19,7 @@
     <script>
       // Sign-ins return here with a one-time code. It goes to the Crewbit window that
       // asked for it, or to the phone app, and is useless without a secret only they have.
-      var state = new URLSearchParams(location.search).get("state") || "";
+      var state = new URLSearchParams(location.search || location.hash.slice(1)).get("state") || "";
       var text = document.getElementById("text");
       if (state.indexOf("app.") === 0) {
         var link = "crewbit://oauth" + location.search;

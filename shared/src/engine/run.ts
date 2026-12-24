@@ -1,5 +1,5 @@
 // Runs a crew of agents against the shared conversation and emits events.
-import { CONNECTORS, TOOL_SAFETY_PROMPT, toolsFor, whereToLook, type Approval, type ToolHost } from "../connectors";
+import { CONNECTORS, isStepwise, TOOL_SAFETY_PROMPT, toolsFor, whereToLook, type Approval, type ToolHost, type ToolSpec } from "../connectors";
 import { CLAUDE_MODELS, newId } from "../presets";
 import type { Agent, ChatMessage, Provider, RunEvent, RunRequest } from "../types";
 import {
@@ -12,7 +12,9 @@ import {
 } from "./adapter";
 import { anthropicTurn } from "./anthropic";
 import { RESEARCH_TOOL_NAMES } from "../research";
+import { memoryPrompt, REVIEWER } from "../memory";
 import { compactTurns, charsFor, SUMMARY_PROMPT } from "./compact";
+import { ACTION_TOOL, actionConnector, actionIn, perform } from "./actions";
 import { asksForSearch, searchIntent } from "./intent";
 import { aboutTheUser, lookUp, personalPlan, planFor, SOURCE_CONNECTORS, type PersonalPlan, type PersonalSource } from "./personal";
 import { NO_RUNTIME, type LocalRuntime } from "./local";
@@ -52,13 +54,16 @@ export async function runCrew(
   const everyone = synthesizer && !members.includes(synthesizer) ? [...members, synthesizer] : members;
   const history = [...req.history];
 
+  const asked = history.filter((m) => m.role === "user").pop()?.text ?? "";
+
   const runTurn = async (agent: Agent, view: ChatMessage[], role: "member" | "synthesizer") => {
     if (signal.aborted) return;
+    const remembered = memoryPrompt(req.memories, asked, isStepwise(providers.get(agent.provider)) ? 1000 : 6000);
     history.push(
       await agentTurn(
         agent,
         providers.get(agent.provider),
-        buildSystemPrompt(agent, everyone, req.crew.mode, role),
+        [buildSystemPrompt(agent, everyone, req.crew.mode, role), remembered].filter(Boolean).join("\n\n"),
         view,
         emit,
         signal,
@@ -114,12 +119,14 @@ async function agentTurn(
   // Small on-device models (and servers without tool support) can't call tools
   // reliably. They get no tool definitions; instead the app runs research for
   // them step by step (see scout.ts).
-  const stepwise = provider?.kind === "local" || provider?.supportsTools === false;
+  const stepwise = isStepwise(provider);
   const granted = toolsFor(connectorIds, options.tools);
   const tools = stepwise ? [] : granted;
   const researchTools = stepwise ? granted.filter((t) => (RESEARCH_TOOL_NAMES as readonly string[]).includes(t.name)) : [];
   const context = { conversation: view.map((m) => m.text).join("\n") };
   const personalTools = stepwise ? granted.filter((t) => !researchTools.includes(t) && !t.confirm && t.connector !== "apps") : [];
+  // What they can have done for them, after the user's OK (actions.ts).
+  const actionTools = stepwise ? granted.filter((t) => t.confirm && t.connector !== "apps") : [];
   const where = stepwise ? "" : whereToLook(agent.name, connectorIds, options.tools);
   const system =
     baseSystem +
@@ -131,39 +138,50 @@ async function agentTurn(
       calls.map(async (call) => {
         const spec = tools.find((t) => t.name === call.name);
         if (!spec) return { id: call.id, content: `Unknown tool: ${call.name}`, isError: true };
-        // Inputs are unvalidated model output (and may be cut short when
-        // streamed eagerly), so check them against the schema first.
-        const parsed = spec.schema.safeParse(call.input);
-        if (!parsed.success) {
-          return {
-            id: call.id,
-            content: JSON.stringify({ INVALID_INPUT: call.input, problems: parsed.error.issues.map((i) => i.message) }),
-            isError: true,
-          };
-        }
-        const label = spec.label(parsed.data);
-        const approval = spec.confirm?.(parsed.data);
-        if (approval) {
-          emit({ type: "status", turnId, text: "Waiting for your OK" });
-          const ok = options.confirm ? await untilStopped(options.confirm({ ...approval, agentName: agent.name }), signal).catch(() => false) : false;
-          if (!ok) {
-            emit({ type: "tool", turnId, label: `Not allowed: ${label}`, ok: false });
-            const why = options.confirm
-              ? "The user didn't allow this. Don't try it again another way; ask what they'd like instead."
-              : "This needs the user's OK and they aren't here. Tell them what you would have done, so they can ask for it in a chat.";
-            return { id: call.id, content: why, isError: true };
-          }
-        }
-        try {
-          const out = await untilStopped(options.tools!.run(call.name, parsed.data, context), signal);
-          emit({ type: "tool", turnId, label, ok: true });
-          return { id: call.id, content: clip(out), isError: false };
-        } catch (err) {
-          emit({ type: "tool", turnId, label, ok: false });
-          return { id: call.id, content: err instanceof Error ? err.message : String(err), isError: true };
-        }
+        const { content, done } = await useTool(spec, call.input);
+        return { id: call.id, content, isError: !done };
       }),
     );
+
+  /** Runs one tool, after the user's OK if it sends or changes something. */
+  const useTool = async (spec: ToolSpec, input: unknown): Promise<{ content: string; done: boolean; asked: boolean }> => {
+    // Inputs are unvalidated model output (and may be cut short when
+    // streamed eagerly), so check them against the schema first.
+    const parsed = spec.schema.safeParse(input);
+    if (!parsed.success) {
+      return { content: JSON.stringify({ INVALID_INPUT: input, problems: parsed.error.issues.map((i) => i.message) }), done: false, asked: false };
+    }
+    const label = spec.label(parsed.data);
+    const approval = spec.confirm?.(parsed.data);
+    if (approval) {
+      emit({ type: "status", turnId, text: "Waiting for your OK" });
+      let ok = false;
+      if (options.confirm) {
+        try {
+          const target = await options.tools?.target?.(spec.name, parsed.data);
+          if (target) approval.detail = `${target}\n\n${approval.detail}`;
+        } catch (err) {
+          return { content: err instanceof Error ? err.message : String(err), done: false, asked: false };
+        }
+        ok = await untilStopped(options.confirm({ ...approval, agentName: agent.name }), signal).catch(() => false);
+      }
+      if (!ok) {
+        emit({ type: "tool", turnId, label: `Not allowed: ${label}`, ok: false });
+        const why = options.confirm
+          ? "The user didn't allow this. Don't try it again another way; ask what they'd like instead."
+          : "This needs the user's OK and they aren't here. Tell them what you would have done, so they can ask for it in a chat.";
+        return { content: why, done: false, asked: true };
+      }
+    }
+    try {
+      const out = await untilStopped(options.tools!.run(spec.name, parsed.data, context), signal);
+      emit({ type: "tool", turnId, label, ok: true });
+      return { content: clip(out), done: true, asked: !!approval };
+    } catch (err) {
+      emit({ type: "tool", turnId, label, ok: false });
+      return { content: err instanceof Error ? err.message : String(err), done: false, asked: false };
+    }
+  };
 
   let result: TurnResult = { stopReason: null, inputTokens: 0, outputTokens: 0 };
   try {
@@ -192,6 +210,7 @@ async function agentTurn(
     result = stepwise
       ? await stepwiseTurn(input, view, options, researchTools, personalTools, !agent.scout && sharedSourcesSince(view), context, (label, ok) =>
           emit({ type: "tool", turnId, label, ok }),
+          { tools: actionTools, use: useTool },
         )
       : provider.kind === "anthropic"
         ? await anthropicTurn(input)
@@ -229,11 +248,12 @@ async function stepwiseTurn(
   othersShared: boolean,
   context: { conversation: string },
   onTool: (label: string, ok: boolean) => void,
+  actions: { tools: ToolSpec[]; use(spec: ToolSpec, input: unknown): Promise<{ content: string; done: boolean; asked: boolean }> },
 ): Promise<TurnResult> {
   const chat = view.filter((m) => m.text.trim()).map((m) => ({ role: m.role === "user" ? ("user" as const) : ("agent" as const), text: m.text }));
   // Asked to search while search is off: have the agent say how to turn it on.
   const asked = chat.filter((m) => m.role === "user").slice(-1)[0]?.text ?? "";
-  if (!input.agent.webSearch && !othersShared && asksForSearch(asked)) {
+  if (!input.agent.webSearch && !othersShared && input.agent.id !== REVIEWER && asksForSearch(asked)) {
     input = {
       ...input,
       system: `${input.system}\n\nWeb search is switched off for you. Tell the user they can turn it on under Agents → ${input.agent.name} → Search the web.`,
@@ -271,8 +291,59 @@ async function stepwiseTurn(
     return clip(await untilStopped(options.tools!.run(name, parsed.data, context), input.signal));
   };
 
+  // "Email Sam that I'm late": the model writes, the app does the rest after the user's OK.
+  const action = options.tools && input.agent.id !== REVIEWER ? actionIn(chat) : null;
+  if (action && actions.tools.some((t) => t.name === ACTION_TOOL[action.kind])) {
+    const noThink = /qwen3/i.test(input.agent.model) ? " /no_think" : "";
+    const text = await perform(action, {
+      chat,
+      tools: personalTools,
+      look: async (name, args) => {
+        const label = personalTools.find((t) => t.name === name)?.label(args as never) ?? name;
+        try {
+          const out = await runTool(name, args);
+          onTool(label, true);
+          return out;
+        } catch {
+          onTool(label, false);
+          return null;
+        }
+      },
+      act: (name, args) => actions.use(actions.tools.find((t) => t.name === name)!, args),
+      write: async (rules, request, maxTokens) => {
+        const system = `${input.system}\n\n${rules}`;
+        const r = await generate({
+          system,
+          messages: fitTurns([{ role: "user", content: request + noThink }], Math.max(600, budget - system.length)),
+          maxTokens: Math.min(maxTokens, answerTokens),
+          temperature: 0.3,
+        });
+        usage = { inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
+        return r.text;
+      },
+      onStatus: input.onStatus,
+      room: Math.max(600, budget - input.system.length),
+    });
+    input.onText(text);
+    return { stopReason: "end_turn", ...usage };
+  }
+  if (action?.sure) {
+    const connector = CONNECTORS.find((c) => c.id === actionConnector(action))!;
+    const ready = options.tools!.available().includes(connector.id);
+    input = {
+      ...input,
+      system:
+        `${input.system}\n\nYou can't do this yourself right now, so never say it was sent or saved. Write the text for them, then say they can ` +
+        (!ready
+          ? `connect ${connector.name} under Settings → Connectors.`
+          : input.agent.connectors?.includes(connector.id)
+            ? `sign in to Google again under Settings → Connectors to allow it.`
+            : `switch on ${connector.name} for you under Agents → ${input.agent.name}.`),
+    };
+  }
+
   // The user's own data comes first: "did Mom text me?" isn't a web search.
-  const plan = options.tools ? personalPlan(chat) ?? (await askForSource(chat, personalTools, generate, input)) : null;
+  const plan = options.tools && !action ? personalPlan(chat) ?? (await askForSource(chat, personalTools, generate, input)) : null;
   if (plan) {
     const can = (s: PersonalSource) => personalTools.some((t) => SOURCE_CONNECTORS[s].includes(t.connector));
     const reachable = plan.sources.filter(can);

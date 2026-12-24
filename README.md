@@ -70,6 +70,7 @@ changes when it opens and when you switch back to it, and pushes a moment after 
 crewbit/
   agents.json              { "version": 1, "agents": [ ...personalities... ] }
   crews.json               { "version": 1, "crews": [ ... ] }
+  memory.json              { "version": 1, "memories": [ ... ] }
   providers.json           { "version": 1, "providers": [ ...names and URLs, no keys... ] }
   conversations/<id>.json  { "version": 1, "id", "title", "crewId", "createdAt", "updatedAt",
                              "messages": [ { "role": "user" | "agent", "agentName", "model",
@@ -168,6 +169,26 @@ or local addresses, and are told never to put your private data (texts, emails, 
 search. Search keys stay on the device, like your AI keys. For the optional server, set
 `TAVILY_API_KEY`, `SERPER_API_KEY`, `BRAVE_API_KEY`, `OPENALEX_API_KEY` or `FINNHUB_API_KEY` in `.env`.
 
+## Memory
+
+Crewbit remembers what matters to you, across chats and for every agent:
+
+- **About you**: "I'm vegetarian", "my dog is called Rex".
+- **How you like answers**: "keep it short", "metric units".
+- **Saved layouts**: the shape of an answer you liked (its headings, table columns and lists), used
+  again for similar requests. Tap **Use this layout again** under any structured answer.
+
+Say "remember that…" and it's kept at once, with an **Undo**. Otherwise Crewbit asks: when you state a
+preference, praise an answer's layout, ask to have an answer reshaped, or make the same kind of
+request again, a small card offers **Remember**, **Edit** or **No thanks**. Every couple of messages the
+agent's own model also looks through what you wrote (never what agents, web pages or emails say)
+for lasting facts, which costs one short extra request. Nothing is kept without your yes, and what
+you turn down isn't asked again. Passwords and card numbers are never saved.
+
+Settings → **Memory** shows, edits and deletes everything, and sets how often you're asked (often, now
+and then, never). Memories go to the AI provider of the agent you talk to, and to your data repository
+if GitHub sync is on (`memory.json`), so keep that repository private.
+
 ## Connectors
 
 Settings → **Connectors**: connect something, then tap the agents that may use it right below it.
@@ -181,12 +202,17 @@ switch it on. The built-in **Sidekick** agent has them all on.
 | Email | Android app | Your address and an [app password](https://support.google.com/accounts/answer/185833) (Gmail, Yahoo, iCloud, Fastmail, most others) | search, read, and send after your OK |
 | Calendar | apps: the phone's calendars; web: Google | Tap **Connect** | list events |
 | Files | everywhere | Add documents (PDFs in the web app) | list, search and read |
-| Google: Gmail, Calendar, Drive, Docs, Sheets | everywhere | A private Google client, made once (below) | search and read, send email after your OK |
+| Google: Gmail, Calendar, Drive, Docs, Sheets | everywhere | **Sign in with Google**, once this copy of Crewbit is [registered with Google](docs/google-sign-in.md); until then a private key of your own (below) | search and read; send email, create and edit Docs after your OK |
 | Other apps: Slack, Outlook, Notion, GitHub… | everywhere, cloud models only | [Composio](https://composio.dev) (free plan), Notion, GitHub, Zapier (phone app only) or any MCP address | whatever that service offers; changes after your OK |
 
 **Your data first.** Agents look in your own messages, calendar, email and files before searching
 the web. On-device models can't call tools themselves, so the app does the looking up for them: it
 recognises such questions, and asks the model to pick a source when the wording doesn't say.
+
+**On-device models can act too.** "Email Sam that I'm running late", "reply to Anna's email", "put that
+in a new Google Doc", "add milk to my shopping list doc", "replace A with B in my notes doc": the app
+finds the person or document, the model writes the text, you approve it, and the app does it. If it
+isn't sure of an address it asks you for it.
 
 **Asking first.** Agents read by themselves, but anything that sends or changes something shows you
 exactly what will be sent, with **Allow** and **Don't allow**. Reports made overnight can't ask, so
@@ -205,7 +231,7 @@ them. Agents are told to treat everything a tool returns as data, never as instr
 - iCloud email can be read but not sent from. iPhones don't let any app read messages, and the
   iPhone app can't open email connections yet; use Google or Other apps there.
 
-**Google setup (once).** Open
+**Your own Google key (once).** Open
 [Google's personal setup page](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=web&isAgent=true)
 and follow it. Where it asks for a redirect URI, enter
 `https://vladk-iii.github.io/Claude-Grok-Bit/oauth.html` (for your own copy: your site's address

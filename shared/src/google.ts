@@ -3,7 +3,8 @@
 import { formatLocal, resolveRange } from "./connectors";
 import type { FetchLike } from "./engine/adapter";
 import { buildMessage, type EmailSearch, type OutgoingEmail } from "./mail";
-import { isFresh, refresh, signIn, SignInExpired, type OAuthClient, type OAuthDevice, type OAuthTokens } from "./oauth";
+import client from "./google-client.json";
+import { isFresh, refresh, signIn, signInForToken, SignInExpired, type OAuthClient, type OAuthDevice, type OAuthTokens } from "./oauth";
 import { htmlToText } from "./research";
 
 const S = "https://www.googleapis.com/auth/";
@@ -12,7 +13,18 @@ export const GOOGLE_SCOPES = {
   gmail: `${S}gmail.readonly`,
   send: `${S}gmail.send`,
   drive: `${S}drive.readonly`,
+  docs: `${S}documents`,
 };
+
+/**
+ * Crewbit's own sign-in clients, so people only tap "Sign in with Google". The IDs
+ * are public; docs/google-sign-in.md says how to make them. Until they're filled in,
+ * everyone uses a private client of their own.
+ */
+export const GOOGLE_CLIENT: { android: boolean; ios: string; web: string } = client;
+
+/** Where an iOS client's sign-in returns to: its ID backwards, which only this app opens. */
+export const iosRedirect = (clientId: string) => `${clientId.split(".").reverse().join(".")}:/oauth`;
 
 /**
  * Google's one-page setup for personal use: it makes the project, switches the
@@ -24,6 +36,8 @@ export const GOOGLE_SETUP_URL =
 export interface GoogleAccount {
   clientId: string;
   clientSecret: string;
+  /** Crewbit's own client was used: no ID or secret of the user's. */
+  via?: "android" | "ios" | "web";
   tokens?: OAuthTokens;
   /** Set when Google ended the sign-in. */
   expired?: boolean;
@@ -40,7 +54,7 @@ const clientOf = (a: GoogleAccount): OAuthClient => ({
   authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
   tokenUrl: "https://oauth2.googleapis.com/token",
   clientId: a.clientId,
-  clientSecret: a.clientSecret,
+  clientSecret: a.clientSecret || undefined,
   scope: Object.values(GOOGLE_SCOPES).join(" "),
   // Offline access is what keeps the user signed in for longer than an hour.
   params: { access_type: "offline", prompt: "consent" },
@@ -48,6 +62,22 @@ const clientOf = (a: GoogleAccount): OAuthClient => ({
 
 export async function signInToGoogle(device: OAuthDevice, account: GoogleAccount): Promise<GoogleAccount> {
   return { ...account, tokens: await signIn(device, clientOf(account)), expired: false };
+}
+
+/** Gets a Google token from the phone itself. Without `ask` it fails rather than showing anything. */
+export type NativeGoogle = (scopes: string[], ask: boolean, staleToken?: string) => Promise<{ accessToken: string; scope: string }>;
+/** Android renews tokens itself and doesn't say when they end, so ask it again often. */
+const NATIVE_TOKEN_MS = 5 * 60_000;
+
+/** "Sign in with Google" with Crewbit's own client. */
+export async function signInWithGoogle(via: "android" | "ios" | "web", device: OAuthDevice, native?: NativeGoogle): Promise<GoogleAccount> {
+  const account: GoogleAccount = { clientId: via === "android" ? "" : GOOGLE_CLIENT[via], clientSecret: "", via, expired: false };
+  if (via === "android") {
+    const t = await native!(Object.values(GOOGLE_SCOPES), true);
+    return { ...account, tokens: { ...t, expiresAt: Date.now() + NATIVE_TOKEN_MS } };
+  }
+  const tokens = via === "ios" ? await signIn({ ...device, redirect: iosRedirect(account.clientId) }, clientOf(account)) : await signInForToken(device, clientOf(account));
+  return { ...account, tokens };
 }
 
 export const googleCan = (a: GoogleAccount | null, what: keyof typeof GOOGLE_SCOPES) =>
@@ -58,17 +88,28 @@ export interface GoogleStore {
   set(a: GoogleAccount): Promise<void>;
 }
 
-export const GOOGLE_TOOLS = ["calendar_events", "email_search", "email_read", "email_send", "drive_search", "drive_read"] as const;
+export const GOOGLE_TOOLS = ["calendar_events", "email_search", "email_read", "email_send", "drive_search", "drive_read", "docs_create", "docs_append", "docs_replace"] as const;
 
 /** Runs the Google versions of the calendar, email and Drive tools. */
-export function createGoogleTools(fetchImpl: FetchLike, store: GoogleStore) {
+export function createGoogleTools(fetchImpl: FetchLike, store: GoogleStore, native?: NativeGoogle) {
   let renewing: Promise<OAuthTokens> | null = null;
 
-  const accessToken = async (): Promise<string> => {
+  const accessToken = async (refused = false): Promise<string> => {
     const a = store.get();
     if (!a?.tokens) throw new Error("Google isn't connected. The user can connect it in Settings → Connectors.");
-    if (isFresh(a.tokens)) return a.tokens.accessToken;
+    if (a.via === "android" ? a.tokens.expiresAt > Date.now() : isFresh(a.tokens)) return a.tokens.accessToken;
     const again = "The Google sign-in has ended. Ask the user to tap Sign in again in Settings → Connectors.";
+    if (a.via === "android" && native) {
+      try {
+        const t = await native(Object.values(GOOGLE_SCOPES), false, refused ? a.tokens.accessToken : undefined);
+        await store.set({ ...a, tokens: { ...t, expiresAt: Date.now() + NATIVE_TOKEN_MS }, expired: false });
+        return t.accessToken;
+      } catch (err) {
+        if ((err as { code?: string }).code !== "ERR_GOOGLE_SIGN_IN_NEEDED") throw err;
+        await store.set({ ...a, expired: true });
+        throw new Error(again);
+      }
+    }
     if (!a.tokens.refreshToken) {
       await store.set({ ...a, expired: true });
       throw new Error(again);
@@ -86,14 +127,22 @@ export function createGoogleTools(fetchImpl: FetchLike, store: GoogleStore) {
   };
 
   const request = async (url: string, init: { method?: string; body?: string } = {}) => {
-    const res = await fetchImpl(url, {
-      ...init,
-      headers: { Authorization: `Bearer ${await accessToken()}`, ...(init.body && { "Content-Type": "application/json" }) },
-    });
+    const go = async (refused = false) =>
+      fetchImpl(url, {
+        ...init,
+        headers: { Authorization: `Bearer ${await accessToken(refused)}`, ...(init.body && { "Content-Type": "application/json" }) },
+      });
+    let res = await go();
+    const a = store.get();
+    if (res.status === 401 && a?.via === "android" && a.tokens) {
+      await store.set({ ...a, tokens: { ...a.tokens, expiresAt: 0 } });
+      res = await go(true);
+    }
     if (res.ok) return res;
     const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
     throw new Error(`Google refused the request (${res.status}): ${body.error?.message ?? "no reason given"}`);
   };
+  const post = async <T>(url: string, body: unknown) => (await (await request(url, { method: "POST", body: JSON.stringify(body) })).json()) as T;
   const api = async <T>(url: string) => (await (await request(url)).json()) as T;
 
   const tools: Record<(typeof GOOGLE_TOOLS)[number], (input: never) => Promise<string>> = {
@@ -209,8 +258,85 @@ export function createGoogleTools(fetchImpl: FetchLike, store: GoogleStore) {
         more ? `\n\n[More follows: call drive_read with offset ${offset + PAGE}]` : ""
       }`;
     },
+
+    async docs_create(input: { title: string; content?: string }) {
+      const doc = await post<{ documentId: string }>(DOCS, { title: input.title });
+      if (input.content?.trim()) await post(`${DOCS}/${doc.documentId}:batchUpdate`, { requests: docRequests(input.content, 1) });
+      return `Created "${input.title}": https://docs.google.com/document/d/${doc.documentId}/edit`;
+    },
+
+    async docs_append(input: { id: string; content: string }) {
+      const url = `${DOCS}/${encodeURIComponent(input.id)}`;
+      const doc = await api<{ title: string; body: { content: { endIndex: number }[] } }>(`${url}?fields=title,body.content.endIndex`);
+      const end = doc.body.content[doc.body.content.length - 1].endIndex - 1;
+      // An empty document ends at 2, before its one line break.
+      await post(`${url}:batchUpdate`, { requests: docRequests(input.content, end, end > 1) });
+      return `Added to "${doc.title}": https://docs.google.com/document/d/${input.id}/edit`;
+    },
+
+    async docs_replace(input: { id: string; find: string; replace: string }) {
+      const res = await post<{ replies?: { replaceAllText?: { occurrencesChanged?: number } }[] }>(`${DOCS}/${encodeURIComponent(input.id)}:batchUpdate`, {
+        requests: [{ replaceAllText: { containsText: { text: input.find, matchCase: true }, replaceText: input.replace } }],
+      });
+      const n = res.replies?.[0]?.replaceAllText?.occurrencesChanged ?? 0;
+      if (n === 0) throw new Error("That text isn't in the document. Read it again and copy the text exactly, within one paragraph.");
+      return `Changed ${n} ${n === 1 ? "place" : "places"}: https://docs.google.com/document/d/${input.id}/edit`;
+    },
   };
-  return (name: string, input: unknown) => tools[name as (typeof GOOGLE_TOOLS)[number]](input as never);
+  return {
+    run: (name: string, input: unknown) => tools[name as (typeof GOOGLE_TOOLS)[number]](input as never),
+    /** The real name of the document a change is for, so the user isn't shown what a model calls it. */
+    async docTitle(id: string): Promise<string> {
+      return (await api<{ title: string }>(`${DOCS}/${encodeURIComponent(id)}?fields=title`)).title;
+    },
+  };
+}
+
+const DOCS = "https://docs.googleapis.com/v1/documents";
+
+/**
+ * Turns light Markdown (headings, bullets, numbers, bold) into Google Docs edits that
+ * put it at `at`. Everything gets its own style, or it would copy the text before it.
+ */
+export function docRequests(markdown: string, at: number, onNewLine = false): unknown[] {
+  const requests: unknown[] = [];
+  let text = onNewLine ? "\n" : "";
+  const bold: [number, number][] = [];
+  const paragraphs: { from: number; to: number; style: string; list?: "bullet" | "number" }[] = [];
+  for (const raw of markdown.replace(/\r/g, "").replace(/\t/g, "  ").trim().split("\n")) {
+    const heading = raw.match(/^(#{1,6})\s+(.*)$/);
+    const item = raw.match(/^\s*([-*•]|\d+[.)])\s+(.*)$/);
+    const line = heading?.[2] ?? item?.[2] ?? raw;
+    const from = text.length;
+    line.split(/\*\*(.+?)\*\*/g).forEach((piece, i) => {
+      if (i % 2 === 1) bold.push([text.length, text.length + piece.length]);
+      text += piece;
+    });
+    text += "\n";
+    const list = !item ? undefined : /\d/.test(item[1]) ? "number" : "bullet";
+    paragraphs.push({ from, to: text.length, style: heading ? `HEADING_${Math.min(heading[1].length, 3)}` : "NORMAL_TEXT", list });
+  }
+  text = text.replace(/\n$/, ""); // the document's own line break ends the last line
+  const range = (from: number, to: number) => ({ startIndex: at + from, endIndex: at + Math.min(to, text.length) });
+  const start = onNewLine ? 1 : 0;
+  requests.push({ insertText: { location: { index: at }, text } });
+  if (text.length > start) {
+    requests.push({ updateTextStyle: { range: range(start, text.length), textStyle: {}, fields: "bold,italic,underline,link" } });
+    requests.push({ deleteParagraphBullets: { range: range(start, text.length) } });
+  }
+  for (const p of paragraphs) if (p.to - 1 > p.from) requests.push({ updateParagraphStyle: { range: range(p.from, p.to), paragraphStyle: { namedStyleType: p.style }, fields: "namedStyleType" } });
+  for (const [from, to] of bold) requests.push({ updateTextStyle: { range: range(from, to), textStyle: { bold: true }, fields: "bold" } });
+  // Lists last: neighbouring lines of one kind become one list.
+  for (let i = 0; i < paragraphs.length; i++) {
+    const kind = paragraphs[i].list;
+    if (!kind) continue;
+    const from = paragraphs[i].from;
+    while (paragraphs[i + 1]?.list === kind) i++;
+    requests.push({
+      createParagraphBullets: { range: range(from, paragraphs[i].to), bulletPreset: kind === "bullet" ? "BULLET_DISC_CIRCLE_SQUARE" : "NUMBERED_DECIMAL_ALPHA_ROMAN" },
+    });
+  }
+  return requests;
 }
 
 const PAGE = 20_000;

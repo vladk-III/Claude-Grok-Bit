@@ -50,7 +50,7 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     id: "gmail",
     name: "Email",
-    toggleLabel: "Can read your email",
+    toggleLabel: "Can read your email, and send it after your OK",
     icon: "✉️",
     description: "Search and read your email. Sending always asks you first.",
     platforms: ["web", "android", "ios"],
@@ -73,9 +73,9 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     id: "drive",
     name: "Google Drive",
-    toggleLabel: "Can read your Google Drive, Docs, Sheets and Slides",
+    toggleLabel: "Can read your Google Drive, and edit Docs after your OK",
     icon: "🗃️",
-    description: "Search and read your Docs, Sheets, Slides and other files in Google Drive.",
+    description: "Search and read your Docs, Sheets, Slides and other files. Writing in a Doc always asks you first.",
     platforms: ["web", "android", "ios"],
   },
   {
@@ -244,6 +244,38 @@ export const TOOL_SPECS = [
     label: () => "Read a Drive file",
   }),
   spec({
+    name: "docs_create",
+    connector: "drive",
+    description:
+      "Create a new Google Doc in the user's Drive. Only when the user asked for one. The user sees the text and approves it first, so write it completely.",
+    schema: z.object({
+      title: z.string().min(1).max(200),
+      content: z.string().max(100_000).optional().describe("The text. # headings, - bullets, 1. lists and **bold** become real formatting"),
+    }),
+    label: (i) => `Created the Google Doc "${i.title}"`,
+    confirm: (i) => ({ title: "Create this Google Doc?", detail: `Title: ${i.title}\n\n${i.content ?? "(empty)"}`, kind: "docs_create" }),
+  }),
+  spec({
+    name: "docs_append",
+    connector: "drive",
+    description: "Add text to the end of a Google Doc, by its id from drive_search. Only when the user asked for it; they approve it first.",
+    schema: z.object({
+      id: z.string().min(1),
+      content: z.string().min(1).max(100_000).describe("The text to add. # headings, - bullets, 1. lists and **bold** become real formatting"),
+    }),
+    label: () => "Added to a Google Doc",
+    confirm: (i) => ({ title: "Add this to your Google Doc?", detail: i.content, kind: "docs_append" }),
+  }),
+  spec({
+    name: "docs_replace",
+    connector: "drive",
+    description:
+      "Replace text in a Google Doc, everywhere it appears, by the document's id from drive_search. Read the document first and copy the old text exactly, from within one paragraph. The user approves it first.",
+    schema: z.object({ id: z.string().min(1), find: z.string().min(1), replace: z.string() }),
+    label: () => "Changed a Google Doc",
+    confirm: (i) => ({ title: "Change this Google Doc?", detail: `Replace:\n${i.find}\n\nWith:\n${i.replace || "(nothing: it is removed)"}`, kind: "docs_replace" }),
+  }),
+  spec({
     name: "web_search",
     connector: "web",
     description:
@@ -353,6 +385,8 @@ export interface ToolHost {
   run(toolName: string, input: unknown, context?: ToolContext): Promise<string>;
   /** False for a tool this device can't do although its connector is ready (default: it can). */
   supports?(toolName: string): boolean;
+  /** What an action is really about, looked up for the user's approval, e.g. a document's name. */
+  target?(toolName: string, input: unknown): Promise<string | undefined>;
   /** Tools of the services connected under "Other apps". */
   extraTools?(): ToolSpec[];
 }

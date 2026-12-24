@@ -2,7 +2,7 @@
 // this device, like AI keys; never part of the synced data.
 import type { ConnectorId, ToolHost } from "./connectors";
 import type { FetchLike } from "./engine/adapter";
-import { GOOGLE_TOOLS, createGoogleTools, googleCan, type GoogleAccount } from "./google";
+import { GOOGLE_TOOLS, createGoogleTools, googleCan, type GoogleAccount, type NativeGoogle } from "./google";
 import { readMail, searchMail, sendMail, type EmailSearch, type MailAccount, type MailConnect, type OutgoingEmail } from "./mail";
 import { appToolSpecs, parseApps, runAppTool, type AppConnection } from "./mcp";
 
@@ -64,8 +64,8 @@ export function createAccounts(storage: Storage) {
 export type Accounts = ReturnType<typeof createAccounts>;
 
 /** Tools of the connected accounts. `connect` opens email connections, where the device can. */
-export function accountsHost(accounts: Accounts, fetchImpl: FetchLike, connect?: MailConnect): ToolHost {
-  const google = createGoogleTools(fetchImpl, { get: () => accounts.get().google, set: accounts.setGoogle });
+export function accountsHost(accounts: Accounts, fetchImpl: FetchLike, connect?: MailConnect, native?: NativeGoogle): ToolHost {
+  const google = createGoogleTools(fetchImpl, { get: () => accounts.get().google, set: accounts.setGoogle }, native);
   const byMail = () => (connect ? accounts.get().mail : null);
   const appStore = { list: () => accounts.get().apps, update: accounts.saveApp };
   return {
@@ -79,9 +79,14 @@ export function accountsHost(accounts: Accounts, fetchImpl: FetchLike, connect?:
       return ready;
     },
     supports(tool) {
+      if (tool.startsWith("docs_")) return googleCan(accounts.get().google, "docs");
       if (tool !== "email_send") return true;
       const mail = byMail();
       return mail ? !!mail.smtpHost : googleCan(accounts.get().google, "send");
+    },
+    async target(name, input) {
+      if (name !== "docs_append" && name !== "docs_replace") return undefined;
+      return `Document: ${await google.docTitle((input as { id: string }).id)}`;
     },
     extraTools: () => appToolSpecs(accounts.get().apps),
     async run(name, input) {
@@ -89,7 +94,7 @@ export function accountsHost(accounts: Accounts, fetchImpl: FetchLike, connect?:
       if (mail && name === "email_search") return searchMail(connect!, mail, input as EmailSearch);
       if (mail && name === "email_read") return readMail(connect!, mail, (input as { id: string }).id);
       if (mail && name === "email_send") return sendMail(connect!, mail, input as OutgoingEmail);
-      if ((GOOGLE_TOOLS as readonly string[]).includes(name)) return google(name, input);
+      if ((GOOGLE_TOOLS as readonly string[]).includes(name)) return google.run(name, input);
       return runAppTool(fetchImpl, appStore, name, input);
     },
   };

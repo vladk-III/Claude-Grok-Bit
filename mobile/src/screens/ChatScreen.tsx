@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   Keyboard,
@@ -12,12 +12,13 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { connectorOffer, connectorsFor, providerNeedsKey, withConnector, type Agent, type ChatMessage } from "@crewbit/shared";
+import { connectorOffer, connectorsFor, outlineOf, providerNeedsKey, withConnector, type Agent, type ChatMessage } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";
 import { requestCalendar, requestTexts } from "../connectors";
 import { Markdown } from "../Markdown";
 import type { Nav } from "../nav";
+import { MemoryCard } from "./Memory";
 import { Button, Chip, useTheme, type Theme } from "../ui";
 
 export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: CrewbitState; nav: Nav; connectors: ConnectorsHandle; onOpenSettings: () => void }) {
@@ -143,6 +144,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
             message={item}
             agent={item.agentId ? agentsById.get(item.agentId) : undefined}
             streaming={app.running && index > lastUserIndex}
+            onKeepLayout={app.keepLayout}
           />
         )}
       />
@@ -194,6 +196,8 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
           </View>
         </View>
       )}
+
+      {!approval && <MemoryCard app={app} />}
 
       {/* While typing, the message box is the main thing on screen: lift it above the chat.
           collapsable={false} must stay: without it Android only creates this view once the
@@ -295,12 +299,15 @@ function Bubble({
   message,
   agent,
   streaming,
+  onKeepLayout,
 }: {
   t: Theme;
   message: ChatMessage;
   agent?: Agent;
   streaming: boolean;
+  onKeepLayout(id: string): void;
 }) {
+  const hasLayout = useMemo(() => !streaming && message.role === "agent" && outlineOf(message.text) !== null, [streaming, message.role, message.text]);
   const [showThinking, setShowThinking] = useState(false);
 
   if (message.role === "user") {
@@ -354,6 +361,11 @@ function Bubble({
           </Pressable>
         ) : streaming && !message.error ? (
           <Progress key={message.status} t={t} text={message.status ?? "thinking"} />
+        ) : null}
+        {hasLayout ? (
+          <Pressable onPress={() => onKeepLayout(message.id)} hitSlop={8} accessibilityRole="button">
+            <Text style={{ color: t.accent, fontSize: 13 }}>📋 Use this layout again</Text>
+          </Pressable>
         ) : null}
         {message.error ? <Text style={{ color: t.danger }}>⚠️ {message.error}</Text> : null}
       </View>

@@ -18,12 +18,15 @@ import {
   withConnector,
   type AppService,
   type ConnectorId,
+  type GoogleAccount,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";
 import {
   accounts,
   cancelSignIn,
+  googleSignIn,
+  googleVia,
   chatMessages,
   listFiles,
   mailConnect,
@@ -391,10 +394,12 @@ function Google({ app }: Props) {
   const client = parseGoogleClient(pasted);
   const ids: ConnectorId[] = (["gmail", "calendar", "drive"] as const).filter((what) => googleCan(google, what));
 
-  const connect = async (account: { clientId: string; clientSecret: string }) => {
-    setStatus("Finish signing in in the browser, then come back.");
+  /** `account`: the user's own client; without it Crewbit's. */
+  const connect = async (account?: GoogleAccount) => {
+    const via = account ? account.via : googleVia;
+    setStatus(via === "android" ? "" : "Finish signing in in the browser, then come back.");
     try {
-      await accounts.setGoogle(await signInToGoogle(oauthDevice, account));
+      await accounts.setGoogle(await (via ? googleSignIn(via) : signInToGoogle(oauthDevice, account!)));
       setStatus("");
       setPasted("");
     } catch (err) {
@@ -411,11 +416,19 @@ function Google({ app }: Props) {
               ? "Google ended the sign-in."
               : ids.length === 0
                 ? "No access was allowed. Sign in again and tick the boxes Google shows."
-                : `✓ ${ids.map((id) => ({ gmail: "Gmail", calendar: "Calendar", drive: "Drive" })[id as "gmail"]).join(", ")}`}
+                : `✓ ${ids.map((id) => ({ gmail: "Gmail", calendar: "Calendar", drive: "Drive" })[id as "gmail"]).join(", ")}${googleCan(google, "docs") ? ", writing in Docs" : ""}`}
           </Note>
+          {ids.length > 0 && !googleCan(google, "docs") ? <Note>Sign in again to let agents write in your Google Docs too (they always ask first).</Note> : null}
           {ids.length > 0 && <WhoMayUse app={app} ids={ids} />}
-          {(google.expired || ids.length < 3) && <Button title="Sign in again" kind="primary" onPress={() => void connect(google)} />}
+          {(google.expired || ids.length < 3 || !googleCan(google, "docs")) && <Button title="Sign in again" kind="primary" onPress={() => void connect(google)} />}
           <Button title="Disconnect" kind="danger" onPress={() => void accounts.setGoogle(null)} />
+        </>
+      ) : googleVia && !setup ? (
+        <>
+          <Note>Agents can then read your email, calendar and files, and send emails and write in Google Docs after your OK.</Note>
+          <Button title="Sign in with Google" kind="primary" onPress={() => void connect()} />
+          <Note>Google shows a warning that it hasn't checked this app. That's because Crewbit is a small private project: tap Advanced, then Go to Crewbit, and tick every box.</Note>
+          <Button title="Use my own Google key instead" onPress={() => setSetup(true)} />
         </>
       ) : !setup ? (
         <>

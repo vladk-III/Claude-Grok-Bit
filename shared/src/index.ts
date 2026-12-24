@@ -15,5 +15,6 @@ export * from "./mail";
 export * from "./mcp";
 export * from "./oauth";
 export * from "./connect";
+export * from "./memory";
 export * from "./accounts";
 export { isPerson } from "./engine/personal";

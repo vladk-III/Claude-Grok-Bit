@@ -1,16 +1,20 @@
+import { useMemo } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { Agent, ChatMessage } from "@crewbit/shared";
+import { outlineOf, type Agent, type ChatMessage } from "@crewbit/shared";
 
 export function MessageBubble({
   message,
   agent,
   streaming,
+  onKeepLayout,
 }: {
   message: ChatMessage;
   agent?: Agent;
   streaming: boolean;
+  onKeepLayout(id: string): void;
 }) {
+  const hasLayout = useMemo(() => !streaming && message.role === "agent" && outlineOf(message.text) !== null, [streaming, message.role, message.text]);
   if (message.role === "user") {
     return (
       <div className="msg user">
@@ -66,6 +70,11 @@ export function MessageBubble({
         {message.text && !streaming && (
           <button className="link-btn" onClick={() => void navigator.clipboard?.writeText(message.text)}>
             Copy
+          </button>
+        )}
+        {hasLayout && (
+          <button className="link-btn" title="Answer similar requests with this layout" onClick={() => onKeepLayout(message.id)}>
+            Use this layout again
           </button>
         )}
       </div>

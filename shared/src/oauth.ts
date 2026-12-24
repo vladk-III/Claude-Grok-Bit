@@ -87,6 +87,19 @@ export async function signIn(device: OAuthDevice, client: OAuthClient): Promise<
   return token(device.fetch, client, { grant_type: "authorization_code", code: back.code, redirect_uri: device.redirect, code_verifier: verifier });
 }
 
+/**
+ * Sign-in for a web page that has no secret: the token comes straight back, lasts
+ * about an hour and can't be renewed without the user.
+ */
+export async function signInForToken(device: OAuthDevice, client: OAuthClient): Promise<OAuthTokens> {
+  const state = `${device.statePrefix}.${base64url(device.randomBytes(24))}`;
+  const url = `${client.authorizeUrl}?${form({ response_type: "token", client_id: client.clientId, redirect_uri: device.redirect, scope: client.scope, state })}`;
+  const back = readQuery((await device.authorize(url, state)).replace("#", "?"));
+  if (back.state !== state) throw new Error("The sign-in came back for something else. Please try again.");
+  if (!back.access_token) throw new Error(back.error === "access_denied" || !back.error ? "Sign-in was cancelled." : back.error);
+  return { accessToken: back.access_token, expiresAt: Date.now() + Number(back.expires_in ?? 3600) * 1000, scope: back.scope ?? "" };
+}
+
 /** A fresh access token from a refresh token. */
 export async function refresh(fetchImpl: FetchLike, client: OAuthClient, tokens: OAuthTokens): Promise<OAuthTokens> {
   const next = await token(fetchImpl, client, { grant_type: "refresh_token", refresh_token: tokens.refreshToken });

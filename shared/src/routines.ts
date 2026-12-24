@@ -6,7 +6,7 @@ import type { FetchLike } from "./engine/adapter";
 import { runCrew, type RunOptions } from "./engine/run";
 import { withoutSources } from "./engine/intent";
 import { newId } from "./presets";
-import type { Agent, ChatMessage, Conversation, Crew, Provider, RunEvent, RunRequest } from "./types";
+import type { Agent, ChatMessage, Conversation, Crew, Memory, Provider, RunEvent, RunRequest } from "./types";
 
 export interface Routine {
   id: string;
@@ -106,6 +106,7 @@ export interface RoutineData {
   providers: Provider[];
   runMode: "direct" | "server";
   server: ServerSettings;
+  memories?: Memory[];
 }
 
 export interface RoutineDeps {
@@ -150,7 +151,7 @@ export async function runRoutine(routine: Routine, data: RoutineData, deps: Rout
   const ask = async (agents: Agent[], runCrewAs: RunRequest["crew"], text: string, status: string): Promise<ChatMessage[]> => {
     const user: ChatMessage = { id: newId("msg"), role: "user", text, createdAt: Date.now() };
     const used = new Set(agents.map((a) => a.provider));
-    const request: RunRequest = { agents, providers: data.providers.filter((p) => used.has(p.id)), crew: runCrewAs, history: [user] };
+    const request: RunRequest = { agents, providers: data.providers.filter((p) => used.has(p.id)), crew: runCrewAs, history: [user], memories: data.memories };
     let messages: ChatMessage[] = [];
     let failure = "";
     const onEvent = (e: RunEvent) => {

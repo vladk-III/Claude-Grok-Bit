@@ -1,5 +1,5 @@
 // A small markdown renderer covering what chat replies use: headings, lists,
-// quotes, fenced code, bold, italics, inline code and links.
+// quotes, tables, fenced code, bold, italics, inline code and links.
 import type { ReactNode } from "react";
 import { Linking, ScrollView, Text, View } from "react-native";
 import type { Theme } from "./ui";
@@ -27,6 +27,13 @@ export function Markdown({ text, t }: { text: string; t: Theme }) {
     }
     if (!line.trim()) continue;
 
+    if (line.includes("|") && RULE.test(lines[i + 1] ?? "")) {
+      const rows = [cells(line)];
+      i++;
+      while (lines[i + 1]?.includes("|")) rows.push(cells(lines[++i]));
+      blocks.push(<Table key={key} rows={rows} t={t} />);
+      continue;
+    }
     const heading = line.match(/^(#{1,6})\s+(.*)/);
     if (heading) {
       const size = [22, 20, 18, 17, 16, 16][heading[1].length - 1];
@@ -65,6 +72,34 @@ export function Markdown({ text, t }: { text: string; t: Theme }) {
     );
   }
   return <View style={{ gap: 6 }}>{blocks}</View>;
+}
+
+const RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+const cells = (line: string) =>
+  line
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((c) => c.trim());
+
+/** Columns as wide as their text needs, within limits; wide tables scroll sideways. */
+function Table({ rows, t }: { rows: string[][]; t: Theme }) {
+  const widths = rows[0].map((_, c) => Math.min(200, Math.max(56, 20 + 8 * Math.max(...rows.map((r) => (r[c] ?? "").replace(/\*\*/g, "").length)))));
+  return (
+    <ScrollView horizontal style={{ flexGrow: 0 }}>
+      <View style={{ borderWidth: 1, borderColor: t.border, borderRadius: 8, overflow: "hidden" }}>
+        {rows.map((row, r) => (
+          <View key={r} style={{ flexDirection: "row", backgroundColor: r === 0 ? t.panel2 : undefined, borderTopWidth: r === 0 ? 0 : 1, borderColor: t.border }}>
+            {widths.map((width, c) => (
+              <Text key={c} selectable style={{ width, padding: 8, color: t.text, fontSize: 14, fontWeight: r === 0 ? "700" : "400" }}>
+                {inline(row[c] ?? "", t)}
+              </Text>
+            ))}
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  );
 }
 
 const INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;

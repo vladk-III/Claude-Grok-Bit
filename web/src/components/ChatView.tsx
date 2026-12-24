@@ -3,6 +3,7 @@ import { connectorOffer, connectorsFor, providerNeedsKey, withConnector } from "
 import type { CrewbitState } from "@crewbit/shared/react";
 import { useConnectors } from "../connectors/context";
 import type { Nav } from "../shells/common";
+import { MemoryCard } from "./Memory";
 import { MessageBubble } from "./MessageBubble";
 
 const MODE_LABEL = { parallel: "all at once", relay: "in turn", roundtable: "roundtable" } as const;
@@ -182,6 +183,7 @@ export function ChatView({
             message={m}
             agent={m.agentId ? agentsById.get(m.agentId) : undefined}
             streaming={app.running && i > lastUserIndex}
+            onKeepLayout={app.keepLayout}
           />
         ))}
         {app.running && messages[messages.length - 1]?.role === "user" && (
@@ -252,6 +254,8 @@ export function ChatView({
         </div>
       )}
 
+      {!approval && <MemoryCard app={app} />}
+
       {missingKeys.length > 0 && (
         <div className="banner warn" onClick={onOpenSettings}>
           Add your API key for {missingKeys.map((p) => p.name).join(", ")} in <u>Settings</u> to start chatting.
@@ -300,7 +304,9 @@ export function ChatView({
             Stop
           </button>
         ) : (
-          <button type="submit" className="btn primary" disabled={!draft.trim()}>
+          // Keeps the box focused until the tap is done; otherwise the keyboard closes
+          // first, the button moves away and the message isn't sent.
+          <button type="submit" className="btn primary" disabled={!draft.trim()} onMouseDown={(e) => e.preventDefault()}>
             Send
           </button>
         )}
