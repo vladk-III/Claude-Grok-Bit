@@ -148,7 +148,7 @@ export async function runNow(routine: Routine, data: RoutineData, dueAt: number)
     }));
     const report = await runRoutine(routine, data, {
       fetch: streamingFetch,
-      runOptions: { tools: createNativeToolHost(await readConnectorState()), local: localRuntime },
+      runOptions: { tools: createNativeToolHost(await readConnectorState()), local: localRuntime, storage },
       signal: controller.signal,
       onStatus: task.status,
     });

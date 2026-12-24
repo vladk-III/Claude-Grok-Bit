@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { connectorOffer, connectorsFor, outlineOf, providerNeedsKey, withConnector, type Agent, type ChatMessage, type IconName, type MiniApp } from "@crewbit/shared";
+import { REVIEW_START, connectorOffer, connectorsFor, outlineOf, providerNeedsKey, withConnector, type Agent, type ChatMessage, type IconName, type MiniApp } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";
 import { requestCalendar, requestTexts } from "../connectors";
@@ -156,6 +156,16 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
             <View style={{ alignSelf: "stretch", gap: 10 }}>
               <QuickCard t={t} primary={!crew} icon="crews" title={crew ? "Build a crew" : "Set up your first crew"} subtitle="From a suggestion, or your own" onPress={() => nav.go("crews", { kind: "new-crew", draft })} />
               <QuickCard t={t} icon="apps" title="Build an app" subtitle="Describe it, and use it right here" onPress={() => nav.go("apps")} />
+              <QuickCard
+                t={t}
+                icon="research"
+                title="Write a research review"
+                subtitle="Reads several papers and sums them up, with sources"
+                onPress={() => {
+                  setDraft(REVIEW_START);
+                  inputRef.current?.focus();
+                }}
+              />
               <QuickCard t={t} icon="routines" title="Set up a daily report" subtitle="Looked up for you, ready when you wake up" onPress={() => nav.go("routines")} />
               <QuickCard t={t} icon="agents" title="Create an agent" subtitle="Your own persona" onPress={() => nav.go("agents", { kind: "new-agent" })} />
             </View>

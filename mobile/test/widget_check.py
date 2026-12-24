@@ -3,7 +3,7 @@ Crewbit is closed, and checks that the app stores it and that "today" starts aga
 import sys
 import time
 
-from phone import close_app, fail, find, install, launch, save, saved, screenshot, shell, tap, wait_for
+from phone import PKG, close_app, fail, find, install, launch, save, saved, screenshot, shell, tap, wait_for
 
 NOW = int(time.time() * 1000)
 APP = {
@@ -64,4 +64,15 @@ wait_for("the tick after the app stored it", lambda: find(text="Untick Bread"), 
 shell(f"settings put global auto_time 0; date @{int(time.time()) + 86400}")
 wait_for("today's total starting again", lambda: find(text="0.00"), 60)
 screenshot("next-day")
+
+# Opened from a widget, closed by Android, then opened from its icon: no form this time.
+shell(f"am force-stop {PKG}")
+shell(f"am start -W -a android.intent.action.VIEW -d 'crewbit://app/app_widget?add=1' {PKG}")
+wait_for("the form from a fresh start", lambda: find(text="Add to items"), 60)
+shell("input keyevent KEYCODE_HOME")
+close_app()
+launch()
+wait_for("the start screen", lambda: find(text="Your apps"), 60)
+time.sleep(3)
+assert not find(text="Add to items"), "the old widget tap opened the form again"
 print("PASS")

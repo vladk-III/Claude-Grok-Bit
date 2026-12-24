@@ -21,6 +21,7 @@ import { NO_RUNTIME, type LocalRuntime } from "./local";
 import { afterEmptyThink, fitTurns, scoutTurn, sharedSourcesSince, type Generate } from "./scout";
 import { appAsk, appToolsFor, performApp, runAppTool, tableText, type AppAccess } from "../apps/build";
 import type { MiniAppStore } from "../apps/store";
+import { reviewTopic, unfinishedReview, writeReview, type ReviewStorage } from "./review";
 import { listOpenAIModels, openaiTurn } from "./openai";
 import { buildSystemPrompt, buildTranscript, type TranscriptTurn } from "./transcript";
 
@@ -39,6 +40,8 @@ export interface RunOptions {
   local?: LocalRuntime;
   /** The apps agents build for the user, kept on this device. */
   apps?: MiniAppStore;
+  /** Keeps a long job, such as a research review, so it can go on after an interruption. */
+  storage?: ReviewStorage;
 }
 
 /** Longest tool result handed back to a model, in characters. */
@@ -68,6 +71,7 @@ export async function runCrew(
 
   const asked = history.filter((m) => m.role === "user").pop()?.text ?? "";
 
+  const shared: TurnOptions = { ...options, review: {} };
   const runTurn = async (agent: Agent, view: ChatMessage[], role: "member" | "synthesizer") => {
     if (signal.aborted) return;
     const remembered = memoryPrompt(req.memories, asked, isStepwise(providers.get(agent.provider)) ? 1000 : 6000);
@@ -80,7 +84,7 @@ export async function runCrew(
         emit,
         signal,
         fetchImpl,
-        options,
+        shared,
         access,
       ),
     );
@@ -103,6 +107,12 @@ export async function runCrew(
   if (synthesizer) await runTurn(synthesizer, history, "synthesizer");
 }
 
+/** What the turns of one run share. */
+interface TurnOptions extends RunOptions {
+  /** The agent writing the research review, so a crew doesn't write several. */
+  review: { by?: string };
+}
+
 /** Stream one agent's reply, emitting events; returns the finished message. */
 async function agentTurn(
   agent: Agent,
@@ -112,7 +122,7 @@ async function agentTurn(
   emit: Emit,
   signal: AbortSignal,
   fetchImpl: FetchLike,
-  options: RunOptions,
+  options: TurnOptions,
   access: AppAccess | undefined,
 ): Promise<ChatMessage> {
   const turnId = newId("turn");
@@ -269,7 +279,7 @@ const SMALL_ANSWER_TOKENS = 1024;
 async function stepwiseTurn(
   input: TurnInput,
   view: ChatMessage[],
-  options: RunOptions,
+  options: TurnOptions,
   researchTools: TurnInput["tools"],
   personalTools: TurnInput["tools"],
   othersShared: boolean,
@@ -365,6 +375,50 @@ async function stepwiseTurn(
       research = false;
       const app = store.get(apps.access.built);
       if (app) input = { ...input, system: `${system}\n\nThe app "${app.name}" was just built for the user and is on their screen. In two or three sentences, suggest the one change that would help most. Don't write code.` };
+    }
+  }
+
+  // "Write a research review on …": many small steps instead of one reply.
+  const unfinished = researchTools.length > 0 && !othersShared ? await unfinishedReview(chat, options.storage) : null;
+  const topic = unfinished?.topic ?? (input.agent.id === REVIEWER ? null : reviewTopic(chat));
+  if (topic !== null) {
+    const done = { stopReason: "end_turn", ...usage };
+    if (othersShared) {
+      input = { ...input, system: `${input.system}\n\nThe review the user asked for is above, with its sources. Don't write another one. In two or three sentences, say what you would add or question.` };
+      research = false;
+    } else if (researchTools.length === 0) {
+      const where = options.tools ? `switch on **Research papers** or **Search the web** for me under Agents → ${input.agent.name}` : "use the Crewbit app, where I can search";
+      input.onText(`For a research review I need to look up sources. Please ${where}, then ask again.`);
+      return done;
+    } else if (!topic) {
+      input.onText("What should the research review be about? For example: *Write a research review on creatine and memory*.");
+      return done;
+    } else if (options.review.by) {
+      input.onText(`I'm leaving this review to ${options.review.by}, so it isn't written twice.`);
+      return done;
+    } else {
+      options.review.by = input.agent.name;
+      await writeReview({
+        topic,
+        state: unfinished,
+        tools: researchTools,
+        runTool,
+        onTool,
+        onText: input.onText,
+        onThinking: input.onThinking,
+        onStatus: input.onStatus,
+        generate: async (req) => {
+          const r = await generate(req);
+          done.inputTokens += r.inputTokens;
+          done.outputTokens += r.outputTokens;
+          return r;
+        },
+        signal: input.signal,
+        budget,
+        noThink: /qwen3/i.test(input.agent.model),
+        storage: options.storage,
+      });
+      return done;
     }
   }
 

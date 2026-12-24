@@ -2,6 +2,7 @@ package expo.modules.homewidgets
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -10,6 +11,15 @@ import java.util.UUID
 /** What the widgets show, which app each one shows, and rows ticked on the home screen. */
 object WidgetStore {
   private fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("crewbit-widgets", Context.MODE_PRIVATE)
+
+  /** Whether a screen (Android's task) was opened from a widget just now, rather than brought back. */
+  fun firstOpening(context: Context, task: Int): Boolean {
+    // Task numbers can come round again after a restart.
+    val opened = "${Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)}-$task"
+    if (prefs(context).getString("opened", null) == opened) return false
+    prefs(context).edit().putString("opened", opened).apply()
+    return true
+  }
 
   /** True when something changed. */
   @Synchronized

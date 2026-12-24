@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { connectorOffer, connectorsFor, providerNeedsKey, withConnector } from "@crewbit/shared";
+import { REVIEW_START, connectorOffer, connectorsFor, providerNeedsKey, withConnector } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { useConnectors } from "../connectors/context";
 import type { Nav } from "../shells/common";
@@ -185,6 +185,19 @@ export function ChatView({
                   <span>
                     <strong>Build an app</strong>
                     <span className="small muted">Describe it, and use it right here</span>
+                  </span>
+                </button>
+                <button
+                  className="quick-card"
+                  onClick={() => {
+                    setDraft(REVIEW_START);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <span className="quick-icon"><Icon name="research" /></span>
+                  <span>
+                    <strong>Write a research review</strong>
+                    <span className="small muted">Reads several papers and sums them up, with sources</span>
                   </span>
                 </button>
                 <button className="quick-card" onClick={() => nav.go("agents", { kind: "new-agent" })}>

@@ -480,6 +480,7 @@ export function useCrewbit(options: {
           await runCrew(request, onEvent, controller.signal, fetchImpl, {
             ...runOptionsRef.current,
             apps: appStore,
+            storage,
             confirm: (a) => {
               if (a.kind && allowedRef.current.has(`${convId}|${a.kind}`)) return Promise.resolve(true);
               const id = newId("ok");

@@ -163,6 +163,20 @@ When a chat outgrows that, older messages are replaced by a short summary writte
 model (cached, and extended rather than redone as the chat grows), and the newest messages stay
 word for word.
 
+### Research reviews
+
+Ask for one with **Write a research review** on the start screen, or in your own words: *"Write a research review
+on creatine and memory"*. The agent needs **Research papers & Wikipedia** switched on; **Search the web** adds web pages.
+
+With an on-device model the app splits the job into small steps, so it fits a 4,096-token context: plan the questions,
+search, read up to four sources for each, take notes, write each part from its notes and draw a conclusion. Every note is
+checked against its source and every sentence against the notes it cites, and whatever doesn't hold up is left out. Progress is
+saved on the device after each step, so if it is interrupted, say **continue** in the same chat. It takes minutes, not
+seconds; on Android it goes on with the screen locked. In a routine it can be ready by the morning.
+
+It reads a handful of sources, often only their abstracts, and small models misread things, so open the sources before
+you rely on it. [How it works, and the research behind it](docs/long-tasks.md).
+
 Agents can only open links that came from a search result or the conversation, never private
 or local addresses, and are told never to put your private data (texts, emails, files) into a
 search. Search keys stay on the device, like your AI keys. For the optional server, set
