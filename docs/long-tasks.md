@@ -141,7 +141,7 @@ that use the same model save it from being loaded again.
 3. **A helper works.** It sees the job, its task and the passages of earlier results that fit, not the whole conversation.
 4. **Checks.** First by the app: is it empty, a refusal, a question, a promise, the same sentence over and over, or without sources? These need no
    model. Then the checker says pass, or what is wrong.
-5. **The checker's report goes to the director**, who picks one: do it again with a new instruction, split it in two, or drop it. A result that passes
+5. **The checker's report goes to the director**, who says what to do differently at the next try. A larger model can also split the task in two or drop it. A result that passes
    goes straight on, because there is nothing to decide.
 6. **Write the part** from what passed. Source numbers and figures that aren't in the results are taken out.
 7. **Improve** while there is time: the checker names the weakest point of a part, the director plans work to fix it, and the part is written again.
@@ -164,6 +164,23 @@ stops earlier when nothing is left to improve. Seven hours is the limit because 
 app open. The website has to stay open too. Online models cost money per request, so such a crew stops after 250 steps until you say *continue*. A routine can use a director crew: it then starts early enough to have its full time.
 
 Before it starts, the director may ask you one or two things. Say "go ahead" to skip that. In a routine it never asks.
+
+### What to expect from a small model
+
+Tried with a 1.7B model on a computer, with a fixed set of 15 papers in place of a real search, on *a plan for my 70-year-old dad, who wants to start taking creatine* with 25 minutes to work:
+five parts, five helper tasks, five results sent back, all parts written after 23 minutes. Three of the five parts
+name a source; the report says above the other two that they don't. The checker was sometimes pickier than the task and sometimes missed vague text. Treat such a report as a well-organized first
+draft: check doses, prices and dates yourself. A job the papers had nothing on (a train trip) ended with general advice and a list of what is still open.
+
+Early trials led to these rules, which the app enforces:
+
+- Figures that aren't in anything the helper read are taken out, whatever source number stands next to them.
+- What has to be looked up comes before what is worked out from it, and figures the director made up in a task don't count as known.
+- Nothing is started that can't be finished, and time is kept for writing every part.
+- A small director only says what to do differently at the next try. Choosing between trying again, splitting and dropping as well was too much for it.
+- A part without sources says so, and "nothing was found" is never reported as "it can't be done".
+
+An hours-long run and a real phone haven't been tried yet. A larger model, on a computer or online, should do better.
 
 ### Why it is built like this
 

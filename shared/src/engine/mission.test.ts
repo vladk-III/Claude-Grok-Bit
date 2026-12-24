@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { wholeCharacters } from "./compact";
 import { test } from "node:test";
 import { applyRunEvent } from "../client";
 import { blankAgent } from "../presets";
@@ -158,7 +159,7 @@ test("nothing is tried forever: a helper that repeats itself is dropped or split
   assert.equal(j.orders.filter((o) => /train fares/.test(o)).length, 2);
   assert.equal(s.parts[0].tasks[0].state, "weak");
   assert.match(j.last(), /\*\*Still open\*\*\n- \*\*Trains to Lisbon:\*\* .*not from this year/);
-  const k = job({ answers: (p) => (p.includes("Does the result do") && p.includes("Look up train fares from Porto") ? "FIX: Only one way is there." : p.includes("sent back") ? "SPLIT | Look up fares going there | Look up fares coming home" : undefined) });
+  const k = job({ small: () => false, answers: (p) => (p.includes("Does the result do") && p.includes("Look up train fares from Porto") ? "FIX: Only one way is there." : p.includes("sent back") ? "SPLIT | Look up fares going there | Look up fares coming home" : undefined) });
   const t = await runMission(k.input);
   assert.deepEqual(t.parts[0].tasks.map((x) => x.state), ["dropped", "done", "done"]);
 });
@@ -194,6 +195,44 @@ test("waits when the internet is away, and keeps what needs the user's OK", asyn
   assert.deepEqual(j.pauses.slice(0, 2), [60_000, 300_000]);
   assert.equal(s.parts[0].tasks[0].tries, 1);
   assert.match(j.last(), /\*\*Waiting for your OK\*\*\n- Send an email to the hotel/);
+});
+
+test("figures that weren't in anything a helper read are left out", async () => {
+  const j = job({ result: (t) => (/train/.test(t) ? { read: "Porto to Lisbon: 25 euros, three hours.", text: "The train costs 25 euros and takes three hours [1]. It is 85% cheaper than flying [1].\n\n**Sources**\n[1] [Rail](https://rail.x/a)" } : { read: "No prices.", text: "Rooms by the river cost 340 to 480 euros a night there [1].\n\n**Sources**\n[1] [Sol](https://sol.x/b)" }) });
+  const s = await runMission(j.input);
+  assert.equal(s.parts[0].tasks[0].result, "The train costs 25 euros and takes three hours [1].");
+  assert.match(s.parts[1].tasks[0].report!, /figures that aren't in the sources, such as 340, 480/);
+});
+
+test("figures the director or a small helper thought up don't count as known", async () => {
+  const j = job({
+    answers: (p) => (p.includes("Now plan part 1") ? "- WORK | Planner | Draft a budget with 700 euros for the train\n- FIND | Fare finder | Look up train fares from Porto to Lisbon\n" : p.includes("Write part 1") ? "The train costs 25 euros one way [1]. Set aside 700 euros for it." : undefined),
+    result: (t) => (/budget/.test(t) ? { text: "Set aside 700 euros for the train. Buy the tickets a week before you leave." } : { read: "25 euros 90 euros three hours" }),
+  });
+  const s = await runMission(j.input);
+  assert.match(j.orders[0], /fares/); // looked up first
+  assert.equal(s.parts[0].tasks[1].result, "Buy the tickets a week before you leave.");
+  assert.equal(s.parts[0].text, "The train costs 25 euros one way [1].");
+});
+
+test("finding nothing isn't reported as impossible", async () => {
+  const j = job({ hours: 0.5, answers: (p) => (/summary/i.test(p) && !p.includes("Write part") ? "The trip is not feasible." : undefined), result: () => ({ read: "", text: "Nothing about this trip was found in any of the places searched." }) });
+  await runMission(j.input);
+  assert.match(j.last(), /^\*\*The searches found nothing usable/);
+  assert.doesNotMatch(j.last(), /not feasible/);
+});
+
+test("a part that rests on no source says so", async () => {
+  const j = job({ answers: (p) => (p.includes("Write part 2") ? "Stay close to the river, where most sights are in walking distance." : undefined) });
+  await runMission(j.input);
+  assert.match(j.last(), /## Hotels near the river\n\n\*This part names no source/);
+});
+
+test("a part full of trouble doesn't use up the others' time", async () => {
+  const j = job({ hours: 1, stepMs: 120_000, answers: (p) => (p.includes("Does the result do") && /train/i.test(p) ? "FIX: Only one way is there." : p.includes("sent back") && /SPLIT/.test(p) ? "SPLIT | Look up fares going there by train | Look up trains coming home on Sunday" : undefined) });
+  const s = await runMission(j.input);
+  assert.ok(s.parts.every((p) => p.text));
+  assert.ok(j.orders.findIndex((o) => /hotels/.test(o)) <= 5);
 });
 
 test("stopping keeps what is done", async () => {
@@ -256,4 +295,10 @@ test("an unclear job is asked about once, before the work starts", async () => {
   const out = await crew([{ id: "m1", role: "user", text: "Lisbon trip", createdAt: 1 }], () => "", new Map());
   assert.equal(out.length, 1);
   assert.ok(out[0].asks);
+});
+
+test("half an emoji left by cutting a text is dropped, whole ones stay", () => {
+  assert.equal(wholeCharacters("ab📈".slice(0, 3)), "ab");
+  assert.equal(wholeCharacters("📈 up".slice(1)), " up");
+  assert.equal(wholeCharacters("📈 up é"), "📈 up é");
 });

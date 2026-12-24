@@ -14,7 +14,7 @@ import { anthropicTurn } from "./anthropic";
 import { RESEARCH_TOOL_NAMES } from "../research";
 import { memoryPrompt, REVIEWER, staysHome } from "../memory";
 import { chainAsk, chainIssue, chainRoles, chainTopic, CLARIFY, clarifyQuestions, isVague, runChain, type Desk } from "./chain";
-import { clipMiddle, compactTurns, charsFor, SUMMARY_PROMPT } from "./compact";
+import { clipMiddle, compactTurns, charsFor, SUMMARY_PROMPT, wholeCharacters } from "./compact";
 import { ACTION_TOOL, actionConnector, actionIn, perform } from "./actions";
 import { asksForSearch, searchIntent, withoutSources, type ChatLine } from "./intent";
 import { aboutTheUser, lookUp, personalPlan, planFor, SOURCE_CONNECTORS, type PersonalPlan, type PersonalSource } from "./personal";
@@ -359,7 +359,7 @@ async function directorCrew(run: ChainRun): Promise<void> {
   const { desks, open, generatorFor, alone, memory, answer } = chainDesks(run);
   const { director } = roles;
   const small = (a: Agent) => isStepwise(providers.get(a.provider));
-  const clean = (text: string) => text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+  const clean = (text: string) => text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").replace(/<\/?think>/g, "").trim();
   const say = async (agent: Agent, desk: Desk, r: { system: string; prompt: string; maxTokens?: number; grammar?: string }, until = signal) => {
     const noThink = small(agent) && /qwen3/i.test(agent.model);
     const out = await generatorFor(agent, desk as ChainDesk, until)({
@@ -452,6 +452,13 @@ async function directorCrew(run: ChainRun): Promise<void> {
           return { text, ok: 0, failed: 0, left: [] };
         }
         const done = { ok: 0, failed: 0, left: [] as string[] };
+        const read: string[] = [];
+        const run = async (...args: Parameters<ToolHost["run"]>) => {
+          const out = await options.tools!.run(...args);
+          read.push(out);
+          return out;
+        };
+        const noting: ToolHost | undefined = options.tools && Object.assign(Object.create(options.tools) as ToolHost, { run });
         const send: Emit = (e) => {
           if (e.type === "status") d.status(e.text);
           if (e.type === "search") {
@@ -467,10 +474,11 @@ async function directorCrew(run: ChainRun): Promise<void> {
           }
         };
         const view: ChatMessage[] = [{ id: newId("msg"), role: "user", text: task.job, createdAt: Date.now() }];
-        const msg = await alone(view, small(agent) ? { ...agent, scout: true } : agent, send, task.system, undefined, until, how);
+        const msg = await alone(view, small(agent) ? { ...agent, scout: true } : agent, send, task.system, undefined, until, { ...how, tools: noting });
         d.used({ inputTokens: msg.inputTokens ?? 0, outputTokens: msg.outputTokens ?? 0 });
         if (msg.error && !clean(msg.text)) throw new ProviderError(msg.error);
-        return { text: clean(msg.text), ...done };
+        // What an online provider looked up itself isn't seen here, so its figures can't be checked.
+        return { text: clean(msg.text), ...done, read: msg.searches?.length ? undefined : read.join("\n") };
       },
     });
   } catch (err) {
@@ -983,7 +991,9 @@ async function askForSource(
 
 /** One generation on the agent's own model, with optional grammar and length. */
 function makeGenerate(base: TurnInput, runtime: LocalRuntime | undefined): Generate {
-  return async (req) => {
+  const whole = (turns: TranscriptTurn[]) => turns.map((t) => ({ ...t, content: wholeCharacters(t.content) }));
+  return async (asked) => {
+    const req = { ...asked, system: wholeCharacters(asked.system), messages: whole(asked.messages) };
     let text = "";
     const onText = (t: string) => {
       text += t;
@@ -994,7 +1004,7 @@ function makeGenerate(base: TurnInput, runtime: LocalRuntime | undefined): Gener
       if (!runtime) throw new ProviderError(NO_RUNTIME);
       const u = await runtime.generate({
         model: base.agent.model,
-        messages: [{ role: "system", content: req.system }, ...(req.messages as TranscriptTurn[])],
+        messages: [{ role: "system", content: req.system }, ...req.messages],
         signal: base.signal,
         onText,
         onThinking,
@@ -1033,8 +1043,8 @@ function untilStopped<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 
 /** Long tool output is cut with a visible note, so the model knows it's partial. */
 function clip(text: string): string {
-  if (text.length <= MAX_TOOL_RESULT) return text;
-  return `${text.slice(0, MAX_TOOL_RESULT)}\n\n[Result cut at ${MAX_TOOL_RESULT} of ${text.length} characters. Narrow the request to see more.]`;
+  if (text.length <= MAX_TOOL_RESULT) return wholeCharacters(text);
+  return `${wholeCharacters(text.slice(0, MAX_TOOL_RESULT))}\n\n[Result cut at ${MAX_TOOL_RESULT} of ${text.length} characters. Narrow the request to see more.]`;
 }
 
 /** Models to offer for a provider. */

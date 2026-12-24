@@ -10,6 +10,11 @@ export const charsFor = (tokens: number) => Math.floor(tokens * CHARS_PER_TOKEN)
 export const tokensFor = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN);
 
 /** Keeps the start and the end of a long text. */
+/** Text cut through the middle of an emoji can't be sent: servers refuse the whole request. */
+export function wholeCharacters(text: string): string {
+  return text.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (c) => (c.length === 2 ? c : ""));
+}
+
 export function clipMiddle(text: string, max: number): string {
   if (text.length <= max) return text;
   if (max < 40) return text.slice(0, max);

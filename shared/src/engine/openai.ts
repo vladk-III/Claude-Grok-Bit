@@ -1,5 +1,6 @@
 // Any OpenAI-compatible `/chat/completions` API: OpenAI, DeepSeek, Gemini,
 // OpenRouter, Fireworks, DeepInfra, Groq, Together, Ollama, ...
+import { wholeCharacters } from "./compact";
 import { inputJsonSchema } from "../connectors";
 import { clearOldResults } from "./trim";
 import { COMPUTER_PROVIDER } from "../presets";
@@ -102,7 +103,7 @@ export async function openaiTurn(input: TurnInput): Promise<TurnResult> {
         ...(input.maxTokens && { max_tokens: input.maxTokens }),
         ...(input.temperature !== undefined && { temperature: input.temperature }),
         ...(input.grammar && provider.grammar && { grammar: input.grammar }),
-      }),
+      }, (_key, value: unknown) => (typeof value === "string" ? wholeCharacters(value) : value)),
     });
     if (!res.body) throw new ProviderError(`${provider.name} returned no stream.`);
 
