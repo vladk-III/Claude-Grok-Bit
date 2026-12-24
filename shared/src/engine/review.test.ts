@@ -5,7 +5,7 @@ import { blankAgent } from "../presets";
 import { createResearchTools, withResearch } from "../research";
 import type { Provider, RunRequest } from "../types";
 import type { FetchLike } from "./adapter";
-import { checkDraft, checkNote, contradicts, planFrom, reviewTopic, sentencesOf, spellOut, type Note } from "./review";
+import { checkDraft, checkNote, citedSentences, contradicts, planFrom, reviewTopic, sentencesOf, spellOut, type Note } from "./review";
 import { runCrew } from "./run";
 
 const user = (text: string) => ({ role: "user" as const, text });
@@ -103,12 +103,15 @@ test("checkDraft drops what the notes don't bear out and repairs citations", () 
   assert.equal(dropped, 2);
 });
 
-test("checkDraft copes with numbers in front of or inside a sentence", () => {
-  const { text } = checkDraft(
-    "[1] Creatine supplementation improved memory in older adults. [2] Creatine did not change reasoning scores in participants. However, [1] and [2] differ in that creatine improved memory in older adults.",
-    notes,
-  );
-  assert.equal(text, "Creatine supplementation improved memory in older adults [1]. Creatine did not change reasoning scores in participants [2].");
+test("citedSentences puts citations at the end, wherever the model put them", () => {
+  assert.deepEqual(citedSentences("[7] The sources agree. [2] However, effects vary. More is needed. [5] Additionally, [8] highlights that side effects are common. [4] and [2] indicate that vegetarians gain more."), [
+    "The sources agree [7].",
+    "However, effects vary [2].",
+    "More is needed.",
+    "Additionally, one source highlights that side effects are common [8][5].",
+    "Two sources indicate that vegetarians gain more [4][2].",
+  ]);
+  assert.deepEqual(citedSentences("Memory [1] and reasoning [2] improved. It held in adults [3]."), ["Memory [1] and reasoning [2] improved.", "It held in adults [3]."]);
 });
 
 // ---- a whole review, with a pretend model and pretend papers ----------------------------
@@ -143,7 +146,6 @@ function pretendModel(seen: string[], stopAfter = Infinity): FetchLike {
     if (seen.length > stopAfter) throw new Error("connection lost");
     let reply = "NOTHING";
     if (all.includes("You plan a research review")) reply = "Does creatine improve memory? | creatine memory\nIs creatine safe? | creatine safety side effects";
-    else if (all.includes("You check notes")) reply = "YES";
     else if (all.includes("You take notes")) {
       const paper = PAPERS.find((p) => all.includes(`Text from "${p[1]}"`))!;
       reply = /safe\?/.test(all) === (paper[0] === "W1003") ? `The text reports that ${paper[2][0].toLowerCase()}${paper[2].slice(1)}` : "NOTHING";

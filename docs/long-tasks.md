@@ -48,7 +48,8 @@ The app runs the job, and the model does one small thing at a time. No step sees
 3. **Read.** For each question it opens up to four sources: the free full text if there is one, otherwise the abstract. Only the
    passages about the question go to the model, which writes a note of one or two sentences.
 4. **Check the note.** Every number has to be in the text, and the note may not say the opposite of the sentence it came
-   from. If it fails, the source's own sentence takes its place. The model is then asked separately whether the note answers the question.
+   from. If it fails, the source's own sentence takes its place. A finding that was bent
+   towards the question (blood pressure where the source says triglycerides) is caught the same way.
 5. **Fill gaps.** A question with fewer than two notes gets one more search in other words. Never more than one.
 6. **Write.** Each part is written only from its own notes. Sentences that no note supports are removed, wrong source numbers
    are corrected, and advice the sources didn't give is left out.

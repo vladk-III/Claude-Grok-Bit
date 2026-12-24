@@ -243,6 +243,36 @@ const cite = (s: string, refs: number[]) => {
   return `${bare.slice(0, bare.length - end.length)} ${refs.map((n) => `[${n}]`).join("")}${end || "."}`;
 };
 
+const SAYS = "(?:also |both |all )?(?:states?|notes?|suggests?|shows?|reports?|finds?|found|indicates?|highlights?|agrees?|differs?|says?|mentions?|supports?|concludes?|emphasi[sz]es?|do|does|is|are|has|have)\\b";
+const COUNT = ["", "one source", "two sources", "three sources", "four sources"];
+
+/**
+ * The sentences of a draft, each with its citations at the end. Small models also put
+ * them in front ("[2] Creatine improved …") or use them as names ("[2] and [4] agree …").
+ */
+export function citedSentences(draft: string): string[] {
+  const text = draft
+    .replace(/\[(?:notes?|sources?)\s*/gi, "[")
+    .replace(/^\s*(#+ .*|[-*•]\s+)/gm, "")
+    .trim();
+  const named = new RegExp(`((?:\\[\\d[\\d,\\s]*\\](?:,? and |, |\\s+)?)+)(?=${SAYS})`, "g");
+  const inFront = /^\[\d/.test(text);
+  return (inFront ? text.split(/(?<=[.!?])\s+(?=\[\d)/) : [text]).flatMap((piece) => {
+    const front = inFront && !new RegExp(`^(?:\\[\\d[\\d,\\s]*\\](?:,? and |, |\\s+)?)+${SAYS}`).test(piece) ? (piece.match(/^(?:\[\d[\d,\s]*\]\s*)+/)?.[0] ?? "") : "";
+    // Named sources become words before the text is split, and go to the end of their sentence.
+    const spoken = piece.slice(front.length).replace(named, (marks, _m, at: number) => {
+      const refs = [...new Set(refsIn(marks))];
+      const name = COUNT[refs.length] ?? "several sources";
+      return `${at === 0 ? name[0].toUpperCase() + name.slice(1) : name}\u0001${refs.join(",")}\u0002 `;
+    });
+    return sentencesOf(spoken).map((sentence, k) => {
+      const refs = [...sentence.matchAll(/\u0001([\d,]+)\u0002/g)].flatMap((m) => m[1].split(",").map(Number)).concat(k === 0 ? refsIn(front) : []);
+      const words = sentence.replace(/\u0001[\d,]+\u0002/g, "");
+      return refs.length > 0 ? cite(words, [...new Set([...refsIn(words), ...refs])]) : words;
+    });
+  });
+}
+
 /**
  * Keeps the sentences the notes bear out. A citation that points to the wrong
  * source is corrected; a sentence no note supports is left out.
@@ -251,16 +281,9 @@ export function checkDraft(draft: string, notes: Note[], question = ""): { text:
   const evidence = (n: Note) => `${n.finding} ${n.quote}`;
   const kept: string[] = [];
   let dropped = 0;
-  // Some models put the number first: "[2] Creatine improved …".
-  if (/^\s*\[\d/.test(draft)) draft = draft.replace(/(\[\d[\d,\s]*\])\s*([^[]+?)([.!?])(?=\s+[\p{Lu}[]|\s*$)/gu, "$2 $1$3");
-  for (const sentence of sentencesOf(draft.replace(/\[(?:notes?|sources?)\s*/gi, "[").replace(/^\s*(#+ .*|[-*•]\s+)/gm, ""))) {
+  for (const sentence of citedSentences(draft)) {
     const claim = withoutRefs(sentence).replace(LABEL, "").replace(REPORTS, (_, first: string) => first.toUpperCase()).replace(/\bnote(s?)\b/g, "source$1");
     if (ABSENT.test(claim) || PLAN.test(claim)) continue;
-    // "[2] and [4] differ": the numbers are part of the sentence, which means nothing without them.
-    if (/\[\d[\d,\s]*\],? (?!\[)[a-z]/.test(sentence)) {
-      dropped++;
-      continue;
-    }
     if (claim.length < 25 || kept.some((k) => overlap(claim, k) > 0.9 && overlap(k, claim) > 0.8)) continue;
     const cited = notes.filter((n) => refsIn(sentence).includes(n.source));
     const holds = (some: Note[], least: number) => {
@@ -433,21 +456,8 @@ export async function writeReview(input: ReviewInput): Promise<void> {
     );
     if (/^\W*nothing\b|\bnothing\W*$/i.test(raw)) return;
     const note = checkNote(raw, passages, p.question);
-    if (!note) {
-      s.dropped++;
-      return;
-    }
-    // Small models note something from every text, so whether it's to the point is asked on its own.
-    const fits = await ask(
-      "You check notes. Answer with YES or NO.",
-      `Question: ${p.question}\nNote: ${note.finding}\n\nDoes this note answer the question, at least in part?`,
-      4,
-      'root ::= "YES" | "NO"\n',
-    );
-    if (!/^\W*no\b/i.test(fits)) add(i, x, note);
-  };
-  const add = (i: number, x: ReviewSource, note: { finding: string; quote: string }) => {
-    if (!s.notes.some((n) => n.question === i && n.finding === note.finding)) s.notes.push({ source: x.n, question: i, ...note });
+    if (!note) s.dropped++;
+    else if (!s.notes.some((n) => n.question === i && n.finding === note.finding)) s.notes.push({ source: x.n, question: i, ...note });
   };
   const readFor = async (i: number, most: number) => {
     const p = s.parts[i];
@@ -533,6 +543,10 @@ export async function writeReview(input: ReviewInput): Promise<void> {
         if (best.kept >= Math.min(2, notes.length)) break;
       }
       s.dropped += best.dropped;
+      // What an earlier part already said is left out, as long as something remains.
+      const said = s.parts.slice(0, i).flatMap((o) => sentencesOf(o.text ?? ""));
+      const fresh = sentencesOf(best.text).filter((c) => !said.some((e) => overlap(c, e) > 0.85 && overlap(e, c) > 0.85));
+      if (fresh.length > 0) best.text = fresh.join(" ");
       // Findings the paragraph left out still count.
       const used = new Set(refsIn(best.text));
       const earlier = s.parts.slice(0, i).map((o) => o.text ?? "").join(" ");
@@ -601,7 +615,7 @@ function method(s: ReviewState): string {
   ].filter(([n]) => n) as [number, string][];
   const looked = new Set(s.parts.flatMap((p) => p.read)).size;
   return (
-    `I went through ${looked} sources and used ${used.length}: ${parts.map(([n, how]) => `${n} ${how}`).join(", ")}. ` +
+    `I went through ${looked} sources and used ${used.length === looked ? "all of them" : used.length}, ${parts.length === 1 ? `read ${parts[0][1]}` : parts.map(([n, how]) => `${n} ${how}`).join(" and ")}. ` +
     "The app compared each sentence with my notes on the source it cites" +
     (s.dropped > 0 ? `, and left out ${s.dropped} that didn't match. ` : ". ") +
     "That catches made-up numbers and sources, not every misreading, and a search like this misses studies. Open the sources before you rely on it."
