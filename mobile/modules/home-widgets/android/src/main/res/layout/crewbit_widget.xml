@@ -1,0 +1,54 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@android:id/background"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/crewbit_widget_bg"
+  android:clipToOutline="true"
+  android:orientation="vertical"
+  android:paddingBottom="8dp">
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:gravity="center_vertical"
+    android:paddingStart="16dp"
+    android:paddingEnd="4dp">
+    <TextView
+      android:id="@+id/crewbit_title"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/crewbit_widget_text"
+      android:textSize="15sp"
+      android:textStyle="bold" />
+    <ImageView
+      android:id="@+id/crewbit_add"
+      android:layout_width="48dp"
+      android:layout_height="48dp"
+      android:padding="12dp"
+      android:src="@drawable/crewbit_widget_add"
+      android:visibility="gone" />
+  </LinearLayout>
+  <LinearLayout
+    android:id="@+id/crewbit_numbers"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp" />
+  <TextView
+    android:id="@+id/crewbit_note"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="16dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="16dp"
+    android:textColor="@color/crewbit_widget_muted"
+    android:textSize="13sp"
+    android:visibility="gone" />
+  <LinearLayout
+    android:id="@+id/crewbit_rows"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical" />
+</LinearLayout>

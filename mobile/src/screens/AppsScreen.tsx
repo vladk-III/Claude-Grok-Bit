@@ -4,6 +4,7 @@ import { Alert, BackHandler, Platform, ScrollView, Share, Switch, Text, View } f
 import { WebView } from "react-native-webview";
 import { answerPage, appPage, APP_IDEAS, buildRequest, widgetChoices, widgetTitle, withEdits, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
+import { homeWidgets } from "../../modules/home-widgets";
 import type { Nav } from "../nav";
 import { Button, Chip, Field, Icon, IconButton, Input, Press, Row, styles, useTheme } from "../ui";
 
@@ -11,16 +12,19 @@ import { Button, Chip, Field, Icon, IconButton, Input, Press, Row, styles, useTh
 export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const t = useTheme();
   const [openId, setOpenId] = useState<string | null>(null);
+  // Counts requests to add an entry, so a second tap on a widget's + works too.
+  const [adding, setAdding] = useState(0);
   const [idea, setIdea] = useState("");
   useEffect(() => {
     if (nav.intent?.kind === "app") {
       setOpenId(nav.intent.id);
+      setAdding((n) => (nav.intent?.kind === "app" && nav.intent.add ? n + 1 : 0));
       nav.clearIntent();
     }
   }, [nav]);
 
   const open = app.apps.find((a) => a.id === openId);
-  if (open) return <OpenApp key={open.id} mini={open} store={app.appStore} nav={nav} onBack={() => setOpenId(null)} />;
+  if (open) return <OpenApp key={open.id} mini={open} store={app.appStore} nav={nav} adding={adding} onBack={() => { setOpenId(null); setAdding(0); }} />;
 
   const build = (what: string) => {
     const text = buildRequest(what);
@@ -62,7 +66,17 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   );
 }
 
-function OpenApp({ mini, store, nav, onBack }: { mini: MiniApp; store: MiniAppStore; nav: Nav; onBack: () => void }) {
+/** Android places the widget itself; on an iPhone only the user can. */
+function addToHomeScreen(mini: MiniApp) {
+  if (!homeWidgets) return;
+  if (Platform.OS === "ios") {
+    if (!homeWidgets.available()) return Alert.alert("Widgets aren't available", "They need iOS 17 or later, and the app that installed Crewbit has to keep its app extension. Install Crewbit again and choose to keep it when asked.");
+    return Alert.alert(`Put ${mini.name} on your home screen`, `Hold an empty spot on the home screen, tap Edit, then Add Widget, and search for Crewbit. Hold the new widget and tap Edit Widget to choose ${mini.name}.`);
+  }
+  if (!homeWidgets.pin(mini.id)) Alert.alert(`Put ${mini.name} on your home screen`, `Hold an empty spot on the home screen, tap Widgets, and pick Crewbit. It asks which app to show.`);
+}
+
+function OpenApp({ mini, store, nav, adding, onBack }: { mini: MiniApp; store: MiniAppStore; nav: Nav; adding: number; onBack: () => void }) {
   const t = useTheme();
   const [editing, setEditing] = useState(false);
   const [problem, setProblem] = useState("");
@@ -83,6 +97,7 @@ function OpenApp({ mini, store, nav, onBack }: { mini: MiniApp; store: MiniAppSt
         <Text numberOfLines={1} style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 17 }}>
           {mini.icon} {mini.name}
         </Text>
+        {homeWidgets ? <IconButton name="widget" label="Add to home screen" onPress={() => addToHomeScreen(mini)} /> : null}
         <Button title="Change" onPress={() => change(`Change ${mini.name}: `)} />
         <Button title={editing ? "Close" : "Edit"} onPress={() => setEditing(!editing)} />
       </View>
@@ -92,13 +107,13 @@ function OpenApp({ mini, store, nav, onBack }: { mini: MiniApp; store: MiniAppSt
           <Button title="Ask to fix it" onPress={() => change(`Fix ${mini.name}. It reports this error: ${problem}`)} />
         </View>
       ) : null}
-      {editing ? <EditApp mini={mini} store={store} onDone={() => setEditing(false)} onDeleted={onBack} /> : <AppFrame key={mini.updatedAt} mini={mini} store={store} onProblem={setProblem} />}
+      {editing ? <EditApp mini={mini} store={store} onDone={() => setEditing(false)} onDeleted={onBack} /> : <AppFrame key={mini.updatedAt} mini={mini} store={store} adding={adding} onProblem={setProblem} />}
     </View>
   );
 }
 
 /** Runs the app's page shut off from the internet and the rest of Crewbit: only messages go in and out. */
-function AppFrame({ mini, store, onProblem }: { mini: MiniApp; store: MiniAppStore; onProblem: (text: string) => void }) {
+function AppFrame({ mini, store, adding, onProblem }: { mini: MiniApp; store: MiniAppStore; adding: number; onProblem: (text: string) => void }) {
   const t = useTheme();
   const ref = useRef<WebView>(null);
   const html = useMemo(() => appPage(mini, store.dataOf(mini.id), { colors: t, dark: t.bg === "#0f1012" }), [mini, store, t]);
@@ -107,6 +122,14 @@ function AppFrame({ mini, store, onProblem }: { mini: MiniApp; store: MiniAppSto
     const text = JSON.stringify(JSON.stringify(r)).replace(/\u2028|\u2029/g, " ");
     ref.current?.injectJavaScript(`window.__receive&&window.__receive(JSON.parse(${text}));true;`);
   };
+  const ready = useRef(false);
+  const added = useRef(0);
+  const openForm = () => {
+    if (!ready.current || adding === added.current) return;
+    added.current = adding;
+    if (adding) reply({ crewbit: 1, type: "add" });
+  };
+  useEffect(openForm, [adding]);
   useEffect(() => {
     onProblem("");
     let sent = store.dataOf(mini.id);
@@ -130,7 +153,10 @@ function AppFrame({ mini, store, onProblem }: { mini: MiniApp; store: MiniAppSto
       textZoom={100}
       onMessage={(e) => {
         try {
-          void answerPage(store, mini.id, JSON.parse(e.nativeEvent.data), reply, onProblem);
+          void answerPage(store, mini.id, JSON.parse(e.nativeEvent.data), reply, onProblem, () => {
+            ready.current = true;
+            openForm();
+          });
         } catch {
           /* not one of ours */
         }

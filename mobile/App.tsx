@@ -15,6 +15,7 @@ import { backgroundAgents } from "./modules/background-agents";
 import { catchUp, chatWatcher, scheduleRoutines, setReportListener } from "./src/background";
 import { localRuntime, storage, streamingFetch } from "./src/runtime";
 import { accounts, createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
+import { useHomeWidgets } from "./src/homeWidgets";
 import { Appear, Icon, useTheme } from "./src/ui";
 
 import type { Intent, Nav, Tab } from "./src/nav";
@@ -138,6 +139,8 @@ function Main() {
       tapped?.remove();
     };
   }, [loaded, receiveInbox]);
+
+  useHomeWidgets(app.loaded ? app.appStore : null, nav);
 
   if (!app.loaded) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
 

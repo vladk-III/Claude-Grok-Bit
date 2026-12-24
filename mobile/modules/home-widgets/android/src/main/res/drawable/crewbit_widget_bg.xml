@@ -1,0 +1,4 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <solid android:color="@color/crewbit_widget_bg" />
+  <corners android:radius="@dimen/crewbit_widget_radius" />
+</shape>

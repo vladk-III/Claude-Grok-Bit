@@ -1,0 +1,11 @@
+<resources>
+  <string name="crewbit_widget_name">Crewbit app</string>
+  <string name="crewbit_widget_about">Numbers and entries from an app your agents built. Tick things off or add one from here.</string>
+  <!-- The same colours as mobile/src/ui.tsx. -->
+  <color name="crewbit_widget_bg">#FFFFFF</color>
+  <color name="crewbit_widget_text">#18181B</color>
+  <color name="crewbit_widget_muted">#5F6068</color>
+  <color name="crewbit_widget_line">#E6E6E9</color>
+  <color name="crewbit_widget_accent">#C2410C</color>
+  <dimen name="crewbit_widget_radius">20dp</dimen>
+</resources>

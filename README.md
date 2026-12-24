@@ -222,6 +222,16 @@ runs right there, on your phone or in the browser, with nothing to install or pu
   month?" is answered from what's stored, with sums the app works out itself.
 - **Save as web page** gives you one HTML file with the app and its entries, for any browser.
 
+### On your home screen
+
+With the installed app, an app your agents built can sit on the home screen as a widget: its
+numbers, its newest entries, boxes to tick and a **+** that opens the form straight away. Open the
+app and tap the widget icon at the top. Android asks where to put it; on an iPhone or iPad (iOS 17
+or later) add the Crewbit widget yourself and hold it to choose the app. Ticking works while
+Crewbit is closed: it stores the change the next time it runs. Totals such as "today" start again at
+midnight by themselves. Widgets stay on the device like the rest. The web app can't have them.
+When AltStore or a similar tool asks about *app extensions*, keep them: that's the widget.
+
 Agents on your own devices can use the data in your apps. An online agent can build apps, but
 sees what's stored in them only after you switch on "Can read and add to the data in your own
 apps" for it. Apps and their data are not synced to GitHub; **Settings → Backup** in the web app

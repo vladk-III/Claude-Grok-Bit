@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/crewbit_widget_bg"
+  android:orientation="vertical"
+  android:padding="16dp"
+  tools:ignore="HardcodedText">
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="💸 Spending" android:textColor="@color/crewbit_widget_text" android:textSize="15sp" android:textStyle="bold" />
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="10dp" android:text="69.60" android:textColor="@color/crewbit_widget_text" android:textSize="21sp" android:textStyle="bold" />
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Amount this month" android:textColor="@color/crewbit_widget_muted" android:textSize="12sp" />
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="12dp" android:text="Groceries" android:textColor="@color/crewbit_widget_text" android:textSize="14sp" />
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="10dp" android:text="Cinema" android:textColor="@color/crewbit_widget_text" android:textSize="14sp" />
+</LinearLayout>

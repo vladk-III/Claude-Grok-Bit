@@ -1,0 +1,7 @@
+<resources>
+  <color name="crewbit_widget_bg">#17181B</color>
+  <color name="crewbit_widget_text">#EDEDEF</color>
+  <color name="crewbit_widget_muted">#A0A2A9</color>
+  <color name="crewbit_widget_line">#2A2C31</color>
+  <color name="crewbit_widget_accent">#FB923C</color>
+</resources>

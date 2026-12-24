@@ -127,6 +127,7 @@ function ask(req){
 function changed(){ updates.concat(listeners).forEach(function(f){ try{f()}catch(e){ problem(e&&e.message||e) } }); }
 window.__receive=function(m){
   if(m.type==="data"){ rows=m.data.rows||{}; kept=m.data.kept||{}; changed(); }
+  else if(m.type==="add"){ var first=app.widgets.filter(function(w){return w.kind==="list"||w.kind==="form"})[0]; if(first&&!document.querySelector(".cb-sheet")) sheet(tableOf(first.table)); }
   else if(m.type==="done"&&waiting[m.id]){ var w=waiting[m.id]; delete waiting[m.id]; if(m.error) w.no(new Error(m.error)); else w.ok(m.row||null); }
 };
 if(framed&&!shell) window.addEventListener("message",function(e){ if(e.source===parent&&e.data&&e.data.crewbit) window.__receive(e.data); });
@@ -281,14 +282,16 @@ window.__start=function(){
 })();`;
 
 /** What the frame gets back; an app's data is also sent whenever it changes. */
-export type PageReply = { crewbit: 1; type: "data"; data: AppData } | { crewbit: 1; type: "done"; id: number; row?: unknown; error?: string };
+export type PageReply = { crewbit: 1; type: "add" } | { crewbit: 1; type: "data"; data: AppData } | { crewbit: 1; type: "done"; id: number; row?: unknown; error?: string };
 
 /** Handles a message from an app's page. The page only ever reaches its own app. */
-export async function answerPage(store: MiniAppStore, appId: string, message: unknown, reply: (r: PageReply) => void, onProblem: (text: string) => void) {
+export async function answerPage(store: MiniAppStore, appId: string, message: unknown, reply: (r: PageReply) => void, onProblem: (text: string) => void, onReady?: () => void) {
   const m = message as { crewbit?: 1; id?: number; req?: AppRequest; ready?: 1; problem?: string } | null;
   if (!m || typeof m !== "object" || m.crewbit !== 1) return;
-  if (m.ready) reply({ crewbit: 1, type: "data", data: store.dataOf(appId) });
-  else if (m.problem) onProblem(String(m.problem).slice(0, 300));
+  if (m.ready) {
+    reply({ crewbit: 1, type: "data", data: store.dataOf(appId) });
+    onReady?.();
+  } else if (m.problem) onProblem(String(m.problem).slice(0, 300));
   else if (m.req && typeof m.id === "number") {
     try {
       const row = await store.handle(appId, m.req);

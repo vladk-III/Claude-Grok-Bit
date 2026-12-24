@@ -1,6 +1,7 @@
 # Opens the app in an Android emulator, taps the message box and checks that the
 # keyboard stays open, typing works and the box isn't hidden behind it. Then opens an
-# app an agent built, adds an entry and checks it is stored.
+# app an agent built, adds an entry and checks it is stored, and puts it on the home
+# screen as a widget.
 name: Check the Android keyboard
 
 on:
@@ -10,9 +11,12 @@ on:
       - "mobile/package.json"
       - "mobile/src/screens/ChatScreen.tsx"
       - "mobile/src/screens/AppsScreen.tsx"
+      - "mobile/src/homeWidgets.ts"
+      - "mobile/modules/home-widgets/**"
       - "shared/src/apps/**"
       - "mobile/test/keyboard_check.py"
       - "mobile/test/app_check.py"
+      - "mobile/test/widget_check.py"
       - ".github/workflows/keyboard.yml"
   workflow_dispatch:
     inputs:
@@ -70,3 +74,4 @@ jobs:
           script: |
             python3 check/mobile/test/keyboard_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
             python3 check/mobile/test/app_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
+            python3 check/mobile/test/widget_check.py mobile/android/app/build/outputs/apk/release/app-release.apk

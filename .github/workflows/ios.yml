@@ -8,6 +8,7 @@ on:
     paths:
       - "mobile/**"
       - "!mobile/test/**"
+      - "mobile/test/draw_widget.swift"
       - "shared/**"
       - "helper/test/**"
       - "!helper/test/main_computer.py"
@@ -50,7 +51,7 @@ jobs:
         working-directory: mobile
         run: |
           npx expo prebuild --platform ios --no-install
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" ios/Crewbit/Info.plist
+          for plist in Crewbit CrewbitWidget; do /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" ios/$plist/Info.plist; done
           cd ios && pod install
       - name: Build the app
         working-directory: mobile/ios
@@ -69,6 +70,13 @@ jobs:
         run: |
           mkdir -p ipa/Payload
           cp -R build/Build/Products/Release-iphoneos/Crewbit.app ipa/Payload/
+          app=ipa/Payload/Crewbit.app
+          # Not a real signature: it tells AltStore and the others which rights to ask
+          # for, here the folder the app shares with its home-screen widget.
+          for part in "$app"/Frameworks/*; do [ ! -e "$part" ] || codesign -f -s - "$part"; done
+          codesign -f -s - --entitlements CrewbitWidget/CrewbitWidget.entitlements "$app/PlugIns/CrewbitWidget.appex"
+          codesign -f -s - --entitlements Crewbit/Crewbit.entitlements "$app"
+          for part in "$app" "$app/PlugIns/CrewbitWidget.appex"; do codesign -d --entitlements - "$part" 2>&1 | grep "group.com.crewbit.app"; done
           (cd ipa && zip -qry ../crewbit.ipa Payload)
           ls -lh crewbit.ipa
           /usr/libexec/PlistBuddy -c Print ipa/Payload/Crewbit.app/Info.plist | grep -E "BundleIdentifier|MinimumOS|BundleVersion|privatelm|LocalNetwork"
@@ -78,6 +86,14 @@ jobs:
         with:
           name: crewbit-ipa
           path: mobile/ios/crewbit.ipa
+
+      - name: Draw the home-screen widget
+        if: matrix.target == 'simulator'
+        working-directory: mobile
+        run: |
+          swiftc -parse-as-library -target arm64-apple-macos14 -o draw-widget test/draw_widget.swift modules/home-widgets/ios-widget/HomeAppView.swift modules/home-widgets/ios/WidgetFiles.swift
+          ./draw-widget widget.png
+          echo "SHOT widget $(sips -Z 1100 -s format jpeg -s formatOptions 60 widget.png --out widget.jpg > /dev/null && base64 -i widget.jpg | tr -d '\n')"
 
       # The real thing, minus the hardware: the app in an iPad simulator pairs
       # with a stand-in main phone, which then runs a small model on it.
@@ -91,6 +107,7 @@ jobs:
           xcrun simctl boot "$ipad"
           xcrun simctl bootstatus "$ipad" -b > /dev/null
           xcrun simctl install "$ipad" mobile/ios/build/Build/Products/Release-iphonesimulator/Crewbit.app
+          xcrun simctl spawn "$ipad" pluginkit -m -p com.apple.widgetkit-extension | grep com.crewbit.app.widget || echo "The widget is not registered (yet)"
           python3 helper/test/fake_main_phone.py testtoken1 &
           phone=$!
           xcrun simctl launch --stdout="$PWD/app.log" --stderr="$PWD/app.log" "$ipad" com.crewbit.app -CrewbitAutoHelp 127.0.0.1-testtoken1
