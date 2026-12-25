@@ -13,7 +13,7 @@ import {
 import { anthropicTurn } from "./anthropic";
 import { RESEARCH_TOOL_NAMES } from "../research";
 import { memoryPrompt, REVIEWER, staysHome } from "../memory";
-import { chainAsk, chainIssue, chainRoles, chainTopic, CLARIFY, clarifyQuestions, isVague, runChain, type Desk } from "./chain";
+import { ALONE_NOTE, chainAsk, chainIssue, chainRoles, chainTopic, CLARIFY, clarifyQuestions, isVague, needsNote, runChain, withoutNote, type Desk } from "./chain";
 import { clipMiddle, compactTurns, charsFor, SUMMARY_PROMPT, wholeCharacters } from "./compact";
 import { ACTION_TOOL, actionConnector, actionIn, perform } from "./actions";
 import { asksForSearch, searchIntent, withoutSources, type ChatLine } from "./intent";
@@ -188,9 +188,11 @@ function chainDesks(run: ChainRun) {
     agentTurn(agent, providers.get(agent.provider), system, view, send, until, fetchImpl, how, access);
   const memory = (agent: Agent) => memoryPrompt(req.memories, run.asked, isStepwise(providers.get(agent.provider)) ? 1000 : 6000);
   /** The lead answers as in an ordinary chat, in the message it has already started. */
-  const answer = async (lead: Agent, desk?: ChainDesk) => {
+  const answer = async (lead: Agent, desk?: ChainDesk, note?: string | null) => {
+    if (note) desk ??= open(lead);
     const send: Emit = desk ? (e) => (e.type === "turn_start" || e.type === "turn_end" ? undefined : emit("turnId" in e && e.turnId ? { ...e, turnId: desk.turnId } : e)) : emit;
     const msg = await alone(history, lead, send, [lead.systemPrompt, memory(lead)].filter(Boolean).join("\n\n"), run.access);
+    if (note && msg.text.trim() && !msg.error && !signal.aborted) desk?.text(`\n\n${note}`);
     desk?.used({ inputTokens: msg.inputTokens ?? 0, outputTokens: msg.outputTokens ?? 0 });
     desk?.end();
   };
@@ -198,7 +200,8 @@ function chainDesks(run: ChainRun) {
 }
 
 /** A helper chain (chain.ts). With a small model among them, all follow the fixed steps of review.ts. */
-async function chainCrew(run: ChainRun): Promise<void> {
+async function chainCrew(given: ChainRun): Promise<void> {
+  const run = { ...given, history: given.history.map((m) => (m.role === "agent" ? { ...m, text: withoutNote(m.text) } : m)) };
   const { req, providers, history, emit, signal, options } = run;
   const roles = chainRoles(req.crew, req.agents);
   if (!roles) return;
@@ -209,10 +212,13 @@ async function chainCrew(run: ChainRun): Promise<void> {
   const { desks, open, generatorFor, alone, memory, answer } = chainDesks(run);
   const cantSearch = chainIssue(req.crew, req.agents);
   const ask = chainAsk(history);
+  const lines = (view: ChatMessage[]): ChatLine[] => view.filter((m) => m.text.trim()).map((m) => ({ role: m.role, text: m.text }));
+  // Says why nobody else did anything.
+  const note = needsNote(lines(history)) ? (cantSearch ? `*${cantSearch}*` : ALONE_NOTE) : null;
 
   try {
     if (![...everyone].some((a) => isStepwise(providers.get(a.provider)))) {
-      if (cantSearch) return void (await answer(lead));
+      if (cantSearch) return void (await answer(lead, undefined, note));
       await runChain({
         roles,
         ask,
@@ -250,26 +256,29 @@ async function chainCrew(run: ChainRun): Promise<void> {
           return msg.text;
         },
         asks: (desk) => emit({ type: "asks", turnId: (desk as ChainDesk).turnId }),
-        answer: (desk: Desk) => answer(lead, desk as ChainDesk),
+        answer: (desk: Desk) => answer(lead, desk as ChainDesk, note),
       });
       return;
     }
 
     // Small models: the app decides what it can, and they fill in the rest.
-    const lines = (view: ChatMessage[]): ChatLine[] => view.filter((m) => m.text.trim()).map((m) => ({ role: m.role, text: m.text }));
     // A scheduled report that was cut off is started again: it goes on where it was.
     const unattended = !!req.crew.noQuestions;
     const saved = ask.answers === undefined ? await unfinishedReview(unattended ? [...lines(history), { role: "user", text: "continue" }] : lines(history), options.storage, chainTopic) : null;
     const unfinished = saved && unattended && Date.now() - saved.updatedAt > 12 * 3600_000 ? null : saved;
     const upTo = ask.answers === undefined ? history : history.slice(0, -2);
     let topic = unfinished?.topic ?? chainTopic(lines(upTo));
-    if (topic === null && ask.answers === undefined) return void (await answer(lead));
+    if (topic === null && ask.answers === undefined) return void (await answer(lead, undefined, note));
     let focus = ask.answers || undefined;
     if (!topic && focus) [topic, focus] = [focus.split("\n")[0].slice(0, 200), undefined];
+
+    // The topic is cut to a title; the rest of a long request still counts.
+    if (ask.request.length > 200 && !unfinished) focus = [clipMiddle(ask.request, 800), focus].filter(Boolean).join("\n");
 
     const specs = [...new Map(readers.flatMap((a) => toolsFor([...(a.connectors ?? []), ...(a.webSearch ? ["web"] : [])], options.tools)).map((t) => [t.name, t])).values()].filter((t) =>
       (RESEARCH_TOOL_NAMES as readonly string[]).includes(t.name),
     );
+    const several = everyone.size > 1;
     const mayAsk = !req.crew.noQuestions && ask.answers === undefined && !unfinished;
     if (specs.length === 0 || !topic || (mayAsk && isVague(topic))) {
       const desk = open(lead);
@@ -293,13 +302,12 @@ async function chainCrew(run: ChainRun): Promise<void> {
           temperature: 0,
           grammar: noThink ? afterEmptyThink(CLARIFY.grammar) : CLARIFY.grammar,
         });
-        desk.text(clarifyQuestions(topic, raw.text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim()));
+        desk.text(clarifyQuestions(topic, raw.text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim(), several ? readers[0].name : undefined));
         emit({ type: "asks", turnId: desk.turnId });
       }
       return desk.end();
     }
 
-    const several = everyone.size > 1;
     let current: { key: string; desk: ChainDesk; helper: Helper } | null = null;
     const helper = (role: HelperRole, n: number): Helper => {
       const key = several ? `${role}${n}` : "all";

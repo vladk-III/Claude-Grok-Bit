@@ -226,3 +226,31 @@ test("thorough: small models read on until a round brings nothing new, then comp
   assert.match(report, /\*Based on 1 source[^*]*One source is thin evidence\.\*/);
   assert.match(report, /\| Source \| Type \| Studied \| Main finding \|\n\|---\|---\|---\|---\|\n\| \[1\] \| 2023, [^|]+ \| 66 older adults \|/);
 });
+
+test("requests go to the crew however they are worded", () => {
+  const topic = (...texts: string[]) => chainTopic(texts.flatMap((text, i) => [...(i ? [{ role: "agent" as const, text: "It helps." }] : []), { role: "user" as const, text }]));
+  assert.equal(topic("Tell me about creatine for older adults"), "creatine for older adults");
+  assert.equal(topic("Effects of creatine on memory"), "Effects of creatine on memory");
+  assert.equal(topic("Make me a workout plan for building muscle"), "workout plan for building muscle");
+  assert.equal(topic("Write a report on creatine and memory"), "creatine and memory");
+  assert.equal(topic("Use the helper chain to research NAD and sleep"), "NAD and sleep");
+  for (const text of ["hi", "Text mom I am late", "Write an email to my landlord about the heating", "Make me a tracker app for my creatine", "Write a story about a dragon"]) assert.equal(topic(text), null, text);
+  for (const text of ["research it", "Pass it on to the others", "use the whole crew please"]) assert.equal(topic("Tell me about creatine for older adults", text), "creatine for older adults", text);
+  for (const text of ["make it shorter", "turn that into a plan", "thanks"]) assert.equal(topic("Tell me about creatine for older adults", text), null, text);
+});
+
+test("the last one checks when everyone can search", () => {
+  const agents = PRESET_AGENTS.map((a) => (a.id === "skeptic" ? { ...a, webSearch: true } : a));
+  const team = chainRoles({ agentIds: ["bit", "researcher", "skeptic"], synthesizerId: "bit" }, agents)!;
+  assert.deepEqual([names(team.readers), team.critic.id, team.writer.id], [["Researcher"], "skeptic", "bit"]);
+});
+
+test("a request that isn't a question is passed on, and the lead says when it stays alone", async () => {
+  const out = await run(crew(true, "Effects of creatine on memory"), smallModel([]));
+  assert.deepEqual(out.map((m) => m.agentName), ["Lead", "Reader", "Critic", "Reader", "Writer"]);
+  const email = await run(crew(true, "Write a story about a dragon"), smallModel([]));
+  assert.match(email[0].text, /^Hello!\n\n\*I answered this on my own\. .*"research it"/);
+  const large = await run(crew(false, "Plan my week of training"), capable([], { plan: "ANSWER" }));
+  assert.match(large[0].text, /I answered this on my own/);
+  assert.equal(large.length, 1);
+});

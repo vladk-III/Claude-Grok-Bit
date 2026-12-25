@@ -10,7 +10,7 @@
 import type { Agent, Crew } from "../types";
 import { keywords } from "./compact";
 import { GAP_CRITERIA } from "./gaps";
-import { currentQuestion, searchIntent, withoutSources, type ChatLine } from "./intent";
+import { currentQuestion, isSmallTalk, searchIntent, withoutSources, type ChatLine } from "./intent";
 import { personalPlan } from "./personal";
 import { reviewTopic } from "./review";
 
@@ -35,7 +35,13 @@ export function chainRoles(crew: Pick<Crew, "agentIds" | "synthesizerId">, agent
   const others = members.slice(1).filter(canSearch);
   const readers = others.length > 0 ? others : [lead];
   const writer = (crew.synthesizerId && byId.get(crew.synthesizerId)) || lead;
-  const critic = members.find((a) => a !== lead && a !== writer && !readers.includes(a)) ?? writer;
+  let critic = members.find((a) => a !== lead && a !== writer && !readers.includes(a));
+  // Everyone can search: the last one checks, because nobody finds the gaps in their own work.
+  if (!critic && others.length > 1) {
+    critic = others.filter((a) => a !== writer).pop()!;
+    readers.splice(readers.indexOf(critic), 1);
+  }
+  critic ??= writer;
   return { lead, readers, critic, writer };
 }
 
@@ -80,20 +86,56 @@ export function chainAsk(messages: { role: "user" | "agent"; text: string; asks?
   return { request: last };
 }
 
-/** What a small-model chain should research, "" when that's unclear, or null for a message that needs no research. */
+/** "Research it", "pass it on to the others": the request before this message is for the whole crew. */
+const HAND_OVER =
+  /^\W*(please |ok(ay)?,? |yes,? |can you |could you |now )*((research|investigate|look into|look up) (it|this|that)|look (it|this|that) up|(pass|hand|give) (it|this|that) (on|over|off|to)\b[^,.]{0,30}|(use|ask|let|have|get) the (whole |entire |full )?(crew|team|chain|helper chain|helpers|others)( to)?( (do|work on|research|look (at|into)|answer|handle) (it|this|that))?)( please| now| for me)?\W*$/i;
+/** Things to do or make rather than to find out. */
+const TO_DO = /^\W*(please |can you |could you |now )*(text|e-?mail|message|send|reply|remind|schedule|add|set|open|call|play|turn|translate|proofread|rephrase|reword|rewrite|shorten|expand|format|fix|debug|refactor|calculate)\b/i;
+const TO_MAKE = /\b(write|draft|compose|make|build|create|code|design|tell|give|generate|draw)\b[^.?!]{0,60}?\b(apps?|websites?|web ?pages?|widgets?|games?|code|scripts?|functions?|poems?|stor(y|ies)|jokes?|songs?|lyrics|e-?mails?|letters?|messages?|texts?|captions?|slogans?|images?|pictures?|logos?)\b/i;
+/** Written work that rests on facts. */
+const FACTUAL = /\b(report|guide|plan|overview|article|essay|analysis|comparison|summary|brief|briefing|paper|proposal|post|handout|presentation|fact ?sheet|review|list|schedule|program(me)?|strategy|pros and cons)\b/i;
+/** About the reply before, such as "make it shorter" or "add a table". */
+const BACK = /\b(it|this|that|these|those|them|above|your (answer|reply|report|text)|the (answer|reply|report|text|list|table)|shorter|longer|simpler|again|another|more)\b/i;
+const LEAD_IN =
+  /^\W*((please|can you|could you|would you|i want( you)? to|i'd like( you)? to|i need( you to)?|help me( to)?|let'?s|now)\s+)*((do|have|get|use|ask|let) [^.?!]{0,30}\b(crew|team|chain|helpers)\b (to |and )?)?((do (some )?research (on|into|about)|research|find out( about)?|look (into|up|at)|investigate|(tell|teach) me( more| something)? about|learn( more)? about|explain|summari[sz]e|analy[sz]e|(give|write|make|create|get|prepare|draft|compose|put together)( me| us)? (an? |the )?([\w-]+ )?(report|overview|summary|article|essay|analysis|briefing|paper) (on|of|about)|(give|write|make|create|get|prepare|draft|compose|build|put together)( me| us)?( an?| the)?|an?)\s+)?/i;
+
+/**
+ * What a small-model chain should research, "" when that's unclear, or null for a message that needs no research.
+ * The crew was made to work together, so only what clearly isn't for it stays with the lead.
+ */
 export function chainTopic(chat: ChatLine[]): string | null {
+  const message = chat.filter((m) => m.role === "user").pop()?.text.trim() ?? "";
+  if (HAND_OVER.test(message)) {
+    const earlier = chat.slice(0, chat.map((m) => m.role).lastIndexOf("user")).filter((m) => m.role === "user" && !HAND_OVER.test(m.text));
+    return topicIn(earlier.pop()?.text.trim() ?? "");
+  }
   const review = reviewTopic(chat);
   if (review !== null) return review;
-  if (personalPlan(chat)) return null;
+  if (personalPlan(chat) || TO_DO.test(message)) return null;
+  const factual = FACTUAL.test(message) && keywords(message).length > 2;
+  if (TO_MAKE.test(message) && !factual) return null;
   const intent = searchIntent(chat);
-  const message = chat.filter((m) => m.role === "user").pop()?.text.trim() ?? "";
+  const back = chat.filter((m) => m.role === "user").length > 1 && BACK.test(message);
+  if (intent === "none" && !(factual && !back && !NO_LOOKUP.test(message))) return null;
   const question = /\?\s*$|^(what|who|when|where|which|why|how|is|are|do|does|did|can|could|should|will|would|research|find out|look (into|up)|compare|investigate)\b/i.test(message);
-  if (intent === "none" || (intent === "unsure" && !question)) return null;
-  const topic = currentQuestion(chat)
-    .replace(/^\W*((please|can you|could you|would you|i want (you )?to|i'd like (you )?to|help me)\s+)*(do (some )?research (on|into|about)|research|find out( about)?|look (into|up)|investigate)\s+/i, "")
-    .replace(/[\s?.!]+$/, "")
-    .slice(0, 200);
+  if (intent === "unsure" && back && !question) return null;
+  // A full request stands on its own; "and for women?" needs the one before.
+  return topicIn(keywords(message).length > 1 && !back ? message : currentQuestion(chat));
+}
+const NO_LOOKUP = /\b(don'?t|do not|no need to|without) (web ?)?(search|look|google|brows|research)/i;
+function topicIn(request: string): string {
+  const topic = request.replace(LEAD_IN, "").replace(/\s+/g, " ").replace(/[\s?.!]+$/, "").slice(0, 200);
   return keywords(topic).length > 0 ? topic : "";
+}
+
+/** Said under a reply the lead gave alone, so it's clear why nobody else did anything. */
+export const ALONE_NOTE = '*I answered this on my own. To have the whole crew work on it, say "research it".*';
+/** The note is for the user: a small model would copy it. */
+export const withoutNote = (text: string) => text.replace(ALONE_NOTE, "").trimEnd();
+/** Whether to say it: not under small talk or the user's own messages and appointments. */
+export function needsNote(chat: ChatLine[]): boolean {
+  const message = chat.filter((m) => m.role === "user").pop()?.text ?? "";
+  return keywords(message).length > 1 && !isSmallTalk(message) && !personalPlan(chat) && !TO_DO.test(message);
 }
 
 /** "Creatine" or "intermittent fasting" could mean anything; "creatine and memory" or a question doesn't. */
@@ -109,13 +151,13 @@ export const CLARIFY = {
     `Name three different things people want to know about ${topic}, such as an effect, a risk or a comparison. Write only the three, 2 to 4 words each, separated by commas.`,
   grammar: 'root ::= item ", " item ", " item\nitem ::= word (" " word){0,3}\nword ::= [a-zA-Z0-9-]{1,16}\n',
 };
-export function clarifyQuestions(topic: string, raw: string): string {
+export function clarifyQuestions(topic: string, raw: string, next?: string): string {
   const options = [...new Set(raw.split("\n")[0].split(",").map((o) => o.trim().toLowerCase()).filter(Boolean))].slice(0, 3);
   return (
     `Before I start on **${topic}**:\n\n` +
     `1. What do you most want to know?${options.length > 1 ? ` For example: ${options.join(", ")}.` : ""}\n` +
     "2. Is it for someone or something in particular?\n\n" +
-    'Say "go ahead" to skip this.'
+    `Say "go ahead" to skip this.${next ? ` Then I'll pass it on to ${next}.` : ""}`
   );
 }
 
@@ -216,7 +258,7 @@ export async function runChain(input: ChainInput): Promise<void> {
     await input.say(roles.lead, desk, {
       system:
         "You lead a small research crew. You decide how to handle the user's latest message and reply in exactly one of these forms.\n\n" +
-        "ANSWER\n(only this word: it needs no research, such as small talk, writing, or questions about the user's own data)\n\n" +
+        "ANSWER\n(only this word: small talk, a change to an earlier reply, a poem or an email, or a question about the user's own data. Requests for a plan, a report, a comparison, advice or an explanation are for the crew: when in doubt, use PLAN)\n\n" +
         (mayAsk ? "ASK\n- one or two short questions to the user\n(only when the request can be read in clearly different ways, and the answer would change what to look up)\n\n" : "") +
         `PLAN\nBRIEF: one or two sentences: what the user wants to know, for whom, and any limits\n- 2 to ${limits.questions} separate questions to look up, which together answer the request and don't overlap; 1 is enough for a simple fact` +
         (input.thorough ? "\nThis is thorough research. Look at the subject from the sides of different people it concerns, and cover the basics, the size of effects, differences between groups, risks and limits, and open disputes." : ""),
@@ -229,7 +271,7 @@ export async function runChain(input: ChainInput): Promise<void> {
   if (stopped()) return desk.end();
   if (plan.do === "answer") return input.answer(desk);
   if (plan.do === "ask") {
-    desk.text(`Before I start:\n\n${plan.questions.map((q, i) => `${i + 1}. ${q}`).join("\n")}\n\nSay "go ahead" to skip this.`);
+    desk.text(`Before I start:\n\n${plan.questions.map((q, i) => `${i + 1}. ${q}`).join("\n")}\n\nSay "go ahead" to skip this. Then I'll pass it on to ${roles.readers[0].name}.`);
     input.asks(desk);
     return desk.end();
   }

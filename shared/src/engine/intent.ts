@@ -21,7 +21,8 @@ const SMALL_TALK = new Set(
     "ok okay cool great nice awesome perfect wow got makes sense lol haha hahaha bye goodbye see later never mind no nope yes yeah yep sure there everyone all again and that's it's works worked love i appreciate"
   ).split(" "),
 );
-const isSmallTalk = (message: string) => {
+export const isSmallTalk = (message: string) => {
+  if (GREETING_QUESTION.test(message)) return true;
   const words = message.toLowerCase().replace(/’/g, "'").match(/[\p{L}\p{N}']+/gu) ?? [];
   return !message.includes("?") && words.every((w) => SMALL_TALK.has(w));
 };

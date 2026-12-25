@@ -80,6 +80,10 @@ the app.
 
 ### Thorough or quick
 
+The chain takes on any request, however it is worded. Only small talk, a change to an earlier reply, creative writing, and messages about your own
+calendar, email and the like stay with the first agent. It then says that it answered alone; say **research it** to pass the request on after all.
+If everyone in the crew can search, the last member checks instead, so nobody checks only their own work.
+
 A chain is **thorough** unless you choose **Quick** (Teamwork → How detailed?).
 
 | | Quick | Thorough |
