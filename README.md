@@ -129,6 +129,7 @@ wizard's **Tools** box or under **Agents**. Settings → **Web & research** pick
 |---|---|
 | Web search, read a page | Claude agents: Claude's built-in search and fetch. Other agents: [Tavily](https://tavily.com) by default (works without a key on a small shared hourly allowance; a free key gives 1,000 searches a month), or Serper (Google results) or Brave (phone app only) with your own key. |
 | Stock prices | The Android and iPhone apps and the server ask Yahoo Finance, with no key. It is an unofficial address that could stop working, in which case agents use web search. In the web app, add a free [Finnhub](https://finnhub.io) key (US stocks). |
+| Posts on X | "Top 10 posts on X about …" works for every agent with **Search the web** on. Without a token, a web search limited to x.com finds posts but can't rank them by likes. With your own X Bearer Token (Settings → Web & research, kept on the device), the app compares the most relevant posts of the last 7 days (30 by default) and ranks them by likes, reposts and replies. X charges per post and account read, about $0.25 for a top 10 at its prices of December 2026; the app stops after 10 searches a day unless you change that. Ranked posts need the phone app or the server if X refuses browsers. |
 | Research papers | [OpenAlex](https://openalex.org): search by topic, year and citations, read abstracts, find open-access PDFs. An optional free key gives you your own daily allowance. |
 | Wikipedia | Search and read articles in any language. |
 
@@ -191,7 +192,7 @@ you rely on it. [How it works, and the research behind it](docs/long-tasks.md).
 Agents can only open links that came from a search result or the conversation, never private
 or local addresses, and are told never to put your private data (texts, emails, files) into a
 search. Search keys stay on the device, like your AI keys. For the optional server, set
-`TAVILY_API_KEY`, `SERPER_API_KEY`, `BRAVE_API_KEY`, `OPENALEX_API_KEY` or `FINNHUB_API_KEY` in `.env`.
+`TAVILY_API_KEY`, `SERPER_API_KEY`, `BRAVE_API_KEY`, `OPENALEX_API_KEY`, `FINNHUB_API_KEY` or `X_BEARER_TOKEN` in `.env`.
 
 ## Memory
 

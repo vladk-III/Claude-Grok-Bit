@@ -9,6 +9,11 @@ import {
   newId,
   type GitHubSettings,
   type Provider,
+  X_COMPARE,
+  X_DEFAULTS,
+  X_PER_DAY,
+  X_STEPS,
+  xCost,
   type ResearchConfig,
   type SearchService,
 } from "@crewbit/shared";
@@ -363,6 +368,52 @@ function WebResearch() {
         your own. Keys stay on this phone and are never synced. Search queries and the links agents open are sent to
         these services, and the phone opens web pages directly.
       </Note>
+      <Field label="Posts on X">
+        <Note>
+          Ask any agent with "Search the web" on, for example: top 10 posts on X about home batteries. Without a token, a
+          web search looks for posts, which can't rank them by likes. With your own X token, posts from the last 7 days
+          are ranked by likes, reposts and replies. X charges for this.
+        </Note>
+        <Note>{X_STEPS.map((s, i) => `${i + 1}. ${s}`).join("\n")}</Note>
+        <Pressable onPress={() => void Linking.openURL("https://console.x.com")}>
+          <Text style={{ color: t.accent, fontSize: 13 }}>Open console.x.com ›</Text>
+        </Pressable>
+        <Input
+          value={cfg.xToken ?? ""}
+          onChangeText={(v) => update({ xToken: v.trim() || undefined })}
+          placeholder="X Bearer Token (optional)"
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </Field>
+      {cfg.xToken ? (
+        <>
+          <Field label="Posts to compare per search">
+            <Row>
+              {X_COMPARE.map((n) => (
+                <Chip
+                  key={n}
+                  label={`${n} (up to $${xCost({ xCompare: n }).toFixed(2)})`}
+                  selected={(cfg.xCompare ?? X_DEFAULTS.compare) === n}
+                  onPress={() => update({ xCompare: n })}
+                />
+              ))}
+            </Row>
+          </Field>
+          <Field label="Most searches a day">
+            <Row>
+              {X_PER_DAY.map((n) => (
+                <Chip key={n} label={String(n)} selected={(cfg.xPerDay ?? X_DEFAULTS.perDay) === n} onPress={() => update({ xPerDay: n })} />
+              ))}
+            </Row>
+          </Field>
+          <Note>
+            At most ${(xCost(cfg) * (cfg.xPerDay ?? X_DEFAULTS.perDay)).toFixed(2)} a day for lists of ten, at X's prices of
+            December 2026.
+          </Note>
+        </>
+      ) : null}
     </Section>
   );
 }

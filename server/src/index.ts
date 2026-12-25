@@ -22,13 +22,15 @@ import { runRequestSchema } from "./schema";
 const PORT = Number(process.env.PORT ?? 8787);
 
 // Web search, page reading, research papers and Wikipedia for agents run here.
-// Optional keys: TAVILY_API_KEY, SERPER_API_KEY, BRAVE_API_KEY, OPENALEX_API_KEY, FINNHUB_API_KEY.
+// Optional keys: TAVILY_API_KEY, SERPER_API_KEY, BRAVE_API_KEY, OPENALEX_API_KEY, FINNHUB_API_KEY, X_BEARER_TOKEN.
 const env = process.env;
+let xUsed: string | null = null;
 const researchTools = withResearch(
   undefined,
   createResearchTools({
     fetch: fetch as unknown as FetchLike,
     native: true,
+    xMeter: { get: () => xUsed, set: (v) => void (xUsed = v) },
     config: () => ({
       search: env.SERPER_API_KEY ? "serper" : env.BRAVE_API_KEY && !env.TAVILY_API_KEY ? "brave" : "tavily",
       tavilyKey: env.TAVILY_API_KEY,
@@ -36,6 +38,7 @@ const researchTools = withResearch(
       braveKey: env.BRAVE_API_KEY,
       openalexKey: env.OPENALEX_API_KEY,
       finnhubKey: env.FINNHUB_API_KEY,
+      xToken: env.X_BEARER_TOKEN,
     }),
   }),
 );

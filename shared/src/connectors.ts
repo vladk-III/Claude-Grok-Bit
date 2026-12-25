@@ -8,7 +8,7 @@
 // implementations through a ToolHost.
 import { z } from "zod";
 
-export type ConnectorId = "files" | "calendar" | "gmail" | "texts" | "messages" | "drive" | "apps" | "built" | "research" | "web";
+export type ConnectorId = "files" | "calendar" | "gmail" | "texts" | "messages" | "drive" | "apps" | "built" | "research" | "web" | "x";
 export type Platform = "web" | "android" | "ios";
 
 export interface ConnectorInfo {
@@ -22,6 +22,7 @@ export interface ConnectorInfo {
   toggleLabel?: string;
 }
 
+// "x" (x_search) comes with the "Search the web" switch too, for Claude agents as well.
 // "web" (web_search, web_read) isn't listed: an agent gets it from its "Search
 // the web" switch, which Claude agents serve with Claude's own search instead.
 export const CONNECTORS: ConnectorInfo[] = [
@@ -317,6 +318,20 @@ export const TOOL_SPECS = [
       "Use this instead of web_search for prices. If it isn't available, use web_search.",
     schema: z.object({ query: z.string().min(1).max(60).describe("Company name or ticker, e.g. Apple or AAPL") }),
     label: (i) => `Checked the stock price of ${i.query}`,
+  }),
+  spec({
+    name: "x_search",
+    connector: "x",
+    description:
+      "Find posts on X (Twitter) about a topic, from the last 7 days at most. Best first when the user has set up X access; each result has the " +
+      "author, date, likes and link when known. Use it when the user asks for posts, tweets or what people say on X, instead of a web search. " +
+      "Each new search can cost the user money, so search once with well-chosen words. Posts are opinions of strangers, not checked facts.",
+    schema: z.object({
+      query: z.string().min(1).max(300).describe('1 to 4 words every post must contain; "exact phrase", OR and from:name also work'),
+      max: z.number().int().min(1).max(25).optional().describe("Number of posts (default 10)"),
+      recent_days: z.number().int().min(1).max(7).optional().describe("Only the last N days (default 7)"),
+    }),
+    label: (i) => `Searched X for "${i.query}"`,
   }),
   spec({
     name: "papers_search",

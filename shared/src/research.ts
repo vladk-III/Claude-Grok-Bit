@@ -7,6 +7,7 @@
 // where there's no browser in the way (the phone app and the server).
 import type { ConnectorId, ToolContext, ToolHost } from "./connectors";
 import type { FetchLike } from "./engine/adapter";
+import { xSearch, type XInput, type XMeter } from "./xsearch";
 
 export type SearchService = "tavily" | "serper" | "brave";
 
@@ -20,6 +21,11 @@ export interface ResearchConfig {
   openalexKey?: string;
   /** Optional free Finnhub key for stock prices; needed in the browser, where Yahoo Finance can't be reached. */
   finnhubKey?: string;
+  /** Optional X API bearer token, for posts ranked by likes (paid by the user; xsearch.ts). */
+  xToken?: string;
+  /** Posts compared per search, and searches allowed per day. */
+  xCompare?: number;
+  xPerDay?: number;
 }
 
 export const DEFAULT_RESEARCH_CONFIG: ResearchConfig = { search: "tavily" };
@@ -60,13 +66,15 @@ export interface ResearchDeps {
   native: boolean;
   /** Longest wait for each tool, in ms (default: TIME_LIMITS). */
   timeLimitMs?: number;
+  /** Where the number of X searches made today is kept. */
+  xMeter?: XMeter;
 }
 
 /**
  * Longest wait per lookup. The phone's network layer has no limit of its own,
  * so a site that never answers would otherwise hang the reply for good.
  */
-const TIME_LIMITS: Record<string, number> = { stock_quote: 8_000, web_read: 20_000 };
+const TIME_LIMITS: Record<string, number> = { stock_quote: 8_000, web_read: 20_000, x_search: 30_000 };
 const TIME_LIMIT = 15_000;
 
 /** Runs `work` with a fetch that is cancelled, and gives up, after `ms`. */
@@ -90,6 +98,7 @@ export const RESEARCH_TOOL_NAMES = [
   "web_search",
   "web_read",
   "stock_quote",
+  "x_search",
   "papers_search",
   "paper_details",
   "wikipedia_search",
@@ -106,7 +115,7 @@ export function withResearch(host: ToolHost | undefined, research: ResearchRunne
   const names = new Set<string>(RESEARCH_TOOL_NAMES);
   return {
     available(): ConnectorId[] {
-      return [...(host?.available() ?? []), "web", "research"];
+      return [...(host?.available() ?? []), "web", "x", "research"];
     },
     supports: (name) => names.has(name) || (host?.supports?.(name) ?? true),
     extraTools: () => host?.extraTools?.() ?? [],
@@ -136,6 +145,8 @@ export function createResearchTools(allDeps: ResearchDeps): ResearchRunner {
         return remember(await webRead(deps, i, context, seen));
       case "stock_quote":
         return remember(await stockQuote(deps, i));
+      case "x_search":
+        return remember(await xPosts(deps, i));
       case "papers_search":
         return remember(await papersSearch(deps, i));
       case "paper_details":
@@ -170,18 +181,7 @@ interface Hit {
 }
 
 async function webSearch(deps: ResearchDeps, input: SearchInput): Promise<string> {
-  const cfg = await deps.config();
-  const max = input.max ?? 6;
-  let hits: Hit[];
-  let answer: string | undefined;
-  if (cfg.search === "serper" && cfg.serperKey) {
-    ({ hits, answer } = await serperSearch(deps.fetch, cfg.serperKey, input, max));
-  } else if (cfg.search === "brave" && cfg.braveKey) {
-    if (!deps.native) throw new Error("Brave Search only works in the phone app. Pick Tavily or Serper in Settings → Web & research.");
-    hits = await braveSearch(deps.fetch, cfg.braveKey, input, max);
-  } else {
-    hits = await tavilySearch(deps.fetch, cfg.tavilyKey, input, max);
-  }
+  const { hits, answer } = await findPages(deps, input, input.max ?? 6);
   if (hits.length === 0) return `No web results for "${input.query}".`;
   const lines = hits.map(
     (h, n) => `${n + 1}. ${h.title}\n   ${h.url}${h.date ? `\n   ${h.date}` : ""}\n   ${h.snippet.replace(/\s+/g, " ").trim().slice(0, 500)}`,
@@ -189,17 +189,39 @@ async function webSearch(deps: ResearchDeps, input: SearchInput): Promise<string
   return `${answer ? `Quick answer: ${answer}\n\n` : ""}Web results for "${input.query}":\n\n${lines.join("\n\n")}`;
 }
 
+async function xPosts(deps: ResearchDeps, input: XInput): Promise<string> {
+  const web = async (i: XInput) => (await findPages(deps, { query: i.query, recent_days: i.recent_days ?? 7 }, Math.min(20, (i.max ?? 10) * 2), "x.com")).hits;
+  return xSearch({ fetch: deps.fetch, config: await deps.config(), meter: deps.xMeter, web }, input);
+}
+
+/** Results of the chosen search service, from the whole web or from one site. */
+async function findPages(deps: ResearchDeps, input: SearchInput, max: number, site?: string): Promise<{ hits: Hit[]; answer?: string }> {
+  const cfg = await deps.config();
+  const query = site ? { ...input, query: `site:${site} ${input.query}` } : input;
+  let hits: Hit[];
+  let answer: string | undefined;
+  if (cfg.search === "serper" && cfg.serperKey) {
+    ({ hits, answer } = await serperSearch(deps.fetch, cfg.serperKey, query, max, !!site));
+  } else if (cfg.search === "brave" && cfg.braveKey) {
+    if (!deps.native) throw new Error("Brave Search only works in the phone app. Pick Tavily or Serper in Settings → Web & research.");
+    hits = await braveSearch(deps.fetch, cfg.braveKey, query, max);
+  } else {
+    hits = await tavilySearch(deps.fetch, cfg.tavilyKey, input, max, site);
+  }
+  return { hits, answer };
+}
+
 function timeRange(days?: number): "day" | "week" | "month" | "year" | undefined {
   if (!days) return undefined;
   return days <= 1 ? "day" : days <= 7 ? "week" : days <= 31 ? "month" : "year";
 }
 
-async function tavilySearch(fetchImpl: FetchLike, key: string | undefined, input: SearchInput, max: number): Promise<Hit[]> {
+async function tavilySearch(fetchImpl: FetchLike, key: string | undefined, input: SearchInput, max: number, site?: string): Promise<Hit[]> {
   const range = timeRange(input.recent_days);
   const res = await fetchImpl("https://api.tavily.com/search", {
     method: "POST",
     headers: tavilyHeaders(key),
-    body: JSON.stringify({ query: input.query, max_results: max, search_depth: "basic", ...(range && { time_range: range }) }),
+    body: JSON.stringify({ query: input.query, max_results: max, search_depth: "basic", ...(range && { time_range: range }), ...(site && { include_domains: [site] }) }),
   });
   if (!res.ok) throw new Error(tavilyError(res.status, key, await res.text()));
   const data = (await res.json()) as { results?: { title?: string; url?: string; content?: string; published_date?: string }[] };
@@ -229,9 +251,10 @@ async function serperSearch(
   key: string,
   input: SearchInput,
   max: number,
+  pages = false,
 ): Promise<{ hits: Hit[]; answer?: string }> {
   const range = timeRange(input.recent_days);
-  const news = !!input.recent_days;
+  const news = !!input.recent_days && !pages;
   const res = await fetchImpl(`https://google.serper.dev/${news ? "news" : "search"}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-KEY": key },

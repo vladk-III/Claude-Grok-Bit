@@ -25,6 +25,7 @@ import type { MiniAppStore } from "../apps/store";
 import { missionAsk, missionRoles, readTime, runMission, savedMission, DEFAULT_HOURS } from "./mission";
 import { reviewTopic, unfinishedReview, writeReview, type Helper, type HelperRole, type ReviewStorage } from "./review";
 import { CLEARED_NOTE, Results } from "./trim";
+import { postsShown, readPosts, showPosts, WHICH_POSTS, X_SUMMARY, xAsk } from "./xposts";
 import { listOpenAIModels, openaiTurn } from "./openai";
 import { buildSystemPrompt, buildTranscript, type TranscriptTurn } from "./transcript";
 
@@ -259,6 +260,17 @@ async function chainCrew(given: ChainRun): Promise<void> {
         answer: (desk: Desk) => answer(lead, desk as ChainDesk, note),
       });
       return;
+    }
+
+    // Posts on X are one lookup, not a piece of research: whoever can search does it, and sums up.
+    if (ask.answers === undefined && xAsk(lines(history))) {
+      const finder = [...readers, lead].find((a) => a.webSearch) ?? lead;
+      if (finder !== lead) {
+        const desk = open(lead);
+        desk.text(`This one is for ${finder.name}, who can look on X.`);
+        desk.end();
+      }
+      return void (await answer(finder));
     }
 
     // Small models: the app decides what it can, and they fill in the rest.
@@ -534,7 +546,7 @@ async function agentTurn(
 
   // "Search the web" is served by Claude's own search and fetch tools for Claude
   // agents, and by the web_search/web_read tools for everyone else.
-  const connectorIds = [...(agent.connectors ?? []), ...(agent.webSearch && provider?.kind !== "anthropic" ? ["web"] : [])];
+  const connectorIds = [...(agent.connectors ?? []), ...(agent.webSearch ? ["x"] : []), ...(agent.webSearch && provider?.kind !== "anthropic" ? ["web"] : [])];
   // Small on-device models (and servers without tool support) can't call tools
   // reliably. They get no tool definitions; instead the app runs research for
   // them step by step (see scout.ts).
@@ -784,6 +796,49 @@ async function stepwiseTurn(
       const app = store.get(apps.access.built);
       if (app) input = { ...input, system: `${system}\n\nThe app "${app.name}" was just built for the user and is on their screen. In two or three sentences, suggest the one change that would help most. Don't write code.` };
     }
+  }
+
+  // "Top 10 posts on X about …": the app finds and lists them, the model says what stands out.
+  const posts = input.agent.id === REVIEWER ? null : xAsk(chat);
+  if (posts) {
+    const done = { stopReason: "end_turn", ...usage };
+    const comment = async (system: string, turnsNow = turns) => {
+      const r = await generate({ system, messages: fitTurns(turnsNow, Math.max(600, budget - system.length)), maxTokens: Math.min(400, answerTokens), onText: input.onText, onThinking: input.onThinking });
+      return { stopReason: "end_turn", inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
+    };
+    if (postsShown(view)) return comment(`${input.system}\n\nThe posts the user asked for are above, in another agent's message. Don't list them again. In two or three sentences, say what you would add or question.`);
+    if (!researchTools.some((t) => t.name === "x_search")) {
+      input.onText(options.tools ? `To find posts on X, switch on **Search the web** for me under Agents → ${input.agent.name}, then ask again.` : "I can only find posts on X in the Crewbit app.");
+      return done;
+    }
+    if (!posts.query) {
+      input.onText(WHICH_POSTS);
+      return done;
+    }
+    const args = { query: posts.query, max: posts.max, recent_days: posts.days };
+    const label = researchTools.find((t) => t.name === "x_search")!.label(args as never);
+    input.onStatus?.(`Searching X for "${posts.query}"`);
+    let found: ReturnType<typeof readPosts>;
+    try {
+      found = readPosts(await runTool("x_search", args));
+      onTool(label, true);
+    } catch (err) {
+      if (input.signal.aborted) return { ...done, stopReason: null };
+      onTool(label, false);
+      input.onText(`I couldn't search X: ${err instanceof Error ? err.message : String(err)}`);
+      return done;
+    }
+    if (found.posts.length === 0) {
+      input.onText(found.intro);
+      return done;
+    }
+    input.onText(`${showPosts(posts.query, found)}\n\n`);
+    input.onStatus?.("Summing up the posts");
+    const room = Math.max(800, Math.floor((budget - input.system.length) * 0.6));
+    const each = Math.max(60, Math.floor(room / found.posts.length) - 60);
+    const listed = found.posts.map((p, i) => `${i + 1}. ${clipMiddle(p.text, each)}${p.about ? ` (${p.about})` : ""}`).join("\n");
+    const noThink = /qwen3/i.test(input.agent.model) ? " /no_think" : "";
+    return comment(`${input.system}\n\n${X_SUMMARY}\n\n## The posts\n${listed}`, [{ role: "user", content: `What stands out in these posts about ${posts.query}?${noThink}` }]);
   }
 
   // "Write a research review on …": many small steps instead of one reply.

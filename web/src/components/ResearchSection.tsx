@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SEARCH_SERVICES, type ResearchConfig, type SearchService } from "@crewbit/shared";
+import { SEARCH_SERVICES, X_COMPARE, X_DEFAULTS, X_PER_DAY, X_STEPS, xCost, type ResearchConfig, type SearchService } from "@crewbit/shared";
 import { loadResearchConfig, saveResearchConfig } from "../connectors/research";
 import { Glyph } from "./Icon";
 
@@ -98,6 +98,55 @@ export function ResearchSection() {
         </a>
         . The Android app looks up prices without one.
       </p>
+      <h4>Posts on X</h4>
+      <p className="muted small">
+        Ask any agent with <strong>Search the web</strong> on, for example, <em>top 10 posts on X about home batteries</em>. Without a
+        token, a web search looks for posts, which can't rank them by likes. With your own X token, posts from the last 7 days are
+        ranked by likes, reposts and replies. X charges for this, and browsers may not be able to reach X, so the phone app is the
+        place for ranked posts.
+      </p>
+      <ol className="muted small">
+        {X_STEPS.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+      <label className="field">
+        X Bearer Token (optional)
+        <input
+          type="password"
+          autoComplete="off"
+          placeholder="Leave empty to use web search"
+          value={cfg.xToken ?? ""}
+          onChange={(e) => update({ xToken: e.target.value.trim() || undefined })}
+        />
+      </label>
+      {cfg.xToken && (
+        <>
+          <label className="field">
+            Posts to compare per search
+            <select value={cfg.xCompare ?? X_DEFAULTS.compare} onChange={(e) => update({ xCompare: Number(e.target.value) })}>
+              {X_COMPARE.map((n) => (
+                <option key={n} value={n}>
+                  {n} (up to ${xCost({ xCompare: n }).toFixed(2)})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            Most searches a day
+            <select value={cfg.xPerDay ?? X_DEFAULTS.perDay} onChange={(e) => update({ xPerDay: Number(e.target.value) })}>
+              {X_PER_DAY.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="muted small">
+            At most ${(xCost(cfg) * (cfg.xPerDay ?? X_DEFAULTS.perDay)).toFixed(2)} a day for lists of ten, at X's prices of December 2026.
+          </p>
+        </>
+      )}
       <p className="note">
         Search queries and the links agents open are sent to these services. Agents are told never to put your private
         data into a search.

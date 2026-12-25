@@ -281,7 +281,7 @@ export const ROUTINE_STEPS: WizardStep[] = [
 ];
 
 /** Tap to add; ones ending in "…" are for the user to finish. */
-export const ROUTINE_TOPICS = ["Top world news today", "Latest AI news", "Weather today in …", "Stock price of …", "Latest scores of …", "New research on …"];
+export const ROUTINE_TOPICS = ["Top world news today", "Latest AI news", "Top 10 posts on X about …", "Weather today in …", "Stock price of …", "Latest scores of …", "New research on …"];
 
 /** One topic per line, without list marks. */
 export function parseTopics(text: string): string[] {

@@ -184,7 +184,7 @@ test("Search the web: tools for non-Claude agents, Claude's own search for Claud
   };
   await runCrew(req, () => {}, new AbortController().signal, fetchImpl, { tools: host });
   const names = (bodies[0].tools as { function: { name: string } }[]).map((t) => t.function.name).sort();
-  assert.deepEqual(names, ["paper_details", "papers_search", "stock_quote", "web_read", "web_search", "wikipedia_read", "wikipedia_search"]);
+  assert.deepEqual(names, ["paper_details", "papers_search", "stock_quote", "web_read", "web_search", "wikipedia_read", "wikipedia_search", "x_search"]);
 });
 
 test("stock_quote reads Yahoo Finance, or Finnhub with a key", async () => {

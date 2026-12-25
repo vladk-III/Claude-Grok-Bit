@@ -11,6 +11,7 @@ import {
   GOOGLE_CLIENT,
   OAUTH_REDIRECT,
   RESEARCH_CONFIG_KEY,
+  X_KEY,
   accountsHost,
   createAccounts,
   createResearchTools,
@@ -293,6 +294,7 @@ const nativeResearch = createResearchTools({
   config: loadResearchConfig,
   // The app's web preview runs in a browser, with the browser's limits.
   native: Platform.OS !== "web",
+  xMeter: { get: () => AsyncStorage.getItem(X_KEY), set: (v) => AsyncStorage.setItem(X_KEY, v) },
 });
 
 export function createNativeToolHost(state: NativeConnectorState): ToolHost {
