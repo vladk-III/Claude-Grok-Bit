@@ -84,32 +84,42 @@ export async function talkToApp(id: string, message: string, deps: TalkDeps): Pr
     },
     fill: (t, r) => changeEntry(app, t, r, said, deps),
   };
-  const run = async (text: string) => {
+  /** What it says once done; null when nothing in the app fits. */
+  const run = async (text: string): Promise<TalkResult | null> => {
     // Here that's about an entry, never about the app itself.
     const how: "change" | "remove" | null = /^change /i.test(text) ? "change" : /^(delete|remove|erase|get rid of|take off) /i.test(text) ? "remove" : null;
     const ask: AppAsk | null = how ? { do: "edit", app, request: text, how } : appAsk([{ role: "user", text }], [app], app);
-    if (how === "change") {
-      const before = store.dataOf(id).rows;
-      const told = await performApp(ask!, build);
-      // Shorter than in a chat: the entry as it is now.
-      for (const t of app.tables) for (const r of store.dataOf(id).rows[t.name] ?? []) if (told && !(before[t.name] ?? []).includes(r)) return `Changed ${nameOf(t, r)}.${detail(app, t, r)}`;
-      return told ?? `I couldn't find that in ${app.name}, so nothing was changed.`;
-    }
-    if (how) return (await performApp(ask!, build)) ?? `I couldn't find that in ${app.name}, so nothing was changed.`;
-    if (ask?.do === "edit" || ask?.do === "use") return performApp(ask, build);
-    return null;
+    if (ask?.do !== "edit" && ask?.do !== "use") return null;
+    const before = store.dataOf(id).rows;
+    let told = await performApp(ask, build);
+    if (told === null) return null;
+    const changed = ask.do === "edit" ? app.tables.flatMap((t) => (store.dataOf(id).rows[t.name] ?? []).filter((r) => !(before[t.name] ?? []).includes(r)).map((r) => ({ t, r }))) : [];
+    // Shorter than in a chat: the entry as it is now.
+    if (how === "change" && changed[0]) told = `Changed ${nameOf(changed[0].t, changed[0].r)}.${detail(app, changed[0].t, changed[0].r)}`;
+    const undo = async () => {
+      for (const { t, r } of changed) {
+        const { id: row, at: _at, ...values } = before[t.name].find((x) => x.id === r.id)!;
+        await store.handle(id, { op: "update", table: t.name, row, values }).catch(() => {});
+      }
+    };
+    return { text: told.replace(/\*\*/g, "").replace(/^- /gm, "• "), ...(changed.length > 0 && { undo }) };
   };
-  const done = (text: string): TalkResult => ({ text: text.replace(/\*\*/g, "").replace(/^- /gm, "• ") });
 
   if (partOf(app, "calc") || partOf(app, "timer")) {
     const worked = await run(said);
-    if (worked) return done(worked);
+    if (worked) return worked;
   }
   if (app.tables.length === 0) return { text: partOf(app, "calc") ? "Say it with the numbers, for example “a bill of 80 for 4 people”." : `There is nothing to add to in ${app.name}.` };
   if (QUESTION.test(said)) return { text: await answer(app, said, deps) };
 
-  const edited = await run(asEdit(said));
-  if (edited) return done(edited);
+  const edit = asEdit(said);
+  const edited = await run(edit);
+  if (edited) return edited;
+  // "Change the oil" may well be something to do.
+  if (/^(change|delete|remove|erase|get rid of|take off) /i.test(edit)) {
+    const add = await deps.ask({ text: `There's no such entry in ${app.name}. Add “${spokenTitle(said)}” as a new one?`, options: ["Add it", "No"] });
+    if (!add || !/^(add|yes|yeah|yep|sure|ok|please)\b/i.test(add)) return { text: "Nothing was changed." };
+  }
   return addSpoken(app, said, deps);
 }
 

@@ -145,7 +145,8 @@ function TalkBox({ appId, run, onClose }: { appId: string; run?: string; onClose
           setStatus(null);
           setQuestion(q);
           setLines((all) => [...all, { who: "agent", text: q.text }]);
-          if (spoken.current) void listen.current();
+          // Once the box has been drawn again, without the last answer in it.
+          if (spoken.current) setTimeout(() => answer.current && !closed.current && void listen.current(), 80);
           return new Promise((resolve) => {
             answer.current = (said) => {
               if (said === null) answered = false;

@@ -152,6 +152,18 @@ test("updating: said outright, asked for, or picked from several", async () => {
   assert.deepEqual(t.rows().map((r) => r.done), [true, false]);
 });
 
+test("a change can be undone, and what isn't there can be added", async () => {
+  const t = await talk(todo(), [{ task: "Call Tom", due: day(2) }]);
+  const moved = await t.say("move Tom to tomorrow");
+  assert.equal(t.rows()[0].due, day(1));
+  await moved.undo!();
+  assert.equal(t.rows()[0].due, day(2));
+  await t.say("change the oil", "Add it", null);
+  assert.equal(t.rows()[1].task, "Change the oil");
+  assert.equal((await t.say("remove the wallpaper", "No")).text, "Nothing was changed.");
+  assert.equal(t.rows().length, 2);
+});
+
 test("questions are answered from the app", async () => {
   const t = await talk(todo(), [{ task: "Call Tom", due: day(1) }], ["**Call Tom** is due tomorrow."]);
   assert.equal((await t.say("What's due tomorrow?")).text, "Call Tom is due tomorrow.");
