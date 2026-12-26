@@ -214,8 +214,7 @@ async function addSpoken(app: MiniApp, said: string, deps: TalkDeps): Promise<Ta
 
   const items = title && Object.keys(values).length === 0 && !/\d/.test(name) ? await severalIn(name, deps) : [];
   if (title && items.length > 1) {
-    const rows: Row[] = [];
-    for (const item of items) rows.push(await addRow(app, t, { ...todayFor(t), [title.name]: cap(item) }, store));
+    const rows = await addRows(app, t, items.map((item) => ({ [title.name]: cap(item) })), store);
     return { text: `Added ${list(items)}.`, undo: undoOf(app, t, rows, store) };
   }
 
@@ -252,6 +251,13 @@ async function addSpoken(app: MiniApp, said: string, deps: TalkDeps): Promise<Ta
 /** What someone logs without naming a day is about today; for something ahead, the day is asked. */
 const todayFor = (t: AppTable): Record<string, Value> => Object.fromEntries(t.fields.filter((f) => f.type === "date" && !isAhead(t, f)).map((f) => [f.name, localDate()]));
 const addRow = async (app: MiniApp, t: AppTable, values: Record<string, unknown>, store: MiniAppStore) => (await store.handle(app.id, { op: "add", table: t.name, values }))!;
+/** Lists show the newest first, so the last one goes in first: that keeps their order. */
+async function addRows(app: MiniApp, t: AppTable, all: Record<string, Value>[], store: MiniAppStore): Promise<Row[]> {
+  const rows: Row[] = [];
+  const now = Date.now();
+  for (let i = all.length - 1; i >= 0; i--) rows.unshift((await store.handle(app.id, { op: "add", table: t.name, values: { ...todayFor(t), ...all[i] }, id: newId("row"), at: now - i }))!);
+  return rows;
+}
 const undoOf = (app: MiniApp, t: AppTable, rows: Row[], store: MiniAppStore) => async () => {
   // One may have been deleted by hand meanwhile.
   for (const r of rows) await store.handle(app.id, { op: "remove", table: t.name, row: r.id }).catch(() => {});
@@ -462,14 +468,15 @@ export async function runAppButton(id: string, button: AppButton, deps: TalkDeps
   const t = app.tables.find((x) => lower.includes(x.name)) ?? app.tables[0];
   const kept = store.dataOf(id).rows[t.name] ?? [];
   const made = deps.small && titleOf(t)?.type === "text" ? await listedEntries(app, t, request, kept, found, deps) : await wholeEntries(app, t, request, kept, found, deps);
-  const rows: Row[] = [];
+  const fresh: Record<string, Value>[] = [];
   const seen = new Set(kept.filter((r) => !(tickOf(t) && r[tickOf(t)!.name])).map((r) => nameOf(t, r).toLowerCase()));
   for (const values of made) {
     const name = nameOf(t, values).toLowerCase();
-    if (rows.length >= MOST_ENTRIES || (titleOf(t) && (name === "it" || seen.has(name)))) continue;
+    if (fresh.length >= MOST_ENTRIES || (titleOf(t) && (name === "it" || seen.has(name)))) continue;
     seen.add(name);
-    rows.push(await addRow(app, t, { ...todayFor(t), ...values }, store));
+    fresh.push(values);
   }
+  const rows = await addRows(app, t, fresh, store);
   if (rows.length === 0) return { text: `I couldn't come up with anything new for ${app.name}. Try describing the task in more detail.` };
   return {
     text: `Added ${rows.length} to ${app.name}:\n${rows.map((r) => `• ${nameOf(t, r)}${(([d]) => (d ? ` (${sayValue(app, d, r[d.name])})` : ""))([t.fields.find((f) => f.type === "date" && r[f.name])])}`).join("\n")}`,

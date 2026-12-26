@@ -3,7 +3,7 @@
 // and over Crewbit's own screens everywhere else.
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState, BackHandler, Pressable, ScrollView, Text, View } from "react-native";
+import { AppState, BackHandler, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { canTalk, excerpt, helperDeps, helperFor, helpsAtHome, runAppButton, talkToApp, type Agent, type MiniApp, type RoutineData, type TalkQuestion, type TalkResult } from "@crewbit/shared";
 import { readSavedState } from "@crewbit/shared/react";
@@ -102,6 +102,8 @@ function TalkBox({ appId, run, onClose }: { appId: string; run?: string; onClose
     if (!text.trim() || !mini || !agent) return;
     spoken.current = bySpeech;
     voice.drop();
+    // Its box goes while the agent works, and it would stay without one.
+    Keyboard.dismiss();
     setDraft("");
     setProblem("");
     setLines((all) => [...all, { who: "user", text: text.trim() }]);

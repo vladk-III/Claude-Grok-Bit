@@ -110,7 +110,7 @@ test("an answer that can't be read is asked for once more", async () => {
 test("several things at once", async () => {
   const t = await talk(todo());
   const out = await t.say("add milk, eggs and brown bread");
-  assert.deepEqual(t.rows().map((r) => r.task), ["Milk", "Eggs", "Brown bread"]);
+  assert.deepEqual(t.rows().map((r) => r.task), ["Brown bread", "Eggs", "Milk"]);
   await out.undo!();
   await t.say("milk and eggs", "2 separate");
   assert.equal(t.rows().length, 2);
@@ -175,7 +175,8 @@ test("a button asks first, adds what is new, and can be undone", async () => {
   const t = await talk(todo(), [{ task: "Buy pasta" }], [`task: Buy pasta\ndue: ${day(1)}\npriority: Low\nnotes: -\n\n1. task: Buy rice\ndue: soon\npriority: Urgent\nnotes: -\ntask: Buy beans\ndue: ${day(1)}\npriority: High\nnotes: two cans\n`]);
   const out = await t.button({ ask: "Plan my groceries", first: "How many people?" }, "4");
   assert.match(t.prompts[0].messages[0].content, /How many people\? 4/);
-  assert.deepEqual(t.rows().slice(1), [{ task: "Buy rice", due: null, priority: null, notes: null, done: false }, { task: "Buy beans", due: day(1), priority: "High", notes: "two cans", done: false }]);
+  // The last one first: lists show the newest on top.
+  assert.deepEqual(t.rows().slice(1), [{ task: "Buy beans", due: day(1), priority: "High", notes: "two cans", done: false }, { task: "Buy rice", due: null, priority: null, notes: null, done: false }]);
   assert.equal(out.text, "Added 2 to To-do:\n• Buy rice\n• Buy beans (tomorrow)");
   await out.undo!();
   assert.equal(t.rows().length, 1);
@@ -185,11 +186,11 @@ test("a button asks first, adds what is new, and can be undone", async () => {
 test("a small model writes a list; days, amounts and kinds are worked out", async () => {
   const t = await talk(todo(), [], ["1. Lemon pasta\n2. Bean chili\n3. Plan 3 dinners for this week, one per day\n"]);
   await t.button({ ask: "Plan 3 dinners for this week, one per day" }, "small");
-  assert.deepEqual(t.rows().map((r) => [r.task, r.due, r.priority]), [["Lemon pasta", day(0), null], ["Bean chili", day(1), null]]);
+  assert.deepEqual(t.rows().map((r) => [r.task, r.due, r.priority]), [["Bean chili", day(1), null], ["Lemon pasta", day(0), null]]);
   assert.match(t.prompts[0].grammar!, /"3\. " words/);
   const s = await talk(spending(), [], ["1. Rent: 1200\n2. Train pass 45.50\n", "1. Food\n2. Travel\n"]);
   await s.button({ ask: "Add my bills", first: "Which?" }, "small", "rent 1200 and train pass 45.50");
-  assert.deepEqual(s.rows(), [{ what: "Rent", amount: 1200, category: "Food", date: day(0) }, { what: "Train pass", amount: 45.5, category: "Travel", date: day(0) }]);
+  assert.deepEqual(s.rows().reverse(), [{ what: "Rent", amount: 1200, category: "Food", date: day(0) }, { what: "Train pass", amount: 45.5, category: "Travel", date: day(0) }]);
 });
 
 test("who helps, and buttons that outlast a change of the design", async () => {
