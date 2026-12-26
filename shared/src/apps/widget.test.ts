@@ -73,6 +73,13 @@ test("the list: open ones first, pages for the rest", () => {
   }
   assert.equal(seen.size, 20);
   assert.ok(many.find("row").length > 0, "still something at the end");
+  // An iPhone's small and medium sizes: two entries at a time, and round to the start again.
+  const little = widget(tasks, { rows: { tasks: rows }, kept: {} }, env({ height: 146, typing: "keys" }));
+  assert.equal(little.find("row").length, 2);
+  little.tap("Further down the list");
+  assert.deepEqual(little.find("row").map((r) => r.title), ["Bread"]);
+  little.tap("Further down the list");
+  assert.equal(little.find("row")[0].title, "Cake");
 });
 
 test("an entry is added without leaving the widget, and the app stores it once", async () => {

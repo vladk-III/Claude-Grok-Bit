@@ -287,6 +287,14 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
     const each = (p: Part) => high[p.part];
     const fit = Math.floor(room / each(all[0] ?? { part: "row" }));
     if (all.length <= fit) return all.forEach(put);
+    const head = view.parts[0];
+    // Little room: one button beside the title, round and round, instead of a line of them.
+    if (small && fit > 0 && head.part === "head" && head.keys.length < 2 && place.screen !== "edit") {
+      const from = (place.from ?? 0) < all.length ? (place.from ?? 0) : 0;
+      all.slice(from, from + fit).forEach(put);
+      head.keys.unshift({ text: "Further down the list", icon: "down", act: `from:${from + fit < all.length ? from + fit : 0}`, look: "quiet" });
+      return;
+    }
     const n = Math.max(1, Math.floor((room - high.keys) / each(all[0])));
     const from = Math.min(place.from ?? 0, Math.max(0, Math.floor((all.length - 1) / n) * n));
     all.slice(from, from + n).forEach(put);
