@@ -117,7 +117,7 @@ still_home()
 assert items() == [("Apples", 4.5, False), ("Bread", 3, False)], "the app was running after all"
 
 press("Shopping", None)
-wait_for("the app, from its name", lambda: find(text="Your apps") or find(text="Back"), 60)
+wait_for("the app, from its name", lambda: find(text="Add to home screen"), 60)
 wait_for("all of it in the app's storage", lambda: items() == [("Apples", 6, False), ("Milk", 2.4, False)], 30)
 screenshot("widget-app")
 
