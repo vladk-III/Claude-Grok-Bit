@@ -141,6 +141,18 @@ interface ChainRun {
   asked: string;
 }
 
+/** What the latest message wants from the app builder: a new app, a change, an entry, or an answer from one. */
+function appRequest(view: ChatMessage[], access: AppAccess, mayRead: boolean) {
+  if (view[view.length - 1]?.role !== "user") return null;
+  const mine = access.store.list().filter((a) => mayRead || access.chatApps.includes(a.id));
+  // The app this chat was last about, if that wasn't long ago.
+  const recent = view.slice(-9, -1).reverse().find((m) => m.appId)?.appId;
+  return appAsk(view.filter((m) => m.text.trim()).map((m) => ({ role: m.role, text: m.text })), mine, mine.find((a) => a.id === recent));
+}
+
+/** Building an app is one agent's work with the app builder, not something to research or to plan for hours. */
+const forBuilder = (run: ChainRun, agent: Agent) => !!run.access && !!appRequest(run.history, run.access, run.access.home || !!agent.connectors?.includes("built"));
+
 /** The messages helpers write in the chat, and what they need to work. */
 function chainDesks(run: ChainRun) {
   const { req, providers, history, emit, signal, fetchImpl, options } = run;
@@ -218,6 +230,7 @@ async function chainCrew(given: ChainRun): Promise<void> {
   const note = needsNote(lines(history)) ? (cantSearch ? `*${cantSearch}*` : ALONE_NOTE) : null;
 
   try {
+    if (forBuilder(run, lead)) return void (await answer(lead));
     if (![...everyone].some((a) => isStepwise(providers.get(a.provider)))) {
       if (cantSearch) return void (await answer(lead, undefined, note));
       await runChain({
@@ -397,6 +410,7 @@ async function directorCrew(run: ChainRun): Promise<void> {
   const lines = (view: ChatMessage[]): ChatLine[] => view.filter((m) => m.text.trim()).map((m) => ({ role: m.role, text: m.text }));
 
   try {
+    if (!unattended && forBuilder(run, director)) return void (await answer(director));
     const goalNow = readTime(ask.request).rest;
     const saved = await savedMission(options.storage, history.map((m) => m.id), unattended ? goalNow : undefined);
     const answered = ask.answers !== undefined;
@@ -751,11 +765,8 @@ async function stepwiseTurn(
 
   // "Build me a spending tracker", "log 12 euros for lunch": the app builder does it with the model.
   if (apps && input.agent.id !== REVIEWER) {
-    const { store, chatApps } = apps.access;
-    const mine = store.list().filter((a) => apps.mayRead || chatApps.includes(a.id));
-    // The app this chat was last about, if that wasn't long ago.
-    const recent = view.slice(-9, -1).reverse().find((m) => m.appId)?.appId;
-    const ask = view[view.length - 1]?.role === "user" ? appAsk(chat, mine, mine.find((a) => a.id === recent)) : null;
+    const { store } = apps.access;
+    const ask = appRequest(view, apps.access, apps.mayRead);
     const system = input.system;
     if (ask?.do === "read" && apps.mayRead) {
       const each = Math.floor(((budget - system.length) * 0.5) / ask.app.tables.length);

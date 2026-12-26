@@ -31,6 +31,42 @@ test("requests to build are told apart from ones that only mention an app", () =
   for (const text of ["Write a story about an app", "What's the best budgeting app?", "Make a marketing plan for my app", "write an email about the website", "How do I build an app?", "Give me app ideas", "make a list of game ideas", "build muscle in 3 months", "Write a review of the app"]) assert.equal(ask(text), null, text);
 });
 
+test("build requests are found wherever they stand in the message", () => {
+  for (const text of [
+    "Create a to-do list widget", "Make a workout plan app", "I keep forgetting my pills. Build me a widget to track them.", "Build a simple, clean widget for my expenses",
+    "Hey Bit, make an app for my reading list", "Can you research good stretches and build an app to log them", "Build something that tracks my sleep",
+    "I was wondering if you could create a mood widget", "Work for 2 hours and build me a budgeting app", "Go ahead and build a meal plan widget",
+  ]) assert.equal(ask(text)?.do, "build", text);
+  for (const text of [
+    "Write a plan for an app", "Make a list of the best app ideas", "How do people make money and build an app business?", "I tried to build an app and make a website but failed. Any tips?",
+    "Make something to eat with eggs", "Research the best note taking apps", "Write an app review", "Give me a report on fitness app usage", "Tell me about widget design", "Just build it",
+  ]) assert.equal(ask(text), null, text);
+});
+
+test("'just build it' builds what was asked before, unless it is built already", () => {
+  const chat = [{ role: "user" as const, text: "Something to log my water every day" }, { role: "agent" as const, text: "Here is what I found…" }, { role: "user" as const, text: "No, just build the widget" }];
+  const a = appAsk(chat, []);
+  assert.equal(a?.do, "build");
+  assert.match(a!.request, /^Something to log my water/);
+  assert.equal(appAsk(chat, [spending()], spending())?.do, "change");
+});
+
+test("a helper chain and a director crew build the app instead of researching it", async () => {
+  for (const mode of ["chain", "director"] as const) {
+    const store = new MiniAppStore(memory());
+    const agents = ["Bit", "Researcher", "Skeptic"].map((name) => ({ ...blankAgent(name), name, provider: "p", webSearch: true }));
+    const events: RunEvent[] = [];
+    const local = { generate: async () => assert.fail("a known design needs no model") } as never;
+    const history: ChatMessage[] = [{ id: "u", role: "user", text: "Hi! I spend too much. Build me a spending tracker with categories and a monthly total", createdAt: 1 }];
+    const tools = { available: () => ["web" as const], run: async () => assert.fail("nothing to look up") as never };
+    await runCrew({ agents, providers: [{ id: "p", name: "L", kind: "local", baseUrl: "", apiKey: "" } as Provider], crew: { agentIds: agents.map((a) => a.id), mode, rounds: 1 }, history }, (e) => events.push(e), new AbortController().signal, (async () => assert.fail("no network")) as never, { local, apps: store, tools });
+    assert.deepEqual(events.filter((e) => e.type === "error"), [], mode);
+    assert.equal(store.list().length, 1, mode);
+    assert.equal(events.filter((e) => e.type === "app").length, 1, mode);
+    assert.equal(events.filter((e) => e.type === "turn_start").length, 1, mode);
+  }
+});
+
 test("everything the Apps screen sends is taken as a request to build", () => {
   for (const idea of [...APP_IDEAS.map((x) => x.ask), "a bookshelf", "tracks my plants", "an app that rolls dice", "make me something for recipes", "counts down to a list of birthdays"]) {
     assert.equal(ask(buildRequest(idea))?.do, "build", idea);

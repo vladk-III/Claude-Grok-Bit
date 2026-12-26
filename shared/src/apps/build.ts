@@ -14,7 +14,7 @@ import type { MiniAppStore } from "./store";
 export const APP_IDEAS: { icon: string; name: string; ask: string; words: RegExp; design: string }[] = [
   { icon: "💸", name: "Spending tracker", ask: "a spending tracker with categories and a monthly total", words: /spend|expens|budget|money|cost|bill/, design: "NAME: Spending\nTABLE expenses: what (text); amount (money); category (choice: Food/Home/Transport/Fun/Other); date (date)" },
   { icon: "🔥", name: "Habit tracker", ask: "a habit tracker where I log each habit I did today", words: /habit|streak|daily|routine|mood/, design: "NAME: Habits\nTABLE log: habit (choice: Exercise/Read/Water/Sleep early); date (date); note (text)" },
-  { icon: "🏋️", name: "Workout log", ask: "a workout log with exercise, sets, reps, weight and a progress chart", words: /workout|gym|exercise|fitness|lift|run|training/, design: "NAME: Workouts\nTABLE workouts: exercise (text); sets (number); reps (number); weight (number); date (date)" },
+  { icon: "🏋️", name: "Workout log", ask: "a workout log with exercise, sets, reps, weight and a progress chart", words: /workout|stretch|yoga|gym|exercise|fitness|lift|run|training/, design: "NAME: Workouts\nTABLE workouts: exercise (text); sets (number); reps (number); weight (number); date (date)" },
   { icon: "🛒", name: "Shopping list", ask: "a shopping list app with quantities and things to tick off", words: /shop|grocer|buy|pack/, design: "NAME: Shopping\nTABLE items: item (text); quantity (number); shop (text); bought (yes/no)" },
   { icon: "✅", name: "Task board", ask: "a task app with due dates and priorities", words: /task|to-?do|chore|project|homework|assignment/, design: "NAME: Tasks\nTABLE tasks: task (text); due (date); priority (choice: High/Medium/Low); done (yes/no)" },
   { icon: "🎓", name: "Study timer", ask: "a study timer that saves minutes per subject", words: /study|focus|timer|time|hours|practice|pomodoro/, design: "NAME: Study time\nTABLE sessions: subject (text); minutes (number); date (date)" },
@@ -31,9 +31,46 @@ export function buildRequest(idea: string): string {
 
 // ---- what the user asks for ---------------------------------------------------------
 
-const POLITE = /^\W*(?:(?:please|can you|could you|will you|would you|hey|hi|ok(?:ay)?|now|then|and|so|i(?:'d| would) (?:like|love) (?:you to|for you to)?|i (?:want|need) you to|i (?:want|need)|help me(?: to)?|let's)[, ]+)*/i;
+const POLITE =
+  /^\W*(?:(?:(?:hey|hi|ok(?:ay)?|yes|no|now|then|and|so|but|please|also|instead|just|actually|can you|could you|will you|would you|go ahead and|try to|i was (?:wondering|hoping) (?:if )?you (?:could|can|would)|i(?:'d| would) (?:like|love) (?:you to|for you to|to have)?|i (?:want|need) you to|i (?:want|need)(?: to (?:have|build|make|create))?|help me(?: to)?|let's|use the (?:whole )?(?:crew|team) to)\b|(?:hey |hi )?[\p{L}]+,(?= (?:please |can you |could you )?(?:build|make|create|design)\b))[, ]*)*/iu;
 const MAKE = "(?:build|make|create|design|code|develop|program|write|generate|set up|give me|get me)";
 const THING = "(?:app|application|tracker|website|web ?site|web ?page|web ?app|html(?: (?:page|site|file|app))?|widget|calculator|converter|dashboard|logger|game|timer|database|mini ?app)";
+const WORDS = "((?:[\\p{L}\\p{N}'’&/+-]+,? )";
+const BUILDS = [
+  new RegExp(`^build (?:me |us )?(?:an? |my )${WORDS}{0,4}?)(?:list|log|planner|board|journal|diary)\\b`, "u"),
+  new RegExp(`^${MAKE} (?:me |us |my \\w+ )?(?:an? |the |another |some |my |our )?(?:new )?${WORDS}{0,7}?)${THING}\\b(?! (?:ideas?|names?|logos?|icon|store|reviews?|usage|market|description|pitch|plan|script for))`, "u"),
+  /^(?:build|make|create|design) (?:me |us )?()(?:something|a tool|a page|a screen) (?:that|which|to|where i can|for) ?(?:help me )?(?:track|log|keep|show|count|calculat|record|remind|manag|organi[sz]|monitor|stor|sav)\w*\b/u,
+];
+/** "An app that…": only as the start of the whole message. */
+const WANTED = new RegExp(`^(?:an? )${WORDS}{0,5}?)${THING}\\b.*\\b(?:that|which|to|for|with|where)\\b`, "u");
+/** "Write a story about an app" is about one, not for one. */
+const ABOUT = /\b(about|of|for|like|on|explain\w*)\b/;
+/** Talk about building in general, or about what was tried before. */
+const NOT_NOW = /\b(tried|trying|learn\w*|used to|how to|they|he|she|people|companies|someone)\b/;
+const QUESTION = /^\W*(how|why|what|when|which|who|where|should|is|are|do|does|did)\b/;
+
+function buildIn(message: string): RegExpMatchArray | null {
+  const whole = message.replace(POLITE, "").toLowerCase();
+  const wanted = whole.match(WANTED);
+  if (wanted && !ABOUT.test(wanted[1])) return wanted;
+  // The request may come after a reason, or as the second of two wishes.
+  for (const sentence of message.split(/[.!?;:\n]+\s*/)) {
+    const lower = sentence.toLowerCase();
+    const parts = QUESTION.test(lower) || NOT_NOW.test(lower) ? [sentence] : [sentence, ...sentence.split(/,\s+|\s+(?:and|then|so|but)\s+/i).slice(1)];
+    for (const part of parts) {
+      const text = part.replace(POLITE, "").toLowerCase();
+      for (const re of BUILDS) {
+        const m = text.match(re);
+        if (m && !ABOUT.test(m[1])) return m;
+      }
+    }
+  }
+  return null;
+}
+
+/** "Just build it", "build the app", "turn that into a widget": what to build was said before. */
+const BUILD_IT = new RegExp(`^(?:(?:build|make|create|do) (?:it|this|that|the ${THING}|an? ${THING}|my ${THING})|(?:turn|make) (?:it|this|that) into (?:an? |my )?(?:[\\p{L}-]+ ){0,2}${THING})(?: (?:now|already|please|for me|instead|first|then))*\\W*$`, "u");
+const builtBefore = (text: string) => BUILD_IT.test(text.replace(POLITE, "").toLowerCase());
 
 export type AppKind = "data" | "calc" | "page";
 export type AppAsk =
@@ -49,15 +86,15 @@ export function appAsk(chat: ChatLine[], apps: MiniApp[], recent?: MiniApp): App
   const message = last.replace(POLITE, "");
   const lower = message.toLowerCase();
 
-  const build =
-    lower.match(/^build (?:me |us )?(?:an? |my )((?:[\p{L}\p{N}'’&/+-]+ ){0,4}?)(?:list|log|planner|board|journal|diary)\b/u) ??
-    lower.match(new RegExp(`^${MAKE} (?:me |us |my \\w+ )?(?:an? |the |another |some |my |our )?(?:new )?((?:[\\p{L}\\p{N}'’&/+-]+ ){0,7}?)${THING}\\b(?! (?:ideas?|names?|logos?|icon|store|review|description|pitch|plan|script for))`, "u")) ??
-    lower.match(new RegExp(`^(?:an? )((?:[\\p{L}\\p{N}'’&/+-]+ ){0,5}?)${THING}\\b.*\\b(?:that|which|to|for|with|where)\\b`, "u"));
-  // "Write a story about an app" is about one, not for one.
-  if (build && !/\b(about|of|for|like|plan|list|email|story|essay|post|article|review|name|slogan|summary|explain\w*)\b/.test(build[1])) {
-    const kind = /\b(calculator|converter)\b/.test(lower) && !/\b(save|history|log|track|keep)\b/.test(lower) ? "calc" : /\b(game|quiz|web ?site|web ?page|html|landing|drawing|animation|clock|piano|dice)\b/.test(lower) ? "page" : "data";
-    return { do: "build", kind, request: last };
+  const kindOf = (text: string): AppKind =>
+    /\b(calculator|converter)\b/.test(text) && !/\b(save|history|log|track|keep)\b/.test(text) ? "calc" : /\b(game|quiz|web ?site|web ?page|html|landing|drawing|animation|clock|piano|dice)\b/.test(text) ? "page" : "data";
+  if (builtBefore(last)) {
+    if (recent) return { do: "change", app: recent, request: last };
+    const earlier = chat.filter((m) => m.role === "user").slice(0, -1).map((m) => m.text.trim());
+    const idea = earlier.reverse().find((t) => !builtBefore(t) && t.split(/\s+/).length > 2);
+    if (idea) return { do: "build", kind: kindOf(`${idea} ${last}`.toLowerCase()), request: `${idea}\n${last}` };
   }
+  if (buildIn(last)) return { do: "build", kind: kindOf(lower), request: last };
 
   const named = apps.find((a) => {
     const n = a.name.toLowerCase().replace(/\b(app|tracker|log|list)\b/g, "").trim() || a.name.toLowerCase();
