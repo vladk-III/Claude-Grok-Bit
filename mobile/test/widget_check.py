@@ -4,7 +4,7 @@ checks that the app stores all of it, once, and that "today" starts again."""
 import sys
 import time
 
-from phone import PKG, close_app, find, install, launch, pin, save, saved, screenshot, shell, still_home, tap, wait_for
+from phone import PKG, clean_home, close_app, find, install, launch, pin, save, saved, screenshot, shell, still_home, tap, wait_for
 
 NOW = int(time.time() * 1000)
 APP = {
@@ -42,6 +42,7 @@ def show_widget():
 
 
 install(sys.argv[1])
+clean_home()
 close_app()
 save({"crewbit:apps": [APP], "crewbit:app:app_widget": {"rows": {"items": ROWS}, "kept": {}}})
 launch()

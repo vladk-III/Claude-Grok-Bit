@@ -165,6 +165,14 @@ def still_home():
     assert "MainActivity" not in top, f"the app was opened: {top}"
 
 
+def clean_home():
+    """An empty home screen: a widget left by an earlier check would be in the way."""
+    home = shell("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN").strip().splitlines()[-1].split("/")[0]
+    print(f"  clearing the home screen ({home}):", shell(f"pm clear {home}").strip(), flush=True)
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(5)
+
+
 def pin():
     tap(wait_for("the widget button", lambda: find(text="Add to home screen"), 40))
     time.sleep(4)

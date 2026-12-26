@@ -87,6 +87,7 @@ def say(text):
 
 
 install(sys.argv[1])
+clean_home()
 close_app()
 save({
     "crewbit:apps": [APP],
