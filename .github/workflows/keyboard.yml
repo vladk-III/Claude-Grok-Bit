@@ -70,6 +70,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: pip install pillow
+      # A slow start can bring up "System UI isn't responding" over the app; a crash of
+      # Crewbit still fails the checks, as they no longer find it.
       - name: Tap the message box and type
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -78,6 +80,7 @@ jobs:
           arch: x86_64
           profile: pixel_7_pro
           script: |
+            adb shell settings put global hide_error_dialogs 1
             python3 check/mobile/test/keyboard_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
             python3 check/mobile/test/app_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
             python3 check/mobile/test/talk_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
