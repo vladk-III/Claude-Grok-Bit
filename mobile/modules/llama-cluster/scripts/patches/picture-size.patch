@@ -1,0 +1,12 @@
+--- a/jni_wrapper.cpp	2026-12-26 18:00:35.632178069 +0000
++++ b/jni_wrapper.cpp	2026-12-26 18:00:35.620991936 +0000
+@@ -1011,6 +1011,9 @@
+     params.n_threads = (int)std::max<jlong>(1, n_threads);
+     params.print_timings = false;
+     params.warmup = false;  // skip a dummy encode at load time
++    // Crewbit patch: larger pictures are made smaller, as reading them takes a
++    // phone's processor minutes and leaves little of the context for the answer.
++    params.image_max_tokens = 768;
+ 
+     {
+         std::lock_guard<std::mutex> lock(g_load_log_mutex);
