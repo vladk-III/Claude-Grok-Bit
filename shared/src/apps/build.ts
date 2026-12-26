@@ -582,9 +582,11 @@ export async function performApp(ask: AppAsk, deps: BuildDeps): Promise<string |
   }
   if (ask.do === "use") {
     if (ask.timer) return useApp(app, store, { timer: ask.timer }, deps.onApp).catch((err: Error) => err.message);
-    const inputs = await readInputs(ask.request, app, short);
-    if (!inputs) return null;
-    await useApp(app, store, { inputs }, deps.onApp);
+    const read = await readInputs(ask.request, app, short);
+    if (!read) return null;
+    // Better to ask than to leave out a number and look right.
+    if (read.unclear.length > 0 && read.missing.length > 0) return `What is **${read.unclear[0]}** in **${app.name}**: ${read.missing.join(" or ")}? Say it again with that word, for example “${read.missing[0]} ${read.unclear[0]}”.`;
+    await useApp(app, store, { inputs: read.inputs }, deps.onApp);
     const now = calcNow(app, store);
     if (!now.inputs) return null;
     return `**${app.name}**, with ${Object.entries(now.inputs).map(([k, v]) => `${k} ${v}`).join(", ")}:\n\n${Object.entries(now.results).map(([k, v]) => `- ${k}: **${v ?? "–"}**`).join("\n")}`;
@@ -709,24 +711,43 @@ async function editEntries(ask: Extract<AppAsk, { do: "edit" }>, deps: BuildDeps
 }
 
 /** The calculator's inputs that the message gives. */
-async function readInputs(request: string, app: MiniApp, short: Short): Promise<Record<string, number> | null> {
+async function readInputs(request: string, app: MiniApp, short: Short): Promise<{ inputs: Record<string, number>; unclear: number[]; missing: string[] } | null> {
   const calc = partOf(app, "calc");
   if (!calc) return null;
+  // "4 people", "a bill of 80", "20%": no model needed, and small ones give one number to every input.
+  const out: Record<string, number> = {};
+  const digits = [...request.matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => ({ n: Number(m[0].replace(",", ".")), before: request.slice(0, m.index).toLowerCase(), after: request.slice(m.index! + m[0].length).toLowerCase(), used: false }));
+  const stems = (name: string) => (name.match(/[\p{L}]{3,}/gu) ?? []).map((w) => w.replace(/s$/, ""));
+  for (const { name } of calc.inputs) {
+    const own = stems(name).filter((w) => !calc.inputs.some((x) => x.name !== name && stems(x.name).includes(w)));
+    if (/percent|rate|%/.test(name)) own.push("%", "percent");
+    const hit = own.length > 0 && (digits.find((d) => !d.used && own.some((w) => d.after.trimStart().startsWith(w))) ?? digits.find((d) => !d.used && own.some((w) => new RegExp(`${w}\\p{L}*\\s*(?:is|was|are|of|=|:|to)?\\s*[^\\p{L}\\d]?$`, "u").test(d.before))));
+    if (hit) (out[name] = hit.n), (hit.used = true);
+  }
+  const money = calc.inputs.find((x) => out[x.name] === undefined && /\b(bill|price|cost|amount|total|salary|income|loan|money|budget|value|spend|sum)\b/.test(x.name));
+  const paid = digits.filter((d) => !d.used && (/[$€£¥₹]\s*$/.test(d.before) || /^\s*([$€£¥₹]|dollars?\b|bucks\b|euros?\b|pounds?\b)/.test(d.after)));
+  if (money && paid.length === 1) (out[money.name] = paid[0].n), (paid[0].used = true);
+  const result = () => {
+    const unclear = digits.filter((d) => !d.used).map((d) => d.n);
+    return Object.keys(out).length > 0 ? { inputs: out, unclear, missing: calc.inputs.map((x) => x.name).filter((n) => out[n] === undefined) } : null;
+  };
+  const open = digits.filter((d) => !d.used);
+  const missing = calc.inputs.filter((x) => out[x.name] === undefined);
+  if (open.length === 0 || missing.length === 0) return result();
   const reply = plain(
     await short(
-      `You fill in a calculator from the user's message. Write each input on its own line as "input: number". Write - for any input the message gives no number for; never work anything out or make something up.\nInputs: ${calc.inputs.map((x) => x.name).join(", ")}`,
+      `You fill in a calculator from the user's message. Write each input on its own line as "input: number". Write - for any input the message gives no number for; never work anything out or make something up. Answer in exactly this form:\n${calc.inputs.map((x) => `${x.name}: number or -`).join("\n")}`,
       `Message: ${request.slice(0, 1000)}`,
       `root ::= ${calc.inputs.map((x) => `"${x.name}: " value "\\n"`).join(" ")}\nvalue ::= "-" | [0-9]{1,9} ("." [0-9]{1,3})?\n`,
       150,
     ),
   );
-  const digits = (request.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(",", ".")));
-  const out: Record<string, number> = {};
-  for (const { name } of calc.inputs) {
-    const n = Number(reply.split("\n").find((l) => l.toLowerCase().startsWith(`${name}:`))?.slice(name.length + 1).trim() || NaN);
-    if (digits.includes(n)) out[name] = n;
+  for (const { name } of missing) {
+    const n = Number(reply.split("\n").find((l) => l.toLowerCase().startsWith(`${name}:`))?.slice(name.length + 1).replace(/[^\d.]/g, "") || NaN);
+    const hit = open.find((d) => !d.used && d.n === n);
+    if (hit) (out[name] = n), (hit.used = true);
   }
-  return Object.keys(out).length > 0 ? out : null;
+  return result();
 }
 
 type Short = (system: string, prompt: string, grammar: string, maxTokens: number, temperature?: number) => Promise<string>;
@@ -873,7 +894,7 @@ async function readEntry(request: string, t: AppTable, short: Short): Promise<Re
   const grammar = `root ::= ${t.fields.map((f) => `"${f.name}: " ${value(f)} "\\n"`).join(" ")}\nnum ::= "-"? [0-9]{1,9} ("." [0-9]{1,3})?\nday ::= [0-9]{4} "-" [0-9]{2} "-" [0-9]{2}\nwords ::= [^\\n-] [^\\n]{0,150}\n`;
   const reply = plain(
     await short(
-      `You fill in one entry of the user's app from their message. Write each field on its own line as "field: value". Write - for anything the message doesn't say; never make something up. Today is ${localDate()}.\nFields: ${describeTable(t)}`,
+      `You fill in one entry of the user's app from their message. Write each field on its own line as "field: value". Write - for anything the message doesn't say; never make something up. Today is ${localDate()}.\nFields: ${describeTable(t)}\nAnswer in exactly this form:\n${t.fields.map((f) => `${f.name}: ${f.type === "yesno" ? "yes or no" : "value or -"}`).join("\n")}`,
       `Message: ${request.slice(0, 1000)}`,
       grammar,
       200,
@@ -894,7 +915,10 @@ async function readEntry(request: string, t: AppTable, short: Short): Promise<Re
     if (isNumeric(f)) {
       const n = Number(raw.replace(/[^\d.-]/g, ""));
       if (digits.includes(Math.abs(n))) (out[f.name] = n), real++;
-    } else if (f.type === "yesno") out[f.name] = /^y/i.test(raw);
+    } else if (f.type === "yesno") {
+      // Small models say yes to anything: only when the message mentions it.
+      out[f.name] = /^y/i.test(raw) && (f.name.match(/\p{L}{3,}/gu) ?? []).some((w) => request.toLowerCase().includes(w.slice(0, Math.max(3, w.length - 2))));
+    }
     else if (f.type === "choice") {
       const hit = f.options!.find((o) => o.toLowerCase() === raw.toLowerCase());
       if (hit) out[f.name] = hit;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseFormula } from "./formula";
-import { APP_IDEAS, APP_TOOLS, appAsk, appToolsFor, appToolTarget, buildRequest, readDesign, runAppTool, withoutDerived, tableText, type AppAccess } from "./build";
+import { performApp, APP_IDEAS, APP_TOOLS, appAsk, appToolsFor, appToolTarget, buildRequest, readDesign, runAppTool, withoutDerived, tableText, type AppAccess } from "./build";
 import { coerce, makeApp, possibleWidgets, type MiniApp } from "./spec";
 import { MiniAppStore } from "./store";
 import { appPage } from "./page";
@@ -392,4 +392,21 @@ test("agents with tools work apps by entry id, and only see what they may", asyn
   assert.equal(names(false).some((n) => ["app_update", "app_delete", "app_use", "app_data", "app_home_screen"].includes(n)), false);
   assert.equal(names(true).includes("app_delete"), true);
   assert.ok(APP_TOOLS.find((t) => t.name === "app_delete")!.confirm, "deleting asks first");
+});
+
+test("numbers that say what they are go to the calculator without the model, each to one input", async () => {
+  const store = new MiniAppStore(memory());
+  const tip = makeApp({ name: "Tip calculator", widgets: [{ kind: "calc", inputs: [{ name: "bill", value: 50 }, { name: "tip percent", value: 15 }, { name: "people", value: 2 }], results: [{ name: "each", formula: "bill * (1 + tip percent / 100) / people" }] }] }).app;
+  const read = async (text: string, reply = "") => {
+    await store.save(tip);
+    for (const k of Object.keys(store.dataOf(tip.id).kept)) await store.handle(tip.id, { op: "keep", key: k, value: null });
+    const x = ask(text, [tip], tip)!;
+    await performApp(x as never, { access: { store, chatApps: [], home: true }, generate: async () => reply, noThink: false, contextTokens: 8000, onApp: () => {} } as never);
+    return Object.fromEntries(Object.entries(store.dataOf(tip.id).kept).map(([k, v]) => [k.slice(5), v]));
+  };
+  assert.deepEqual(await read("and with 20 percent?", "bill: 20\ntip percent: 20\npeople: 20"), { "tip percent": "20" });
+  assert.deepEqual(await read("What's the tip on 80 dollars split by 4 people?", "bill: 80\ntip percent: -\npeople: 4.0"), { bill: "80", people: "4" });
+  assert.deepEqual(await read("80 dollars split by 4 people", "input: 80"), { bill: "80", people: "4" });
+  assert.deepEqual(await read("4 people and 70", "nonsense"), {}, "asks what 70 is rather than leaving it out");
+  assert.deepEqual(await read("a bill of $132.50, 18% and 3 people"), { bill: "132.5", "tip percent": "18", people: "3" });
 });
