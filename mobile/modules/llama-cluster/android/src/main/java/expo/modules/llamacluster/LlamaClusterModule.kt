@@ -108,7 +108,8 @@ class LlamaClusterModule : Module() {
 
         // ── Model ─────────────────────────────────────────────────────────
 
-        AsyncFunction("loadModel") { path: String, contextSize: Int, promise: Promise ->
+        /** [eyes]: the vision file of a model that can see pictures, or null. */
+        AsyncFunction("loadModel") { path: String, contextSize: Int, eyes: String?, promise: Promise ->
             if (!ensureNative()) {
                 promise.reject("ENGINE_UNAVAILABLE", "On-device engine didn't load: $nativeError", null)
                 return@AsyncFunction
@@ -124,6 +125,13 @@ class LlamaClusterModule : Module() {
                     WifiAwake.pinging(hosts) {
                         Native.nativeLoadModel(path, ClusterNative.fastCoreCount().toLong(), contextSize.toLong(), 0L) { p ->
                             sendEvent("onLoadProgress", mapOf("progress" to p))
+                        }
+                    }
+                    if (eyes != null) {
+                        val problem = Native.nativeLoadMmproj(eyes, ClusterNative.fastCoreCount().toLong())
+                        if (problem != null) {
+                            Native.nativeFreeModel()
+                            throw IllegalStateException(problem)
                         }
                     }
                     loadedPath = path
@@ -147,9 +155,10 @@ class LlamaClusterModule : Module() {
 
         /**
          * Streams a reply: each token arrives as an "onToken" event tagged with
-         * [requestId]; the promise resolves when generation ends.
+         * [requestId]; the promise resolves when generation ends. [picture] is the
+         * path of an image; its place in the messages is marked with <__media__>.
          */
-        AsyncFunction("generate") { requestId: String, messages: List<Map<String, String>>, maxTokens: Int, temperature: Double, grammar: String?, promise: Promise ->
+        AsyncFunction("generate") { requestId: String, messages: List<Map<String, String>>, maxTokens: Int, temperature: Double, grammar: String?, picture: String?, promise: Promise ->
             val path = loadedPath
             if (path == null) {
                 promise.reject("NOT_LOADED", "No model is loaded", null)
@@ -173,7 +182,7 @@ class LlamaClusterModule : Module() {
                     // Android takes cores away when the screen locks; more threads than cores is very slow.
                     WifiAwake.pinging(loadedHosts, { ClusterNative.nativeSetModelThreads(ClusterNative.fastCoreCount()) }) {
                         Native.nativeGenerate(
-                            prompt, null, maxTokens.toLong(), temperature,
+                            prompt, picture, maxTokens.toLong(), temperature,
                             0.9, 40L, 0.05, 1.0, 1.1, 0.0, 0.0, 64L, 0L, 5.0, 0.1, -1L, false
                         ) { token -> sendEvent("onToken", mapOf("id" to requestId, "text" to token)) }
                     }

@@ -3,7 +3,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FS from "expo-file-system/legacy";
 import { thinkSplitter, type LocalRuntime } from "@crewbit/shared";
-import { llama } from "../../modules/llama-cluster";
+import { llama, PICTURE_MARK } from "../../modules/llama-cluster";
 import { applyClusterForLoad } from "./cluster";
 
 const HF = "https://huggingface.co";
@@ -15,8 +15,11 @@ export interface GgufModel {
   /** File name; also the agent's model id. */
   file: string;
   repo: string;
+  /** With the vision file, if it has one. */
   sizeBytes: number;
   downloadedAt: number;
+  /** The file it needs to see pictures. */
+  eyes?: string;
 }
 
 export interface GgufChoice {
@@ -24,6 +27,8 @@ export interface GgufChoice {
   file: string;
   sizeBytes: number;
   note: string;
+  /** The file it needs to see pictures, kept under a name of its own. */
+  eyes?: { file: string; sizeBytes: number; as: string };
   /** Needs more memory than most single phones: use a cluster. */
   cluster?: boolean;
 }
@@ -39,6 +44,15 @@ export const SUGGESTED_GGUF: GgufChoice[] = [
   { repo: "bartowski/Meta-Llama-3.1-8B-Instruct-GGUF", file: "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf", sizeBytes: 4.92e9, note: "Cluster of 2+ phones", cluster: true },
   { repo: "unsloth/Qwen3-14B-GGUF", file: "Qwen3-14B-Q4_K_M.gguf", sizeBytes: 9.0e9, note: "Cluster of 3+ phones", cluster: true },
 ];
+
+/** Describes pictures to the crew's other models, and can chat too. */
+export const PICTURE_READER: GgufChoice = {
+  repo: "Qwen/Qwen3-VL-2B-Instruct-GGUF",
+  file: "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+  sizeBytes: 1107409952,
+  eyes: { file: "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf", sizeBytes: 445053216, as: "mmproj-Qwen3VL-2B-Instruct-Q4_K_M.gguf" },
+  note: "Lets your agents see pictures, on this phone",
+};
 
 const modelsDir = () => `${FS.documentDirectory}models/`;
 export const modelPath = (file: string) => `${modelsDir()}${file}`;
@@ -89,29 +103,33 @@ export async function ggufFiles(repo: string): Promise<{ file: string; sizeBytes
 let active: FS.DownloadResumable | null = null;
 
 export async function downloadGguf(
-  choice: { repo: string; file: string; sizeBytes: number },
+  choice: Pick<GgufChoice, "repo" | "file" | "sizeBytes" | "eyes">,
   onProgress: (fraction: number) => void,
 ): Promise<void> {
   await FS.makeDirectoryAsync(modelsDir(), { intermediates: true }).catch(() => {});
+  const total = choice.sizeBytes + (choice.eyes?.sizeBytes ?? 0);
   const free = await freeDiskBytes();
-  if (free !== null && free < choice.sizeBytes * 1.05) {
-    throw new Error(`Not enough storage: ${(choice.sizeBytes / 1e9).toFixed(1)} GB needed, ${(free / 1e9).toFixed(1)} GB free.`);
+  if (free !== null && free < total * 1.05) {
+    throw new Error(`Not enough storage: ${(total / 1e9).toFixed(1)} GB needed, ${(free / 1e9).toFixed(1)} GB free.`);
   }
-  const url = `${HF}/${choice.repo}/resolve/main/${encodeURIComponent(choice.file)}`;
-  active = FS.createDownloadResumable(url, modelPath(choice.file), {}, (p) => {
-    if (p.totalBytesExpectedToWrite > 0) onProgress(p.totalBytesWritten / p.totalBytesExpectedToWrite);
-  });
+  const parts = [...(choice.eyes ? [choice.eyes] : []), { file: choice.file, sizeBytes: choice.sizeBytes, as: choice.file }];
+  let done = 0;
   try {
-    const result = await active.downloadAsync();
-    if (!result || result.status >= 400) throw new Error(`Download failed (${result?.status ?? "cancelled"})`);
+    for (const part of parts) {
+      const url = `${HF}/${choice.repo}/resolve/main/${encodeURIComponent(part.file)}`;
+      active = FS.createDownloadResumable(url, modelPath(part.as), {}, (p) => onProgress(Math.min(1, (done + p.totalBytesWritten) / total)));
+      const result = await active.downloadAsync();
+      if (!result || result.status >= 400) throw new Error(`Download failed (${result?.status ?? "cancelled"})`);
+      done += part.sizeBytes;
+    }
   } catch (err) {
-    await FS.deleteAsync(modelPath(choice.file), { idempotent: true });
+    for (const part of parts) await FS.deleteAsync(modelPath(part.as), { idempotent: true });
     throw err;
   } finally {
     active = null;
   }
   const list = (await downloadedGguf()).filter((m) => m.file !== choice.file);
-  await saveRegistry([...list, { file: choice.file, repo: choice.repo, sizeBytes: choice.sizeBytes, downloadedAt: Date.now() }]);
+  await saveRegistry([...list, { file: choice.file, repo: choice.repo, sizeBytes: total, downloadedAt: Date.now(), ...(choice.eyes && { eyes: choice.eyes.as }) }]);
 }
 
 export async function cancelDownload() {
@@ -120,8 +138,11 @@ export async function cancelDownload() {
 
 export async function deleteGguf(file: string) {
   if (llama?.loadedModel() === nativePath(file)) await llama.unloadModel();
+  const list = await downloadedGguf();
+  const eyes = list.find((m) => m.file === file)?.eyes;
+  if (eyes) await FS.deleteAsync(modelPath(eyes), { idempotent: true });
   await FS.deleteAsync(modelPath(file), { idempotent: true });
-  await saveRegistry((await downloadedGguf()).filter((m) => m.file !== file));
+  await saveRegistry(list.filter((m) => m.file !== file));
 }
 
 /** Deletes every model file, including ones left by unfinished downloads. */
@@ -153,15 +174,18 @@ let counter = 0;
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Loads `file` (with the current cluster settings) unless it's already loaded. */
-export async function ensureLoaded(file: string, onProgress?: (p: number) => void, onStatus?: (text: string) => void): Promise<void> {
+export async function ensureLoaded(file: string, onProgress?: (p: number) => void, onStatus?: (text: string) => void, eyes?: string): Promise<void> {
   if (!llama) throw new Error("On-device models need the Crewbit Android app.");
   const path = nativePath(file);
   const size = (await downloadedGguf()).find((m) => m.file === file)?.sizeBytes;
-  const clusterKey = await applyClusterForLoad(size, onStatus);
+  // The picture reader is small and stays on this phone. It has a key of its own,
+  // so that chatting with the same model afterwards uses the helpers again.
+  if (eyes) await llama.setCluster([], [], 1);
+  const clusterKey = eyes ? "eyes" : await applyClusterForLoad(size, onStatus);
   if (llama.loadedModel() === path && clusterKey === loadedClusterKey) return;
   const sub = onProgress ? llama.addListener("onLoadProgress", (e) => onProgress(e.progress)) : null;
   try {
-    await llama.loadModel(path, CONTEXT_SIZE);
+    await llama.loadModel(path, CONTEXT_SIZE, eyes ? nativePath(eyes) : null);
     loadedClusterKey = clusterKey;
   } finally {
     sub?.remove();
@@ -169,12 +193,71 @@ export async function ensureLoaded(file: string, onProgress?: (p: number) => voi
 }
 let loadedClusterKey = "";
 
+/** Runs one reply after the ones before it. */
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const next = queue.then(run, run);
+  queue = next.catch(() => {});
+  return next;
+}
+
+/** Loads a model, telling how far it is. */
+async function load(m: GgufModel, onStatus?: (text: string) => void, withEyes = false) {
+  let told = false;
+  let loading = -1;
+  const status = (text: string) => {
+    told = true;
+    onStatus?.(text);
+  };
+  await ensureLoaded(
+    m.file,
+    (p) => {
+      const percent = Math.floor(p * 20) * 5;
+      if (percent !== loading) status(`Loading ${withEyes ? "the picture reader" : "the model"} ${(loading = percent)}%`);
+    },
+    status,
+    withEyes ? m.eyes : undefined,
+  );
+  return told;
+}
+
 export function createNativeLocalRuntime(): LocalRuntime {
+  const reader = async () => (await downloadedGguf()).find((m) => m.eyes);
   return {
     contextTokens: CONTEXT_SIZE,
     grammar: true,
+    canLook: async () => !!(await reader()),
+    look: ({ picture, system, prompt, signal, onStatus }) =>
+      inTurn(async () => {
+        const engine = llama;
+        const model = await reader();
+        if (!engine || !model) throw new Error("The picture reader isn't on this phone. Get it under Local AI.");
+        if (signal.aborted) throw new Error("Stopped.");
+        const file = `${FS.cacheDirectory}look-${Date.now()}.jpg`;
+        const id = `l${counter++}`;
+        let said = "";
+        const stop = () => engine.stop();
+        const sub = engine.addListener("onToken", (e) => {
+          if (e.id === id) said += e.text;
+        });
+        signal.addEventListener("abort", stop);
+        try {
+          await FS.writeAsStringAsync(file, picture, { encoding: FS.EncodingType.Base64 });
+          if (await load(model, onStatus, true)) onStatus?.("Looking at the picture");
+          if (signal.aborted) throw new Error("Stopped.");
+          const messages = [
+            { role: "system", content: system },
+            { role: "user", content: `${PICTURE_MARK}\n${prompt.replaceAll(PICTURE_MARK, "")}` },
+          ];
+          await engine.generate(id, messages, 600, 0.2, null, file.replace(/^file:\/\//, ""));
+          return said;
+        } finally {
+          sub.remove();
+          signal.removeEventListener("abort", stop);
+          await FS.deleteAsync(file, { idempotent: true });
+        }
+      }),
     generate({ model, messages, signal, onText, onThinking, onStatus, maxTokens, temperature, grammar }) {
-      const run = async () => {
+      return inTurn(async () => {
         const engine = llama;
         if (!engine) throw new Error("On-device models need the Crewbit Android app.");
         const entry = (await downloadedGguf()).find((m) => m.file === model);
@@ -185,21 +268,7 @@ export function createNativeLocalRuntime(): LocalRuntime {
         }
         for (let attempt = 1; ; attempt++) {
           let said = false;
-          let told = false;
-          const status = (text: string) => {
-            told = true;
-            onStatus?.(text);
-          };
-          let loading = -1;
-          await ensureLoaded(
-            entry.file,
-            (p) => {
-              const percent = Math.floor(p * 20) * 5;
-              if (percent !== loading) status(`Loading the model ${(loading = percent)}%`);
-            },
-            status,
-          );
-          if (told) onStatus?.("Thinking");
+          if (await load(entry, onStatus)) onStatus?.("Thinking");
           const id = `g${counter++}`;
           const feed = thinkSplitter(onText, onThinking);
           const sub = engine.addListener("onToken", (e) => {
@@ -210,7 +279,7 @@ export function createNativeLocalRuntime(): LocalRuntime {
           const stop = () => engine.stop();
           signal.addEventListener("abort", stop);
           try {
-            return await engine.generate(id, messages, maxTokens ?? 1024, temperature ?? 0.7, grammar ?? null);
+            return await engine.generate(id, messages, maxTokens ?? 1024, temperature ?? 0.7, grammar ?? null, null);
           } catch (err) {
             // A helper left before the first word: carry on with the ones still there.
             const lostHelper = engine.loadedModel() === null;
@@ -220,10 +289,7 @@ export function createNativeLocalRuntime(): LocalRuntime {
             signal.removeEventListener("abort", stop);
           }
         }
-      };
-      const next = queue.then(run, run);
-      queue = next.catch(() => {});
-      return next;
+      });
     },
   };
 }

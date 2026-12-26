@@ -24,7 +24,7 @@ export interface ComputerStatus {
   modelsDir: string;
   share: boolean;
   helpers: ComputerHelperPhone[];
-  models: { file: string; sizeBytes: number }[];
+  models: { file: string; sizeBytes: number; vision?: boolean }[];
   download: { file: string; active: boolean; doneBytes: number; totalBytes: number; error: string } | null;
   engine: {
     state: "idle" | "loading" | "ready" | "error";
@@ -111,7 +111,18 @@ export interface ModelChoice {
   /** Rough size to show before asking Hugging Face. */
   about: number;
   note: string;
+  /** The second file a model needs to see pictures. */
+  eyes?: string;
 }
+
+/** Describes pictures to the crew's other models, and can chat too. */
+export const PICTURE_READER: ModelChoice = {
+  repo: "Qwen/Qwen3-VL-2B-Instruct-GGUF",
+  file: "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+  eyes: "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+  about: 1.55e9,
+  note: "Lets your agents see pictures, on this computer",
+};
 
 export const COMPUTER_MODELS: ModelChoice[] = [
   { repo: "unsloth/Qwen3-4B-GGUF", file: "Qwen3-4B-Q4_K_M.gguf", about: 2.5e9, note: "Quick; good for trying it out" },
@@ -129,13 +140,17 @@ export async function searchModels(query: string): Promise<string[]> {
 }
 
 /** A repo's best single file for home use (Q4_K_M: small with little loss), or the named one, with its exact size. */
-export async function modelFile(repo: string, name?: string): Promise<{ repo: string; file: string; sizeBytes: number }> {
+export async function modelFile(repo: string, name?: string, eyes?: string): Promise<{ repo: string; file: string; sizeBytes: number; eyes?: string; eyesBytes?: number }> {
   const res = await fetch(`${HF}/api/models/${repo}/tree/main`);
   if (!res.ok) throw new Error(`Hugging Face didn't list this model's files (${res.status}).`);
-  const files = ((await res.json()) as { path: string; size: number; lfs?: { size: number } }[])
+  const listed = (await res.json()) as { path: string; size: number; lfs?: { size: number } }[];
+  const files = listed
     .filter((f) => /^[^/]+\.gguf$/.test(f.path) && !/mmproj|-of-\d+/i.test(f.path))
     .map((f) => ({ repo, file: f.path, sizeBytes: f.lfs?.size ?? f.size }));
   const best = files.find((f) => f.file === name) ?? files.find((f) => /Q4_K_M/i.test(f.file)) ?? files.find((f) => /Q4/i.test(f.file)) ?? files[0];
   if (!best) throw new Error("This model has no file that works here.");
-  return best;
+  if (!eyes) return best;
+  const second = listed.find((f) => f.path === eyes);
+  if (!second) throw new Error("This model's file for pictures isn't on Hugging Face any more.");
+  return { ...best, eyes, eyesBytes: second.lfs?.size ?? second.size };
 }

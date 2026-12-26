@@ -1,3 +1,4 @@
+import { pictures } from "./pictures";
 import { useEffect, useMemo } from "react";
 import type { FetchLike } from "@crewbit/shared";
 import { useCrewbit, type KeyValueStorage } from "@crewbit/shared/react";
@@ -36,7 +37,7 @@ export default function App() {
 function Main() {
   const { host } = useConnectors();
   const runOptions = useMemo(() => ({ tools: host, local: createLocalRuntime() }), [host]);
-  const app = useCrewbit({ storage, fetch: browserFetch, defaultRunMode: "direct", runOptions });
+  const app = useCrewbit({ storage, fetch: browserFetch, defaultRunMode: "direct", runOptions, pictures });
   const isPhone = useIsPhone();
   const { syncNow, github } = app;
 

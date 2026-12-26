@@ -10,6 +10,7 @@ import { addLocalAgent, ensureLocalProvider } from "../local/agent";
 import { endpointOf, skippedHelpers, splitSummary } from "../local/cluster";
 import {
   LOCAL_PROVIDER_ID,
+  PICTURE_READER,
   SUGGESTED_GGUF,
   cancelDownload,
   deleteAllGguf,
@@ -115,14 +116,14 @@ function Models({ app }: { app: CrewbitState }) {
     void reload();
   }, [reload]);
 
-  const download = async (choice: { repo: string; file: string; sizeBytes: number }) => {
+  const download = async (choice: Pick<GgufChoice, "repo" | "file" | "sizeBytes" | "eyes">) => {
     if (busy) return;
     setStatus("");
     setBusy({ file: choice.file, progress: 0 });
     try {
       await downloadGguf(choice, (p) => setBusy({ file: choice.file, progress: p }));
       ensureLocalProvider(app);
-      setStatus(`✓ ${choice.file} downloaded. Tap "New agent" to chat with it.`);
+      setStatus(choice.eyes ? "✓ Your agents can see pictures now. Tap + next to the message box to add one." : `✓ ${choice.file} downloaded. Tap "New agent" to chat with it.`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setStatus(/cancel/i.test(msg) ? "Download cancelled." : msg);
@@ -207,10 +208,10 @@ function Models({ app }: { app: CrewbitState }) {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: t.text }} numberOfLines={1}>
-              {c.file.replace(/\.gguf$/i, "")}
+              {c.file === PICTURE_READER.file ? "Picture reader (Qwen3-VL 2B)" : c.file.replace(/\.gguf$/i, "")}
             </Text>
             <Note color={c.cluster ? t.accent : undefined}>
-              {gb(c.sizeBytes)}
+              {gb(c.sizeBytes + ("eyes" in c && c.eyes ? c.eyes.sizeBytes : 0))}
               {"note" in c && c.note ? ` · ${c.note}` : ""}
               {tooBig ? " · may not fit this phone's memory" : ""}
             </Note>
@@ -248,6 +249,8 @@ function Models({ app }: { app: CrewbitState }) {
         <Button title={`Delete all models (${gb(used)})`} kind="danger" onPress={confirmDeleteAll} />
       )}
 
+      <Text style={{ color: t.text, fontWeight: "600", marginTop: 4 }}>For pictures</Text>
+      {choiceRow(PICTURE_READER)}
       <Text style={{ color: t.text, fontWeight: "600", marginTop: 4 }}>Suggested</Text>
       {SUGGESTED_GGUF.map(choiceRow)}
       {busy && <Button title="Cancel download" kind="danger" onPress={() => void cancelDownload()} />}

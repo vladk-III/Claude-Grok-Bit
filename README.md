@@ -194,6 +194,30 @@ or local addresses, and are told never to put your private data (texts, emails, 
 search. Search keys stay on the device, like your AI keys. For the optional server, set
 `TAVILY_API_KEY`, `SERPER_API_KEY`, `BRAVE_API_KEY`, `OPENALEX_API_KEY`, `FINNHUB_API_KEY` or `X_BEARER_TOKEN` in `.env`.
 
+## Pictures, voice and the context bar
+
+**Pictures.** Tap **+** in the message box to take a photo or pick a picture (on the web also paste or drop one), up to
+four per message. They are made smaller, lose their location data, and stay on the device: GitHub sync and backups don't
+include them, so on another device the chat shows a placeholder.
+
+- Online agents that can see (Claude, GPT, Gemini and others) are sent the picture itself.
+- Small models can't see. For them a **picture reader** describes the picture first, text included, and the agents work
+  from that. Get it once (1.6 GB) under **Local AI → For pictures** on Android, or under **This computer** on a computer (needs Crewbit Helper 1.3).
+  Under your message, *What your agents were told about the picture* shows its words, so you can spot a mistake. If you
+  don't have it, an online agent in the same crew describes the picture instead; nothing goes to an agent outside the crew.
+- Models that run inside the browser can't use a picture reader.
+
+A small model can misread a picture, so check numbers that matter. The description is part of the chat, so it is synced.
+
+**Voice.** Tap the microphone and talk. The words appear in the message box, where you can change them before sending.
+On the phone app speech is recognized on the phone itself if your language is there; Android can download it. If it
+can only be done online, Crewbit asks first, because the sound then goes to the phone's or browser's speech service.
+Firefox has no speech recognition, so there is no microphone there.
+
+**Context left.** The bar above the message box shows how much more of the chat the agent with the least room can read
+at once. Tap it for the numbers. They are estimates. When it's full, small models get a summary of older messages; with an online
+model, start a new chat.
+
 ## Memory
 
 Crewbit remembers what matters to you, across chats:

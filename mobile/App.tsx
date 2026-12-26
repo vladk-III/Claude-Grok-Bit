@@ -13,6 +13,7 @@ import { RoutinesScreen } from "./src/screens/RoutinesScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { backgroundAgents } from "./modules/background-agents";
 import { catchUp, chatWatcher, scheduleRoutines, setReportListener } from "./src/background";
+import { pictures } from "./src/pictures";
 import { localRuntime, storage, streamingFetch } from "./src/runtime";
 import { accounts, createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
 import { useHomeWidgets } from "./src/homeWidgets";
@@ -75,6 +76,7 @@ function Main() {
     runOptions,
     watcher: chatWatcher,
     storage,
+    pictures,
     fetch: streamingFetch,
     defaultRunMode: "direct",
     defaultServerUrl: process.env.EXPO_PUBLIC_CREWBIT_SERVER_URL ?? "",

@@ -60,7 +60,15 @@ export async function anthropicTurn(input: TurnInput): Promise<TurnResult> {
     model: agent.model,
     max_tokens: 32000,
     system: input.system,
-    messages: input.messages.map((m) => ({ role: m.role, content: m.content })),
+    messages: input.messages.map((m) => ({
+      role: m.role,
+      content: m.pictures
+        ? [
+            ...m.pictures.map((data) => ({ type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data } })),
+            { type: "text" as const, text: m.content },
+          ]
+        : m.content,
+    })),
     // Cache the system prompt + history prefix across turns.
     cache_control: { type: "ephemeral" },
     ...(ADAPTIVE_MODELS.has(agent.model) && {

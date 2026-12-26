@@ -13,12 +13,15 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { REVIEW_START, connectorOffer, connectorsFor, outlineOf, providerNeedsKey, withConnector, type Agent, type ChatMessage, type IconName, type MiniApp } from "@crewbit/shared";
-import type { CrewbitState } from "@crewbit/shared/react";
+import { MAX_ATTACHED, type CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";
 import { requestCalendar, requestTexts } from "../connectors";
 import { Markdown } from "../Markdown";
 import type { Nav } from "../nav";
+import { newPictures, pendingPictures } from "../pictures";
+import { useVoice } from "../voice";
 import { MemoryCard } from "./Memory";
+import { ContextBar, PictureView } from "./Pictures";
 import { Appear, Avatar, Button, Icon, IconButton, Press, styles, useTheme, type Theme, IconText, Glyph } from "../ui";
 
 export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: CrewbitState; nav: Nav; connectors: ConnectorsHandle; onOpenSettings: () => void }) {
@@ -88,8 +91,22 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
   };
   const approval = app.approvals[0];
 
+  const voice = useVoice(draft, setDraft, app.showError);
+  const [adding, setAdding] = useState(false);
+  const addPictures = async (get: Promise<{ data: string; width: number; height: number }[]>) => {
+    setAdding(false);
+    try {
+      for (const p of await get) await app.attach(p);
+    } catch (err) {
+      app.showError(err instanceof Error ? err.message : "The picture couldn't be opened.");
+    }
+  };
+  useEffect(() => void addPictures(pendingPictures()), []);
+  const ready = draft.trim() !== "" || app.attached.length > 0;
+
   const submit = () => {
-    if (!draft.trim() || app.running) return;
+    if (!ready || app.running) return;
+    voice.drop();
     // Nobody to answer yet: set that up first, then come back to this message.
     if (!crew) return nav.go("crews", { kind: "new-crew", draft });
     follow.current = true;
@@ -174,6 +191,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
         renderItem={({ item, index }) => (
           <Bubble
             t={t}
+            app={app}
             message={item}
             agent={item.agentId ? agentsById.get(item.agentId) : undefined}
             streaming={app.running && index > lastUserIndex}
@@ -247,6 +265,37 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
 
       {!approval && <MemoryCard app={app} />}
 
+      {voice.state === "ask" && (
+        <View style={{ marginHorizontal: 12, padding: 12, gap: 10, borderRadius: 12, backgroundColor: t.panel2 }}>
+          <Text style={{ color: t.text }}>
+            {voice.canInstall
+              ? "Your phone can turn speech into text by itself once it has your language. Until then it sends the sound to its online speech service."
+              : `This phone turns speech into text online: it sends the sound to ${Platform.OS === "ios" ? "Apple" : "its speech service, usually Google's"}.`}{" "}
+            Crewbit keeps no recording.
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {voice.canInstall && <Button title="Get the language" kind="primary" onPress={() => void voice.install()} />}
+            <Button title="Use it online" onPress={() => void voice.agree()} />
+            <Button title="Not now" onPress={voice.drop} />
+          </View>
+        </View>
+      )}
+      {voice.state === "installing" && <Text style={{ color: t.muted, paddingHorizontal: 18 }}>Getting your language for speech recognition…</Text>}
+      {app.context && messages.length > 0 && <ContextBar use={app.context} />}
+      {adding && (
+        <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 4 }}>
+          <Button title="Take a photo" onPress={() => void addPictures(newPictures("camera", 1))} />
+          <Button title="Choose a picture" onPress={() => void addPictures(newPictures("gallery", MAX_ATTACHED - app.attached.length))} />
+        </View>
+      )}
+      {app.attached.length > 0 && (
+        <View style={{ flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingTop: 8 }}>
+          {app.attached.map((p) => (
+            <PictureView key={p.id} app={app} picture={p} height={64} onRemove={() => app.detach(p.id)} />
+          ))}
+        </View>
+      )}
+
       {/* While typing, the message box is the main thing on screen: lift it above the chat.
           collapsable={false} must stay: without it Android only creates this view once the
           focused style applies, moving the text box into it, which closes the keyboard. */}
@@ -265,34 +314,56 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
           }),
         }}
       >
-        <TextInput
-          ref={inputRef}
-          value={draft}
-          onChangeText={setDraft}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          placeholder={app.activeCrew?.mode === "director" ? `Give ${app.activeCrew.name} a job…` : `Message ${app.activeCrew?.name ?? "Crewbit"}…`}
-          placeholderTextColor={t.muted}
-          multiline
+        <View
+          collapsable={false}
           style={{
             flex: 1,
-            maxHeight: focused ? 200 : 140,
-            minHeight: 46,
-            color: t.text,
+            flexDirection: "row",
+            alignItems: "flex-end",
             backgroundColor: focused ? t.bg : t.panel,
             borderColor: focused ? t.accent : t.border,
             borderWidth: 1,
             borderRadius: 23,
-            paddingHorizontal: 18,
-            paddingTop: 11,
-            paddingBottom: 11,
-            fontSize: 16,
           }}
-        />
+        >
+          <BoxButton t={t} icon={adding ? "close" : "plus"} label={adding ? "Close" : "Add a picture"} onPress={() => (app.attached.length < MAX_ATTACHED ? setAdding(!adding) : app.showError(`You can send up to ${MAX_ATTACHED} pictures with a message.`))} />
+          <TextInput
+            ref={inputRef}
+            value={draft}
+            onChangeText={(text) => {
+              voice.typed(text);
+              setDraft(text);
+            }}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            placeholder={app.activeCrew?.mode === "director" ? `Give ${app.activeCrew.name} a job…` : `Message ${app.activeCrew?.name ?? "Crewbit"}…`}
+            placeholderTextColor={t.muted}
+            multiline
+            style={{
+              flex: 1,
+              maxHeight: focused ? 200 : 140,
+              minHeight: 44,
+              color: t.text,
+              paddingHorizontal: 4,
+              paddingTop: 10,
+              paddingBottom: 10,
+              fontSize: 16,
+            }}
+          />
+          {voice.supported && (
+            <BoxButton
+              t={t}
+              icon="mic"
+              on={voice.state === "listening"}
+              label={voice.state === "listening" ? "Stop listening" : "Speak your message"}
+              onPress={() => (voice.state === "listening" ? voice.stop() : void voice.start())}
+            />
+          )}
+        </View>
         {app.running ? (
           <RoundButton t={t} icon="stop" label="Stop" onPress={app.stop} />
         ) : (
-          <RoundButton t={t} icon="send" label="Send" main onPress={submit} disabled={!draft.trim()} />
+          <RoundButton t={t} icon="send" label="Send" main onPress={submit} disabled={!ready} />
         )}
       </View>
 
@@ -340,6 +411,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
 
 function Bubble({
   t,
+  app,
   message,
   agent,
   streaming,
@@ -348,6 +420,7 @@ function Bubble({
   onOpenApp,
 }: {
   t: Theme;
+  app: CrewbitState;
   message: ChatMessage;
   agent?: Agent;
   streaming: boolean;
@@ -361,12 +434,33 @@ function Bubble({
 
   if (message.role === "user") {
     return (
-      <Appear style={{ alignItems: "flex-end" }}>
+      <Appear style={{ alignItems: "flex-end", gap: 6 }}>
+        {message.pictures && (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
+            {message.pictures.map((p) => (
+              <PictureView key={p.id} app={app} picture={p} height={message.pictures!.length > 1 ? 130 : 200} />
+            ))}
+          </View>
+        )}
         <View style={{ backgroundColor: t.panel2, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10, maxWidth: "85%" }}>
           <Text selectable style={{ color: t.text, fontSize: 16, lineHeight: 23 }}>
             {message.text}
           </Text>
         </View>
+        {app.running && message.status ? <Progress key={message.status} t={t} text={message.status} /> : null}
+        {message.seen ? (
+          <Pressable onPress={() => setShowThinking((s) => !s)} hitSlop={6} style={{ maxWidth: "85%" }}>
+            <Text style={{ color: t.muted, fontSize: 13, textAlign: "right" }}>
+              {showThinking ? "▾" : "▸"} What your agents were told about the picture
+            </Text>
+            {showThinking && (
+              <Text selectable style={{ color: t.muted, fontSize: 13, borderLeftWidth: 2, borderColor: t.border, paddingLeft: 8, marginTop: 4 }}>
+                {message.seen}
+              </Text>
+            )}
+          </Pressable>
+        ) : null}
+        {message.error ? <IconText icon="⚠️" style={{ color: t.danger }}>{message.error}</IconText> : null}
       </Appear>
     );
   }
@@ -454,6 +548,17 @@ function RoundButton({ t, icon, label, main, disabled, onPress }: { t: Theme; ic
   return (
     <Press onPress={onPress} disabled={disabled} label={label} style={{ width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.accentFill : t.panel2 }}>
       <Icon name={icon} color={on ? "#fff" : disabled ? t.muted : t.text} fill={icon === "stop"} />
+    </Press>
+  );
+}
+
+/** A small button inside the message box. Its background is always there, so using it never rebuilds the views around the text. */
+function BoxButton({ t, icon, label, on, onPress }: { t: Theme; icon: IconName; label: string; on?: boolean; onPress: () => void }) {
+  return (
+    <Press onPress={onPress} label={label} selected={on} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+      <View collapsable={false} style={{ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.dangerSoft : "transparent" }}>
+        <Icon name={icon} color={on ? t.danger : t.muted} />
+      </View>
     </Press>
   );
 }

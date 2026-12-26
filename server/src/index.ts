@@ -67,7 +67,7 @@ function withServerKeys(providers: Provider[]): Provider[] {
 }
 
 const app = express();
-app.use(express.json({ limit: "5mb" }));
+app.use(express.json({ limit: "32mb" }));
 
 // The apps talk to this server cross-origin. Auth is a bearer token (no
 // cookies), so a permissive CORS policy is safe.

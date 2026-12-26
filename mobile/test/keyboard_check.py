@@ -126,4 +126,52 @@ for attempt in (1, 2):
     if attempt == 1:
         shell("input keyevent KEYCODE_BACK")  # close it, then open it again
         time.sleep(2)
+
+
+def find(label):
+    """Middle of the thing on screen with this text or description, or None."""
+    shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+    try:
+        root = ET.fromstring(shell("cat /sdcard/ui.xml"))
+    except ET.ParseError:
+        return None
+    for n in root.iter("node"):
+        if label in (n.get("content-desc"), n.get("text")):
+            left, top, right, bottom = [int(v) for v in re.findall(r"\d+", n.get("bounds"))]
+            return (left + right) // 2, (top + bottom) // 2
+    return None
+
+
+def press(label):
+    at = find(label)
+    if not at:
+        finish(f"there is no button {label!r}")
+    shell(f"input tap {at[0]} {at[1]}")
+    time.sleep(3)
+
+
+# The buttons inside the box: pictures and speaking.
+press("Add a picture")
+screenshot("add")
+is_open, _ = keyboard_state()
+print("Keyboard still open after +:", is_open)
+if not find("Take a photo"):
+    finish("+ doesn't offer to take a photo")
+press("Choose a picture")
+screenshot("gallery")
+shell("input keyevent KEYCODE_BACK")
+time.sleep(2)
+if not message_box():
+    finish("the app didn't come back from the gallery")
+if find("Speak your message"):
+    press("Speak your message")
+    screenshot("voice")
+    asked = [w for w in ("Use it online", "Get the language", "Stop listening", "While using the app") if find(w)]
+    print("After tapping the microphone:", asked)
+    if not asked:
+        finish("the microphone button does nothing")
+else:
+    print("This emulator has no speech recognition, so there is no microphone button.")
+if not shell(f"pidof {PKG}").strip():
+    finish("the app crashed")
 finish()

@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -27,6 +28,22 @@
 using json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
 namespace fs = std::filesystem;
+
+static std::string from_base64(const std::string & s, size_t from) {
+    std::string out;
+    out.reserve((s.size() - from) * 3 / 4);
+    unsigned bits = 0;
+    int have = 0;
+    for (size_t i = from; i < s.size(); i++) {
+        const char c = s[i];
+        const int v = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
+        if (v < 0) continue;
+        bits = (bits << 6 | (unsigned) v) & 0xFFFFFF;
+        have += 6;
+        if (have >= 8) out += (char) (bits >> (have -= 8) & 0xFF);
+    }
+    return out;
+}
 
 static std::string dump(const json & j) { return j.dump(-1, ' ', false, json::error_handler_t::replace); }
 
@@ -236,7 +253,10 @@ struct Host {
         std::error_code ec;
         for (const auto & e : fs::directory_iterator(o.models, ec)) {
             const std::string name = e.path().filename().u8string();
-            if (e.is_regular_file(ec) && good_name(name)) list.push_back({{"file", name}, {"sizeBytes", (double) e.file_size(ec)}});
+            if (!e.is_regular_file(ec) || !good_name(name) || name.rfind("mmproj-", 0) == 0) continue;
+            const fs::path eyes = fs::u8path(eyes_for(e.path().u8string()));
+            const bool sees = fs::exists(eyes, ec);
+            list.push_back({{"file", name}, {"sizeBytes", (double) e.file_size(ec) + (sees ? (double) fs::file_size(eyes, ec) : 0)}, {"vision", sees}});
         }
         std::sort(list.begin(), list.end(), [](const json & a, const json & b) { return a["file"] < b["file"]; });
         return list;
@@ -245,7 +265,7 @@ struct Host {
     fs::path part(const std::string & file) const { return o.models / (file + ".part"); }
 
     /// Fetches a model with curl, which Windows, macOS and nearly every Linux have. Picks up where it stopped.
-    void fetch(const std::string & url, const std::string & file, double total) {
+    void fetch(const std::string & url, const std::string & file, double total, bool more = false) {
         std::error_code ec;
         std::string problem;
         for (int attempt = 0; attempt < 5; attempt++) {
@@ -288,7 +308,7 @@ struct Host {
             std::this_thread::sleep_for(std::chrono::seconds(2));
         }
         std::lock_guard<std::mutex> l(m);
-        download.active = false;
+        download.active = more && problem.empty() && !download.cancel;
         download.error = problem;
     }
 
@@ -527,17 +547,33 @@ static void routes(httplib::Server & http, Host & host) {
     post("/api/download", [&](const json & j) {
         const std::string repo = j.value("repo", ""), file = j.value("file", "");
         const double size = j.value("sizeBytes", 0.0);
+        // A model that sees pictures comes in two files.
+        const std::string eyes = j.value("eyes", "");
+        const double eyes_size = j.value("eyesBytes", 0.0);
         static const std::regex name("[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*");
-        if (!std::regex_match(repo, name) || !Host::good_name(file) || size <= 0) throw Bad{400, "That isn't a model file on Hugging Face."};
+        if (!std::regex_match(repo, name) || !Host::good_name(file) || size <= 0 || (!eyes.empty() && (!Host::good_name(eyes) || eyes_size <= 0))) throw Bad{400, "That isn't a model file on Hugging Face."};
         std::error_code ec;
         fs::create_directories(host.o.models, ec);
         const double have = (double) fs::file_size(host.part(file), ec);
-        const double left = size - (ec ? 0 : have);
+        const double left = size + eyes_size - (ec ? 0 : have);
         if ((double) fs::space(host.o.models, ec).available < left + 1e9 && !ec) throw Bad{400, "There isn't enough free disk space for this model."};
         std::lock_guard<std::mutex> l(host.m);
         if (host.download.active) throw Bad{409, "Another model is still downloading."};
         host.download = {file, "", size, true, false};
-        std::thread([&host, repo, file, size] { host.fetch("https://huggingface.co/" + repo + "/resolve/main/" + file, file, size); }).detach();
+        if (!eyes.empty()) host.download.file = "mmproj-" + file;
+        if (!eyes.empty()) host.download.total = eyes_size;
+        std::thread([&host, repo, file, size, eyes, eyes_size] {
+            const std::string from = "https://huggingface.co/" + repo + "/resolve/main/";
+            if (!eyes.empty()) {
+                // The small file first, so the model never shows up without its sight.
+                host.fetch(from + eyes, "mmproj-" + file, eyes_size, true);
+                std::lock_guard<std::mutex> l(host.m);
+                if (!host.download.active) return;
+                host.download.file = file;
+                host.download.total = size;
+            }
+            host.fetch(from + file, file, size);
+        }).detach();
         return json{{"ok", true}};
     });
     post("/api/download/cancel", [&](const json &) {
@@ -552,6 +588,7 @@ static void routes(httplib::Server & http, Host & host) {
         if (!one) throw Bad{409, "The model is in use right now. Try again in a moment."};
         if (host.engine.path() == (host.o.models / file).u8string()) host.drop();
         std::error_code ec;
+        fs::remove(fs::u8path(eyes_for((host.o.models / file).u8string())), ec);
         if (!fs::remove(host.o.models / file, ec)) throw Bad{400, "There's no such model."};
         return json{{"ok", true}};
     });
@@ -587,7 +624,7 @@ static void routes(httplib::Server & http, Host & host) {
     // The same API as OpenAI's, which is what Crewbit's agents speak.
     http.Get("/v1/models", [&](const httplib::Request &, httplib::Response & res) {
         json list = json::array();
-        for (const auto & x : host.models()) list.push_back({{"id", x["file"]}, {"object", "model"}, {"owned_by", "this-computer"}});
+        for (const auto & x : host.models()) list.push_back({{"id", x["file"]}, {"object", "model"}, {"owned_by", "this-computer"}, {"vision", x["vision"]}});
         answer(res, {{"object", "list"}, {"data", list}});
     });
     http.Post("/v1/chat/completions", [&](const httplib::Request & req, httplib::Response & res) {
@@ -602,13 +639,26 @@ static void routes(httplib::Server & http, Host & host) {
             r.temperature = j.value("temperature", 0.7f);
             r.grammar = j.value("grammar", "");
             for (const auto & x : j.at("messages")) {
-                std::string text;
+                std::string text, pictures;
                 const auto & c = x.at("content");
                 if (c.is_string()) text = c.get<std::string>();
                 else if (c.is_array()) {
-                    for (const auto & p : c) text += p.value("text", "");
+                    for (const auto & p : c) {
+                        if (p.value("type", "") == "image_url") {
+                            const std::string url = p.at("image_url").at("url").get<std::string>();
+                            const size_t at = url.find(";base64,");
+                            if (url.rfind("data:image/", 0) != 0 || at == std::string::npos) throw std::runtime_error("Pictures have to come with the message, not as a link.");
+                            r.pictures.push_back(from_base64(url, at + 8));
+                            pictures += picture_marker();
+                            pictures += "\n";
+                        } else {
+                            text += p.value("text", "");
+                        }
+                    }
                 }
-                r.messages.push_back({x.value("role", "user"), text});
+                // The text itself must not pretend to hold a picture.
+                for (size_t at; (at = text.find(picture_marker())) != std::string::npos;) text.erase(at, std::strlen(picture_marker()));
+                r.messages.push_back({x.value("role", "user"), pictures + text});
             }
             if (r.messages.empty()) throw std::runtime_error("There are no messages.");
         } catch (const std::exception & e) {

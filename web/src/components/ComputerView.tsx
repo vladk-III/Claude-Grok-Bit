@@ -19,6 +19,7 @@ import {
   accessDenied,
   computerCall,
   COMPUTER_MODELS,
+  PICTURE_READER,
   isSafari,
   modelFile,
   searchModels,
@@ -343,16 +344,16 @@ function Models({ status, model, pick, run }: { status: ComputerStatus; model: s
   // A finished download is what the user is waiting for, so pick it.
   const waiting = useRef<string | null>(null);
   useEffect(() => {
-    if (d?.active) waiting.current = d.file;
+    if (d?.active) waiting.current = d.file.endsWith(PICTURE_READER.file) ? null : d.file; // it helps the others; it isn't the one to chat with
     else if (waiting.current && have.has(waiting.current)) {
       pick(waiting.current);
       waiting.current = null;
     }
   });
 
-  const download = async (repo: string, file?: string) => {
+  const download = async (repo: string, file?: string, eyes?: string) => {
     setAsking(true);
-    await run(async () => computerCall("/api/download", await modelFile(repo, file)));
+    await run(async () => computerCall("/api/download", await modelFile(repo, file, eyes)));
     setAsking(false);
   };
   const search = () => void run(async () => setResults(query.trim() ? await searchModels(query) : null));
@@ -372,7 +373,7 @@ function Models({ status, model, pick, run }: { status: ComputerStatus; model: s
                 <span className="grow">
                   <strong>{nice(m.file)}</strong>
                   <span className="muted small">
-                    {formatBytes(m.sizeBytes)} · on this computer{!fits(m.sizeBytes) && " · may not fit"}
+                    {formatBytes(m.sizeBytes)} · on this computer{m.vision && " · sees pictures"}{!fits(m.sizeBytes) && " · may not fit"}
                   </span>
                 </span>
                 <span>{m.file === model ? "✓" : ""}</span>
@@ -402,6 +403,23 @@ function Models({ status, model, pick, run }: { status: ComputerStatus; model: s
         </div>
       )}
       {d && !d.active && d.error && <p className="note warn">{d.error}</p>}
+      {!status.models.some((m) => m.vision) && status.models.length > 0 && (
+        <div className="provider-row">
+          <span>
+            Picture reader{" "}
+            <span className="muted small">
+              {formatBytes(PICTURE_READER.about)} · {PICTURE_READER.note}
+            </span>
+          </span>
+          {parseFloat(status.version) < 1.3 ? (
+            <span className="muted small">Needs Crewbit Helper 1.3. Yours is {status.version}: download the program again.</span>
+          ) : (
+            <button type="button" className="btn" disabled={asking || !!d?.active} onClick={() => void download(PICTURE_READER.repo, PICTURE_READER.file, PICTURE_READER.eyes)}>
+              Download
+            </button>
+          )}
+        </div>
+      )}
       <strong>{results ? "Found on Hugging Face" : status.models.length > 0 ? "Get another" : "Download one"}</strong>
       {(results ?? COMPUTER_MODELS.filter((m) => !have.has(m.file))).map((m) => {
         const s = typeof m === "string" ? { repo: m, file: undefined, about: 0, note: "" } : m;

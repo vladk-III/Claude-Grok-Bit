@@ -29,7 +29,6 @@
         "android.permission.READ_CALENDAR"
       ],
       "blockedPermissions": [
-        "android.permission.RECORD_AUDIO",
         "android.permission.WRITE_CALENDAR"
       ],
       "adaptiveIcon": {
@@ -50,9 +49,30 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Crewbit uses the camera only to scan the pairing code shown on your other phone.",
-          "microphonePermission": false,
+          "cameraPermission": "Crewbit uses the camera when you take a picture for your agents, and to scan the pairing code on your other phone.",
+          "microphonePermission": "Crewbit listens only while you speak a message, to write it down for you.",
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Crewbit opens the pictures you pick for your agents.",
+          "cameraPermission": "Crewbit uses the camera when you take a picture for your agents, and to scan the pairing code on your other phone.",
+          "microphonePermission": "Crewbit listens only while you speak a message, to write it down for you."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Crewbit listens only while you speak a message, to write it down for you.",
+          "speechRecognitionPermission": "Crewbit turns what you say into the text of your message.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as",
+            "com.google.android.tts",
+            "com.samsung.android.bixby.agent"
+          ]
         }
       ],
       [

@@ -32,6 +32,10 @@ export interface LocalRuntime {
   contextTokens?: number;
   /** True when `grammar` is enforced. */
   grammar?: boolean;
+  /** Whether a model that can see pictures is on this device. */
+  canLook?(): Promise<boolean>;
+  /** Has that model answer `prompt` about a JPEG picture (base64). */
+  look?(options: { picture: string; system: string; prompt: string; signal: AbortSignal; onStatus?(text: string): void }): Promise<string>;
 }
 
 export const NO_RUNTIME =
@@ -42,7 +46,7 @@ export async function localTurn(input: TurnInput, runtime: LocalRuntime | undefi
   if (!runtime) throw new ProviderError(NO_RUNTIME);
   const usage = await runtime.generate({
     model: input.agent.model,
-    messages: [{ role: "system", content: input.system }, ...input.messages],
+    messages: [{ role: "system", content: input.system }, ...input.messages.map(({ role, content }) => ({ role, content }))],
     signal: input.signal,
     onText: input.onText,
     onThinking: input.onThinking,

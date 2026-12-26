@@ -83,6 +83,13 @@ export interface Crew {
 }
 
 /** One message in a conversation. Agent messages carry the agent id. */
+/** A picture in a message. The picture itself stays on the device it was added on (see PictureStore). */
+export interface Picture {
+  id: string;
+  width: number;
+  height: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "agent";
@@ -92,6 +99,9 @@ export interface ChatMessage {
   /** Model snapshot, for the record. */
   model?: string;
   text: string;
+  pictures?: Picture[];
+  /** What the pictures show, written down for agents that can't see them. */
+  seen?: string;
   thinking?: string;
   searches?: string[];
   /** Connector tools the agent used, for display. */
@@ -146,6 +156,8 @@ export interface RunRequest {
   history: ChatMessage[];
   /** What the user had remembered, for every agent's prompt. */
   memories?: Memory[];
+  /** The pictures in the history, by id: JPEG data, base64-encoded. */
+  pictures?: Record<string, string>;
 }
 
 /** Events emitted while a run streams. */
@@ -157,6 +169,8 @@ export type RunEvent =
   | { type: "tool"; turnId: string; label: string; ok: boolean }
   | { type: "app"; turnId: string; appId: string }
   | { type: "asks"; turnId: string }
+  /** What the pictures in a user message show; turnId is that message's id. */
+  | { type: "seen"; turnId: string; text: string }
   /** What's happening now ("Searching the web"), until the reply starts. */
   | { type: "status"; turnId: string; text: string }
   | {

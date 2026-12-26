@@ -2,9 +2,12 @@ import { useMemo } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { outlineOf, type Agent, type ChatMessage, type MiniApp } from "@crewbit/shared";
+import type { CrewbitState } from "@crewbit/shared/react";
 import { Icon, tint, Glyph } from "./Icon";
+import { PictureView } from "./Pictures";
 
 export function MessageBubble({
+  app,
   message,
   agent,
   streaming,
@@ -12,6 +15,7 @@ export function MessageBubble({
   madeApp,
   onOpenApp,
 }: {
+  app: CrewbitState;
   message: ChatMessage;
   agent?: Agent;
   streaming: boolean;
@@ -24,7 +28,22 @@ export function MessageBubble({
   if (message.role === "user") {
     return (
       <div className="msg user">
+        {message.pictures && (
+          <div className="pictures">
+            {message.pictures.map((p) => (
+              <PictureView key={p.id} app={app} picture={p} />
+            ))}
+          </div>
+        )}
         <div className="bubble">{message.text}</div>
+        {app.running && message.status && <div className="muted small">{message.status}…</div>}
+        {message.seen && (
+          <details className="thinking">
+            <summary>What your agents were told about the picture</summary>
+            <div>{message.seen}</div>
+          </details>
+        )}
+        {message.error && <div className="msg-error"><Glyph icon="⚠️" /> {message.error}</div>}
       </div>
     );
   }

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { applyRunEvent, runOnServer, type ServerSettings } from "./client";
 import type { FetchLike } from "./engine/adapter";
 import type { Approval } from "./connectors";
+import { MAX_PICTURES } from "./engine/look";
+import { contextUse } from "./engine/room";
 import { runCrew, type RunOptions } from "./engine/run";
 import { DEFAULT_GITHUB, GitHubStore, pull, push, type GitHubSettings, type ShaMap, type SyncData } from "./github";
 import { isStepwise } from "./connectors";
@@ -27,7 +29,7 @@ import { DEFAULT_PROVIDERS, PRESET_AGENTS, dropBuiltInCrews, newId, normalizeAge
 import { addToInbox, progressText, readInbox, removeFromInbox, type Routine } from "./routines";
 import { MiniAppStore, type AppData } from "./apps/store";
 import type { MiniApp } from "./apps/spec";
-import type { Agent, ChatMessage, Conversation, Crew, Memory, Provider, RunEvent, RunRequest } from "./types";
+import type { Agent, ChatMessage, Conversation, Crew, Memory, Picture, Provider, RunEvent, RunRequest } from "./types";
 
 /** localStorage on web, AsyncStorage on mobile. */
 export interface KeyValueStorage {
@@ -35,6 +37,21 @@ export interface KeyValueStorage {
   setItem(key: string, value: string): void | Promise<void>;
   removeItem?(key: string): void | Promise<void>;
 }
+
+/** Keeps pictures on this device, apart from the chats: they are too big for the storage above and are never synced. */
+export interface PictureStore {
+  /** `data`: a JPEG, base64-encoded. */
+  put(id: string, data: string): Promise<void>;
+  get(id: string): Promise<string | null>;
+  /** Something an image element can show; null when the picture isn't on this device. */
+  uri(id: string): Promise<string | null>;
+  remove(ids: string[]): Promise<void>;
+  /** Every picture kept. */
+  ids(): Promise<string[]>;
+}
+
+/** Pictures per message at most. */
+export const MAX_ATTACHED = 4;
 
 /** "direct": call AI providers from this device. "server": go through a Crewbit server. */
 export type RunMode = "direct" | "server";
@@ -76,6 +93,8 @@ export interface SyncStatus {
 
 const STORAGE_KEY = "crewbit:v1";
 const SHAS_KEY = "crewbit:github-shas";
+
+const pictureIds = (c: Conversation) => c.messages.flatMap((m) => m.pictures?.map((p) => p.id) ?? []);
 
 function freshConversation(crewId: string): Conversation {
   const now = Date.now();
@@ -143,6 +162,7 @@ export function useCrewbit(options: {
   /** Connector tools and on-device models this platform offers. */
   runOptions?: RunOptions;
   watcher?: RunWatcher;
+  pictures?: PictureStore;
 }) {
   const { storage, fetch: fetchImpl } = options;
   const [appStore] = useState(() => new MiniAppStore(storage));
@@ -166,6 +186,11 @@ export function useCrewbit(options: {
     answersRef.current.delete(id);
   }, []);
   const abortRef = useRef<AbortController | null>(null);
+  const pictureStore = options.pictures;
+  /** Pictures waiting to be sent with the next message. */
+  const [attached, setAttached] = useState<Picture[]>([]);
+  const attachedRef = useRef(attached);
+  attachedRef.current = attached;
   /** Things to maybe remember, waiting for a yes or no. */
   const [suggestions, setSuggestions] = useState<(MemorySuggestion & { conversationId: string })[]>([]);
   /** Just remembered because the user said so; can be undone. */
@@ -197,7 +222,16 @@ export function useCrewbit(options: {
     void (async () => {
       try {
         const raw = await storage.getItem(STORAGE_KEY);
-        if (raw && !cancelled) setState((s) => load(raw, s));
+        if (raw && !cancelled) {
+          setState((s) => load(raw, s));
+          // Pictures whose chat is gone, or that were never sent.
+          if (pictureStore) {
+            const chats = [...load(raw, initialState()).conversations, ...(await readInbox(storage))];
+            const used = new Set(chats.flatMap(pictureIds));
+            const old = (await pictureStore.ids()).filter((id) => !used.has(id) && !attachedRef.current.some((p) => p.id === id));
+            if (old.length > 0) await pictureStore.remove(old);
+          }
+        }
         const shas = await storage.getItem(SHAS_KEY);
         if (shas) shasRef.current = JSON.parse(shas) as ShaMap;
       } catch {
@@ -208,7 +242,7 @@ export function useCrewbit(options: {
     return () => {
       cancelled = true;
     };
-  }, [storage]);
+  }, [storage, pictureStore]);
 
   // Save (debounced, so streaming tokens don't hammer storage).
   useEffect(() => {
@@ -400,10 +434,39 @@ export function useCrewbit(options: {
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
+  /** Adds a picture (JPEG, base64) to the next message. */
+  const attach = useCallback(
+    async (picture: { data: string; width: number; height: number }) => {
+      if (!pictureStore) return;
+      if (attachedRef.current.length >= MAX_ATTACHED) {
+        setError(`You can send up to ${MAX_ATTACHED} pictures with a message.`);
+        return;
+      }
+      const it: Picture = { id: newId("pic"), width: picture.width, height: picture.height };
+      attachedRef.current = [...attachedRef.current, it];
+      try {
+        await pictureStore.put(it.id, picture.data);
+        setAttached((list) => [...list, it]);
+      } catch {
+        attachedRef.current = attachedRef.current.filter((p) => p.id !== it.id);
+        setError("The picture couldn't be saved on this device. Is its storage full?");
+      }
+    },
+    [pictureStore],
+  );
+  const detach = useCallback(
+    (id: string) => {
+      setAttached((list) => list.filter((p) => p.id !== id));
+      void pictureStore?.remove([id]).catch(() => {});
+    },
+    [pictureStore],
+  );
+
   const send = useCallback(
     async (text: string) => {
-      const trimmed = text.trim();
       const s = stateRef.current;
+      const pictures = attachedRef.current;
+      const trimmed = text.trim() || (pictures.length > 1 ? "What do you see in these pictures?" : pictures.length > 0 ? "What do you see in this picture?" : "");
       if (!trimmed || runningId) return;
       setError(null);
 
@@ -426,7 +489,9 @@ export function useCrewbit(options: {
       if (memory) setState((x) => ({ ...x, memories: [...x.memories, memory] }));
       const memories = memory ? [...s.memories, memory] : s.memories;
 
-      const userMsg: ChatMessage = { id: newId("msg"), role: "user", text: trimmed, createdAt: Date.now() };
+      const userMsg: ChatMessage = { id: newId("msg"), role: "user", text: trimmed, ...(pictures.length > 0 && { pictures }), createdAt: Date.now() };
+      attachedRef.current = [];
+      setAttached([]);
       const history = [...conv.messages, userMsg];
       const convId = conv.id;
       patchConversation(convId, (c) => ({
@@ -476,6 +541,14 @@ export function useCrewbit(options: {
           await reviewRef.current.done;
           reviewRef.current = null;
         }
+        const recent = history.flatMap((m) => m.pictures ?? []).slice(-MAX_PICTURES);
+        if (pictureStore && recent.length > 0) {
+          request.pictures = {};
+          for (const p of recent) {
+            const data = await pictureStore.get(p.id).catch(() => null);
+            if (data) request.pictures[p.id] = data;
+          }
+        }
         if (s.runMode === "server") {
           await runOnServer(fetchImpl, s.server, request, onEvent, controller.signal);
         } else {
@@ -522,8 +595,23 @@ export function useCrewbit(options: {
         }
       }
     },
-    [activeCrew, appStore, fetchImpl, lookForMemories, patchConversation, runningId, storage],
+    [activeCrew, appStore, fetchImpl, lookForMemories, patchConversation, pictureStore, runningId, storage],
   );
+
+  // How full the open chat is.
+  const context = useMemo(() => {
+    if (!activeCrew) return null;
+    const agents = state.agents.filter((a) => activeCrew.agentIds.includes(a.id) || a.id === activeCrew.synthesizerId);
+    return contextUse({
+      agents,
+      mode: activeCrew.mode,
+      providers: state.providers,
+      local: options.runOptions?.local,
+      messages: active?.messages ?? [],
+      memories: mayKnow(state, agents) ? state.memories : undefined,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active?.messages, activeCrew, state.agents, state.providers, state.memories, state.memoryPrefs.online, state.runMode, options.runOptions]);
 
   const upsert = <T extends { id: string }>(list: T[], item: T) =>
     list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item];
@@ -592,15 +680,28 @@ export function useCrewbit(options: {
     clearError: () => setError(null),
     send,
     stop,
+    /** Whether pictures can be sent here. */
+    canAttach: !!pictureStore,
+    attached,
+    attach,
+    detach,
+    /** Where to show a picture from; null when it isn't on this device. */
+    pictureUri: (id: string) => pictureStore?.uri(id).catch(() => null) ?? Promise.resolve(null),
+    showError: setError,
+    /** How much of its reading room the open chat takes up; null without a crew. */
+    context,
     newConversation,
     syncNow,
     selectConversation: (id: string | null) => setState((s) => ({ ...s, activeId: id })),
-    deleteConversation: (id: string) =>
+    deleteConversation: (id: string) => {
+      const gone = stateRef.current.conversations.find((c) => c.id === id);
+      if (gone) void pictureStore?.remove(pictureIds(gone)).catch(() => {});
       setState((s) => ({
         ...s,
         conversations: s.conversations.filter((c) => c.id !== id),
         activeId: s.activeId === id ? null : s.activeId,
-      })),
+      }));
+    },
     setConversationCrew: (convId: string, crewId: string) => patchConversation(convId, (c) => ({ ...c, crewId })),
     saveAgent: (agent: Agent) => setState((s) => ({ ...s, agents: upsert(s.agents, agent) })),
     deleteAgent: (id: string) =>

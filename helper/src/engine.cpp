@@ -4,6 +4,8 @@
 #include "ggml-rpc.h"
 #include "gguf.h"
 #include "llama.h"
+#include "mtmd-helper.h"
+#include "mtmd.h"
 
 #include <algorithm>
 #include <chrono>
@@ -174,6 +176,8 @@ Engine::Engine(int threads, bool cpu_only) : threads_(threads), cpu_only_(cpu_on
 }
 
 void Engine::unload() {
+    if (eyes_) mtmd_free(eyes_);
+    eyes_ = nullptr;
     if (ctx_) llama_free(ctx_);
     if (model_) llama_model_free(model_);
     ctx_ = nullptr;
@@ -355,11 +359,66 @@ private:
     const std::function<bool(const std::string &, bool)> & out_;
 };
 
+const char * picture_marker() { return mtmd_default_marker(); }
+
+std::string eyes_for(const std::string & model_path) {
+    const auto p = std::filesystem::u8path(model_path);
+    return (p.parent_path() / std::filesystem::u8path("mmproj-" + p.filename().u8string())).u8string();
+}
+
+/// Reads a prompt with pictures into the empty context; returns its length in tokens.
+int Engine::read_pictures(const ChatRequest & r, const std::string & prompt) {
+    if (!eyes_) {
+        const std::string file = eyes_for(path_);
+        std::error_code ec;
+        if (!std::filesystem::exists(std::filesystem::u8path(file), ec)) {
+            throw std::runtime_error("This model can't see pictures. Download the picture reader under This computer.");
+        }
+        auto params = mtmd_context_params_default();
+        params.use_gpu = !cpu_only_;
+        params.n_threads = threads_;
+        params.print_timings = false;
+        params.warmup = false;
+        mtmd_helper_log_set([](ggml_log_level level, const char * text, void *) {
+            if (level == GGML_LOG_LEVEL_ERROR) std::fputs(text, stderr);
+        }, nullptr);
+        eyes_ = mtmd_init_from_file(file.c_str(), model_, params);
+        if (!eyes_ || !mtmd_support_vision(eyes_)) throw std::runtime_error("The picture reader can't be opened. Delete it and download it again.");
+    }
+    std::vector<mtmd_bitmap *> pictures;
+    std::unique_ptr<mtmd_input_chunks, decltype(&mtmd_input_chunks_free)> chunks(mtmd_input_chunks_init(), mtmd_input_chunks_free);
+    struct Free {
+        std::vector<mtmd_bitmap *> & list;
+        ~Free() { for (auto * b : list) mtmd_bitmap_free(b); }
+    } free_pictures{pictures};
+    for (const auto & p : r.pictures) {
+        const auto made = mtmd_helper_bitmap_init_from_buf(eyes_, (const unsigned char *) p.data(), p.size(), false, mtmd_helper_init_opt_default());
+        if (!made.bitmap) throw std::runtime_error("The picture couldn't be opened.");
+        pictures.push_back(made.bitmap);
+    }
+    mtmd_input_text text{};
+    text.text = prompt.c_str();
+    text.text_len = prompt.size();
+    text.add_special = true;
+    text.parse_special = true;
+    std::vector<const mtmd_bitmap *> list(pictures.begin(), pictures.end());
+    if (mtmd_tokenize(eyes_, chunks.get(), &text, list.data(), list.size()) != 0) throw std::runtime_error("The picture couldn't be read.");
+    const int size = (int) mtmd_helper_get_n_tokens(chunks.get());
+    if (size > (int) llama_n_ctx(ctx_) - 64) throw std::runtime_error("The picture and the chat are too long for the model together. Start a new chat.");
+    llama_pos end = 0;
+    if (mtmd_helper_eval_chunks(eyes_, ctx_, chunks.get(), 0, 0, (int) llama_n_batch(ctx_), true, &end) != 0) {
+        llama_memory_clear(llama_get_memory(ctx_), true);
+        throw std::runtime_error("The model stopped working on this picture. Try again.");
+    }
+    return size;
+}
+
 ChatResult Engine::chat(const ChatRequest & r, const std::function<bool(const std::string &, bool)> & text) {
     const llama_vocab * vocab = llama_model_get_vocab(model_);
     const std::string prompt = prompt_for(model_, r.messages);
     std::vector<llama_token> tokens(prompt.size() + 16);
-    const int n = llama_tokenize(vocab, prompt.c_str(), (int) prompt.size(), tokens.data(), (int) tokens.size(), true, true);
+    const bool seeing = !r.pictures.empty();
+    int n = llama_tokenize(vocab, prompt.c_str(), (int) prompt.size(), tokens.data(), (int) tokens.size(), true, true);
     if (n <= 0) throw std::runtime_error("The message couldn't be read by this model.");
     tokens.resize((size_t) n);
     const int size = (int) llama_n_ctx(ctx_);
@@ -400,8 +459,18 @@ ChatResult Engine::chat(const ChatRequest & r, const std::function<bool(const st
 
     // Earlier messages were read last time; only read what's new.
     size_t same = 0;
+    if (seeing) {
+        // What a picture leaves behind can't be compared, so nothing is kept before or after it.
+        if (!text("", false)) return out;
+        cached_.clear();
+        llama_memory_clear(llama_get_memory(ctx_), true);
+        n = out.prompt_tokens = read_pictures(r, prompt);
+        const std::string gone = lost();
+        if (!gone.empty()) throw HelperLost{gone, false};
+        tokens.clear();
+    }
     while (same < cached_.size() && same + 1 < tokens.size() && cached_[same] == tokens[same]) same++;
-    if (!llama_memory_seq_rm(llama_get_memory(ctx_), 0, (llama_pos) same, -1)) {
+    if (!seeing && !llama_memory_seq_rm(llama_get_memory(ctx_), 0, (llama_pos) same, -1)) {
         llama_memory_clear(llama_get_memory(ctx_), true);
         same = 0;
     }
@@ -430,7 +499,7 @@ ChatResult Engine::chat(const ChatRequest & r, const std::function<bool(const st
         out.reply_tokens++;
         if (!words.add(std::string(piece, (size_t) std::max(0, len)))) return out;
         decode(&token, 1);
-        cached_.push_back(token);
+        if (!seeing) cached_.push_back(token);
         const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         if (s > 0) out.tokens_per_second = out.reply_tokens / s;
     }

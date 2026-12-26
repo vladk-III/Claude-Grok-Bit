@@ -8,6 +8,7 @@
 
 struct llama_model;
 struct llama_context;
+struct mtmd_context;
 
 struct Helper {
     std::string name, host, id;
@@ -41,7 +42,13 @@ struct ChatRequest {
     int max_tokens = 1024;
     float temperature = 0.7f;
     std::string grammar;
+    /// Picture files (JPEG or PNG), in the order of the picture_marker()s in the messages.
+    std::vector<std::string> pictures;
 };
+/// Stands for a picture in a message's text.
+const char * picture_marker();
+/// The file a model needs to see pictures sits next to it under this name.
+std::string eyes_for(const std::string & model_path);
 struct ChatResult {
     int prompt_tokens = 0, reply_tokens = 0;
     double tokens_per_second = 0;
@@ -74,11 +81,13 @@ public:
     std::vector<Helper> helpers;  // of the loaded model, in the plan's order
 
 private:
+    int read_pictures(const ChatRequest & r, const std::string & prompt);
     int threads_;
     bool cpu_only_;
     std::string path_;
     llama_model * model_ = nullptr;
     llama_context * ctx_ = nullptr;
+    mtmd_context * eyes_ = nullptr;
     std::vector<int> cached_;  // tokens the context already holds
     std::vector<std::string> registered_;
 };

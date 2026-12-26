@@ -60,6 +60,17 @@ add_library(llama STATIC ${LLAMA_SRC})
 target_include_directories(llama PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/gen" "${CREWBIT_ENGINE}/include" "${CREWBIT_ENGINE}/src")
 target_link_libraries(llama PUBLIC ggml)
 
+# Reading pictures (llama.cpp's mtmd library), without its video and command-line parts.
+file(GLOB MTMD_SRC "${CREWBIT_ENGINE}/tools/mtmd/models/*.cpp")
+foreach(f mtmd mtmd-audio mtmd-image mtmd-helper mtmd-helper-gen clip)
+  list(APPEND MTMD_SRC "${CREWBIT_ENGINE}/tools/mtmd/${f}.cpp")
+endforeach()
+set(HASH "${CREWBIT_ENGINE}/vendor/hash")
+set_source_files_properties("${HASH}/sha1/sha1.c" PROPERTIES LANGUAGE CXX)
+add_library(mtmd STATIC ${MTMD_SRC} "${HASH}/hash.cpp" "${HASH}/xxhash/xxhash.c" "${HASH}/sha1/sha1.c" "${HASH}/sha256/sha256.c")
+target_include_directories(mtmd PUBLIC "${CREWBIT_ENGINE}/tools/mtmd" PRIVATE "${CREWBIT_ENGINE}/vendor" "${HASH}")
+target_link_libraries(mtmd PUBLIC llama ggml)
+
 # The web server the Crewbit website talks to: one header (MIT), pinned.
 set(HTTPLIB "${CMAKE_CURRENT_BINARY_DIR}/gen/httplib.h")
 file(DOWNLOAD https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.27.0/httplib.h "${HTTPLIB}"
@@ -69,7 +80,7 @@ find_package(Threads REQUIRED)
 add_executable(crewbit-helper src/main.cpp src/advertise.cpp src/awake.cpp src/engine.cpp src/finder.cpp src/host.cpp
                               src/net.cpp src/process.cpp)
 target_include_directories(crewbit-helper PRIVATE "${CREWBIT_ENGINE}/ggml/include" "${CREWBIT_ENGINE}/vendor")
-target_link_libraries(crewbit-helper PRIVATE llama ggml ggml-rpc Threads::Threads)
+target_link_libraries(crewbit-helper PRIVATE mtmd llama ggml ggml-rpc Threads::Threads)
 if (WIN32)
   target_link_libraries(crewbit-helper PRIVATE ws2_32 iphlpapi dnsapi)
   target_compile_definitions(crewbit-helper PRIVATE _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)

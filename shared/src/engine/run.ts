@@ -26,6 +26,8 @@ import { missionAsk, missionRoles, readTime, runMission, savedMission, DEFAULT_H
 import { reviewTopic, unfinishedReview, writeReview, type Helper, type HelperRole, type ReviewStorage } from "./review";
 import { CLEARED_NOTE, Results } from "./trim";
 import { postsShown, readPosts, showPosts, WHICH_POSTS, X_SUMMARY, xAsk } from "./xposts";
+import { lookAtPictures, seesPictures, withSeen, type PictureData } from "./look";
+import { roomFor } from "./room";
 import { listOpenAIModels, openaiTurn } from "./openai";
 import { buildSystemPrompt, buildTranscript, type TranscriptTurn } from "./transcript";
 
@@ -63,7 +65,25 @@ export async function runCrew(
   const members = req.crew.agentIds.map((id) => byId.get(id)).filter((a): a is Agent => !!a);
   const synthesizer = req.crew.synthesizerId ? byId.get(req.crew.synthesizerId) : undefined;
   const everyone = synthesizer && !members.includes(synthesizer) ? [...members, synthesizer] : members;
-  const history = [...req.history];
+  let history = [...req.history];
+
+  // Whoever can't see a picture works with a description of it, made first.
+  const pictures = req.pictures ?? {};
+  const stepByStep = req.crew.mode === "chain" || req.crew.mode === "director";
+  if (history.some((m) => m.pictures?.length) && (stepByStep || everyone.some((a) => !seesPictures(a, providers.get(a.provider))))) {
+    const looked = await lookAtPictures(history, {
+      agents: everyone,
+      providers,
+      pictures,
+      local: options.local,
+      fetch: fetchImpl,
+      signal,
+      emit,
+      generatorFor: (agent, onStatus) => soloGenerate(agent, providers.get(agent.provider), fetchImpl, signal, onStatus, options.local),
+    });
+    if (!looked) return;
+    history = [...looked];
+  }
 
   const access: AppAccess | undefined = options.apps && { store: options.apps, chatApps: [], home: staysHome(req.agents, req.providers) };
   await options.apps?.ready;
@@ -75,7 +95,7 @@ export async function runCrew(
 
   const asked = history.filter((m) => m.role === "user").pop()?.text ?? "";
 
-  const shared: TurnOptions = { ...options, review: {} };
+  const shared: TurnOptions = { ...options, review: {}, pictures };
   const runTurn = async (agent: Agent, view: ChatMessage[], role: "member" | "synthesizer") => {
     if (signal.aborted) return;
     const remembered = memoryPrompt(req.memories, asked, isStepwise(providers.get(agent.provider)) ? 1000 : 6000);
@@ -119,6 +139,13 @@ export async function runCrew(
     }
   }
   if (synthesizer) await runTurn(synthesizer, history, "synthesizer");
+}
+
+/** What the pictures of the latest request show, for crews that pass work on in writing. */
+function pictureShows(history: ChatMessage[]): string {
+  // The request itself, or the one before it when this message answers a question about it.
+  const seen = history.filter((m) => m.role === "user").slice(-2).map((m) => m.seen).filter(Boolean).pop();
+  return seen ? `The picture the user attached shows:\n${seen}` : "";
 }
 
 interface ChainDesk extends Desk {
@@ -187,10 +214,7 @@ function chainDesks(run: ChainRun) {
   const generatorFor = (agent: Agent, desk: ChainDesk, until = signal): Generate => {
     const provider = providers.get(agent.provider);
     if (!provider) throw new ProviderError(`${agent.name} uses a provider that no longer exists - edit the agent.`);
-    const generate = makeGenerate(
-      { agent, provider, system: "", messages: [], fetch: fetchImpl, signal: until, onText: () => {}, onThinking: () => {}, onSearch: () => {}, onStatus: desk.status, tools: [], runTools: async () => [] },
-      options.local,
-    );
+    const generate = soloGenerate(agent, provider, fetchImpl, until, desk.status, options.local);
     return async (r) => {
       const out = await generate(r);
       desk.used(out);
@@ -225,6 +249,7 @@ async function chainCrew(given: ChainRun): Promise<void> {
   const { desks, open, generatorFor, alone, memory, answer } = chainDesks(run);
   const cantSearch = chainIssue(req.crew, req.agents);
   const ask = chainAsk(history);
+  const shows = pictureShows(history);
   const lines = (view: ChatMessage[]): ChatLine[] => view.filter((m) => m.text.trim()).map((m) => ({ role: m.role, text: m.text }));
   // Says why nobody else did anything.
   const note = needsNote(lines(history)) ? (cantSearch ? `*${cantSearch}*` : ALONE_NOTE) : null;
@@ -235,7 +260,7 @@ async function chainCrew(given: ChainRun): Promise<void> {
       if (cantSearch) return void (await answer(lead, undefined, note));
       await runChain({
         roles,
-        ask,
+        ask: shows ? { ...ask, request: `${ask.request}\n\n${shows}` } : ask,
         before: history
           .slice(0, history.map((m) => m.text.trim()).lastIndexOf(ask.request))
           .filter((m) => m.text.trim())
@@ -299,6 +324,7 @@ async function chainCrew(given: ChainRun): Promise<void> {
 
     // The topic is cut to a title; the rest of a long request still counts.
     if (ask.request.length > 200 && !unfinished) focus = [clipMiddle(ask.request, 800), focus].filter(Boolean).join("\n");
+    if (shows && !unfinished) focus = [focus, clipMiddle(shows, 800)].filter(Boolean).join("\n");
 
     const specs = [...new Map(readers.flatMap((a) => toolsFor([...(a.connectors ?? []), ...(a.webSearch ? ["web"] : [])], options.tools)).map((t) => [t.name, t])).values()].filter((t) =>
       (RESEARCH_TOOL_NAMES as readonly string[]).includes(t.name),
@@ -467,7 +493,7 @@ async function directorCrew(run: ChainRun): Promise<void> {
     await runMission({
       roles,
       goal,
-      focus: ask.answers || undefined,
+      focus: [ask.answers, clipMiddle(pictureShows(history), 1500)].filter(Boolean).join("\n\n") || undefined,
       memory: memory(director),
       hours,
       start: history.filter((m) => m.role === "user").pop()!.id,
@@ -532,6 +558,8 @@ interface TurnOptions extends RunOptions {
   mission?: boolean;
   /** The agent writing the research review, so a crew doesn't write several. */
   review: { by?: string };
+  /** The chat's pictures, for models that can see. */
+  pictures?: PictureData;
 }
 
 /** Stream one agent's reply, emitting events; returns the finished message. */
@@ -654,7 +682,7 @@ async function agentTurn(
       agent,
       provider,
       system,
-      messages: buildTranscript(agent, view),
+      messages: buildTranscript(agent, view, seesPictures(agent, provider) ? options.pictures : undefined),
       fetch: fetchImpl,
       signal,
       onText: (text) => {
@@ -696,18 +724,6 @@ async function agentTurn(
   return msg;
 }
 
-/** Context assumed for small models (prompt + reply), and the reply's share. */
-const SMALL_CONTEXT_TOKENS = 4096;
-const SMALL_ANSWER_TOKENS = 1024;
-
-/** What fits a prompt for this provider's models, in characters, and what is left for the reply. */
-function roomFor(provider: Provider | undefined, local: LocalRuntime | undefined) {
-  const known = provider?.kind === "local" ? local?.contextTokens : provider?.contextTokens;
-  const contextTokens = known ?? (isStepwise(provider) ? SMALL_CONTEXT_TOKENS : 4 * SMALL_CONTEXT_TOKENS);
-  const answerTokens = Math.min(contextTokens > SMALL_CONTEXT_TOKENS ? 2 * SMALL_ANSWER_TOKENS : SMALL_ANSWER_TOKENS, Math.floor(contextTokens / 4));
-  return { contextTokens, answerTokens, budget: charsFor(contextTokens - answerTokens) - 200 };
-}
-
 /**
  * A turn for models without tool calling: the chat is compacted to fit the
  * model's context, and research (if the agent has it) runs step by step.
@@ -737,7 +753,10 @@ async function stepwiseTurn(
   if (local && !options.local) throw new ProviderError(NO_RUNTIME);
   const generate = makeGenerate(input, options.local);
   const { contextTokens, answerTokens, budget } = roomFor(input.provider, options.local);
-  let research = researchTools.length > 0 && !othersShared;
+  // "What plant is this?" is about the picture; look things up only when asked to.
+  const newest = view.filter((m) => m.role === "user").pop();
+  const aboutPicture = !!newest?.seen && !input.agent.scout && searchIntent(chat) !== "search";
+  let research = researchTools.length > 0 && !othersShared && !aboutPicture;
   let usage = { inputTokens: 0, outputTokens: 0 };
 
   // Old turns become a short summary written by the same model (cached), so
@@ -948,7 +967,7 @@ async function stepwiseTurn(
   }
 
   // The user's own data comes first: "did Mom text me?" isn't a web search.
-  const plan = options.tools && !action ? personalPlan(chat) ?? (await askForSource(chat, personalTools, generate, input)) : null;
+  const plan = options.tools && !action ? personalPlan(chat) ?? (aboutPicture ? null : await askForSource(chat, personalTools, generate, input)) : null;
   if (plan) {
     const can = (s: PersonalSource) => personalTools.some((t) => SOURCE_CONNECTORS[s].includes(t.connector));
     const reachable = plan.sources.filter(can);
@@ -994,7 +1013,7 @@ async function stepwiseTurn(
       agent: input.agent,
       system: input.system,
       turns,
-      chat,
+      chat: newest?.seen ? chat.map((m, i) => (i === chat.map((c) => c.role).lastIndexOf("user") ? { ...m, text: `${m.text} (The picture shows: ${clipMiddle(newest.seen!.replace(/\s+/g, " "), 240)})` } : m)) : chat,
       tools: researchTools,
       runTool,
       onTool,
@@ -1063,6 +1082,15 @@ async function askForSource(
   return source ? { ...planFor([source], users), sure: false } : null;
 }
 
+/** Generations for an agent outside an ordinary turn. */
+function soloGenerate(agent: Agent, provider: Provider | undefined, fetchImpl: FetchLike, signal: AbortSignal, onStatus: (text: string) => void, local: LocalRuntime | undefined): Generate {
+  if (!provider) throw new ProviderError(`${agent.name} uses a provider that no longer exists - edit the agent.`);
+  return makeGenerate(
+    { agent, provider, system: "", messages: [], fetch: fetchImpl, signal, onText: () => {}, onThinking: () => {}, onSearch: () => {}, onStatus, tools: [], runTools: async () => [] },
+    local,
+  );
+}
+
 /** One generation on the agent's own model, with optional grammar and length. */
 function makeGenerate(base: TurnInput, runtime: LocalRuntime | undefined): Generate {
   const whole = (turns: TranscriptTurn[]) => turns.map((t) => ({ ...t, content: wholeCharacters(t.content) }));
@@ -1078,7 +1106,7 @@ function makeGenerate(base: TurnInput, runtime: LocalRuntime | undefined): Gener
       if (!runtime) throw new ProviderError(NO_RUNTIME);
       const u = await runtime.generate({
         model: base.agent.model,
-        messages: [{ role: "system", content: req.system }, ...req.messages],
+        messages: [{ role: "system", content: req.system }, ...req.messages.map(({ role, content }) => ({ role, content }))],
         signal: base.signal,
         onText,
         onThinking,

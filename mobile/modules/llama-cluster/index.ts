@@ -77,7 +77,8 @@ interface LlamaClusterNative extends HelperNative {
   loadedModel(): string | null;
   localFreeRamMb(): number;
   totalRamMb(): number;
-  loadModel(path: string, contextSize: number): Promise<void>;
+  /** `eyes`: the vision file of a model that can see pictures. */
+  loadModel(path: string, contextSize: number, eyes: string | null): Promise<void>;
   unloadModel(): Promise<void>;
   generate(
     requestId: string,
@@ -86,6 +87,8 @@ interface LlamaClusterNative extends HelperNative {
     temperature: number,
     /** GBNF grammar the reply must match, or null for free text. */
     grammar: string | null,
+    /** Path of a picture, shown to the model where a message says PICTURE_MARK. */
+    picture: string | null,
   ): Promise<{ inputTokens: number; outputTokens: number }>;
   stop(): void;
   discover(timeoutMs: number): Promise<ClusterPeer[]>;
@@ -123,6 +126,9 @@ export function llamaSupported(): boolean {
   }
   return supported;
 }
+
+/** Stands for the picture in a message's text. */
+export const PICTURE_MARK = "<__media__>";
 
 export const WORKER_PORT = 50052;
 /** Addresses on the cluster's private Wi-Fi Direct network. */

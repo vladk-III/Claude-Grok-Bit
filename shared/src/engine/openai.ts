@@ -24,7 +24,8 @@ interface ChunkChoice {
 }
 /** A chat message in the OpenAI wire format. */
 type WireMessage =
-  | { role: "system" | "user"; content: string }
+  | { role: "system"; content: string }
+  | { role: "user"; content: string | ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } })[] }
   | {
       role: "assistant";
       content: string | null;
@@ -87,7 +88,18 @@ export async function openaiTurn(input: TurnInput): Promise<TurnResult> {
     type: "function" as const,
     function: { name: t.name, description: t.description, parameters: inputJsonSchema(t) },
   }));
-  const messages: WireMessage[] = [{ role: "system", content: input.system }, ...input.messages];
+  const messages: WireMessage[] = [
+    { role: "system", content: input.system },
+    ...input.messages.map((m): WireMessage =>
+      m.role === "user" && m.pictures
+        ? {
+            role: "user",
+            content: [...m.pictures.map((data) => ({ type: "image_url" as const, image_url: { url: `data:image/jpeg;base64,${data}` } })), { type: "text", text: m.content }],
+          }
+        : { role: m.role, content: m.content },
+    ),
+  ];
+  const withPictures = input.messages.some((m) => m.pictures);
   const result: TurnResult = { stopReason: null, inputTokens: 0, outputTokens: 0 };
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {

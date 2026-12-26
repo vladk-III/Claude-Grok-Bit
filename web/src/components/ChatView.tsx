@@ -4,8 +4,12 @@ import type { CrewbitState } from "@crewbit/shared/react";
 import { useConnectors } from "../connectors/context";
 import type { Nav } from "../shells/common";
 import { Icon, Glyph } from "./Icon";
+import { shrinkPicture } from "../pictures";
+import { useVoice } from "../voice";
+import { ContextBar } from "./ContextBar";
 import { MemoryCard } from "./Memory";
 import { MessageBubble } from "./MessageBubble";
+import { PictureView } from "./Pictures";
 
 const MODE_LABEL = { parallel: "all at once", relay: "in turn", roundtable: "roundtable", chain: "helper chain", director: "director" } as const;
 
@@ -83,8 +87,23 @@ export function ChatView({
     if (follow.current) toEnd();
   }, [messages]);
 
+  const voice = useVoice(draft, setDraft, app.showError);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const addPictures = async (files: Iterable<File>) => {
+    for (const f of files) {
+      if (!f.type.startsWith("image/")) continue;
+      try {
+        await app.attach(await shrinkPicture(f));
+      } catch (err) {
+        app.showError((err as Error).message);
+      }
+    }
+  };
+  const ready = draft.trim() !== "" || app.attached.length > 0;
+
   const submit = () => {
-    if (!draft.trim() || app.running) return;
+    if (!ready || app.running) return;
+    voice.drop();
     // Nobody to answer yet: set that up first, then come back to this message.
     if (!crew && nav) return nav.go("crews", { kind: "new-crew", draft });
     follow.current = true;
@@ -100,7 +119,15 @@ export function ChatView({
   };
 
   return (
-    <div className="chat">
+    <div
+      className="chat"
+      onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+      onDrop={(e) => {
+        if (e.dataTransfer.files.length === 0) return;
+        e.preventDefault();
+        void addPictures(e.dataTransfer.files);
+      }}
+    >
       {variant === "mobile" ? (
         <div className="m-crews" role="tablist" aria-label="Crew">
           {app.crews.map((c) => (
@@ -214,6 +241,7 @@ export function ChatView({
         {messages.map((m, i) => (
           <MessageBubble
             key={m.id}
+            app={app}
             message={m}
             agent={m.agentId ? agentsById.get(m.agentId) : undefined}
             streaming={app.running && i > lastUserIndex}
@@ -310,6 +338,35 @@ export function ChatView({
         </div>
       )}
 
+      {voice.state === "ask" && (
+        // Keeping the box focused stops the page from moving under the finger (see Send).
+        <div className="banner warn voice-ask" onMouseDown={(e) => e.preventDefault()}>
+          To turn speech into text, your browser sends the sound to an online service, usually its maker's. Crewbit itself keeps no recording.
+          <div>
+          {voice.canInstall && (
+            <button className="btn small-btn" onClick={() => void voice.install()}>
+              Download the language, stay offline
+            </button>
+          )}
+          <button className="btn small-btn" onClick={voice.agree}>
+            Use the online service
+          </button>
+          <button className="btn small-btn" onClick={voice.drop}>
+            Not now
+          </button>
+          </div>
+        </div>
+      )}
+      {voice.state === "installing" && <div className="banner warn">Downloading your language for speech recognition…</div>}
+
+      {app.context && messages.length > 0 && <ContextBar use={app.context} />}
+      {app.attached.length > 0 && (
+        <div className="attached" onMouseDown={(e) => e.preventDefault()}>
+          {app.attached.map((p) => (
+            <PictureView key={p.id} app={app} picture={p} onRemove={() => app.detach(p.id)} />
+          ))}
+        </div>
+      )}
       <form
         className="composer"
         onSubmit={(e) => {
@@ -317,12 +374,43 @@ export function ChatView({
           submit();
         }}
       >
+        <div className="composer-box">
+        {app.canAttach && (
+          <>
+            <button type="button" className="tool" aria-label="Add a picture" title="Add a picture" onMouseDown={(e) => e.preventDefault()} onClick={() => fileRef.current?.click()}>
+              <Icon name="plus" />
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                // Copied first: clearing the field, so the same picture can be picked again, empties the list.
+                const files = [...(e.target.files ?? [])];
+                e.target.value = "";
+                void addPictures(files);
+              }}
+            />
+          </>
+        )}
         <textarea
           ref={inputRef}
           value={draft}
           rows={1}
           placeholder={crew?.mode === "director" ? `Give ${crew.name} a job…` : `Message ${crew?.name ?? "Crewbit"}…`}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            // Typing takes over from speaking.
+            voice.drop();
+            setDraft(e.target.value);
+          }}
+          onPaste={(e) => {
+            const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+            if (files.length === 0) return;
+            e.preventDefault();
+            void addPictures(files);
+          }}
           onFocus={() => {
             onTypingChange?.(true);
             // Once the keyboard is up, show the newest message just above the box.
@@ -340,6 +428,20 @@ export function ChatView({
             }
           }}
         />
+        {voice.supported && (
+          <button
+            type="button"
+            className={`tool ${voice.state === "listening" ? "listening" : ""}`}
+            aria-pressed={voice.state === "listening"}
+            aria-label={voice.state === "listening" ? "Stop listening" : "Speak your message"}
+            title={voice.state === "listening" ? "Stop listening" : "Speak your message"}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => (voice.state === "listening" ? voice.stop() : void voice.start())}
+          >
+            <Icon name="mic" />
+          </button>
+        )}
+        </div>
         {app.running ? (
           <button type="button" className="btn send stop" aria-label="Stop" title="Stop" onClick={app.stop}>
             <Icon name="stop" fill />
@@ -347,7 +449,7 @@ export function ChatView({
         ) : (
           // Keeps the box focused until the tap is done; otherwise the keyboard closes
           // first, the button moves away and the message isn't sent.
-          <button type="submit" className="btn primary send" aria-label="Send" title="Send" disabled={!draft.trim()} onMouseDown={(e) => e.preventDefault()}>
+          <button type="submit" className="btn primary send" aria-label="Send" title="Send" disabled={!ready} onMouseDown={(e) => e.preventDefault()}>
             <Icon name="send" />
           </button>
         )}
