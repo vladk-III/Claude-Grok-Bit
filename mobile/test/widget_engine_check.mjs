@@ -17,7 +17,7 @@ let seed = 11;
 Math.random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const field = (name, type, options) => ({ name, type, ...(options && { options }) });
-const app = (id, tables, widgets, rows = {}) => JSON.stringify({ app: { id, name: "Crème 🍰 app", currency: "€", tables, widgets }, rows: Object.fromEntries(tables.map((t) => [t.name, rows[t.name] ?? []])), kept: {}, older: {}, marks: [".", ","] });
+const app = (id, tables, widgets, rows = {}) => JSON.stringify({ app: { id, name: "Crème 🍰 app", currency: "€", tables, widgets }, rows: Object.fromEntries(tables.map((t) => [t.name, rows[t.name] ?? []])), kept: {}, older: {}, talk: true, buttons: [{ id: "b1", name: "Plan – für mich" }], marks: [".", ","] });
 const now = new Date(2026, 2, 28, 23, 0).getTime(); // the night the clocks change in Europe
 const many = Array.from({ length: 1500 }, (_, i) => ({ id: `row_${i}`, at: now - i * 7e6, what: `Kaffee ${i % 9} ☕`, amount: (i * 37) % 1000 / 10, date: new Date(now - i * 7e6).toISOString().slice(0, 10), kind: pick(["Food", "Fun"]), paid: i % 3 === 0 }));
 const apps = [
@@ -38,7 +38,7 @@ for (const text of apps) {
       const view = crewbitView(text, JSON.stringify(ops), place, JSON.stringify({ now: at, width, height, typing }));
       lines.push(["crewbitView", text, JSON.stringify(ops), place, JSON.stringify({ now: at, width, height, typing })]);
       expected.push(view);
-      const acts = [...view.matchAll(/"(?:act|back)":"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).filter((a) => !a.startsWith("open"));
+      const acts = [...view.matchAll(/"(?:act|back)":"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).filter((a) => !/^(open|talk|run:)/.test(a));
       const act = pick(acts).replace(/^type$/, "typed:Größe 🎂");
       const out = crewbitPress(text, JSON.stringify(ops), place, act, String(at));
       lines.push(["crewbitPress", text, JSON.stringify(ops), place, act, String(at)]);

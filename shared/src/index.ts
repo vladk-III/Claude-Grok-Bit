@@ -29,6 +29,7 @@ export * from "./glyphs";
 export * from "./icons";
 export * from "./apps/spec";
 export * from "./apps/store";
-export { readAppLink, storeOps, widgetApp, type WidgetApp, type WidgetOp } from "./apps/widget";
+export { canTalk, readAppLink, storeOps, widgetApp, type WidgetApp, type WidgetOp } from "./apps/widget";
 export { answerPage, appPage, type PageColors, type PageReply } from "./apps/page";
 export { APP_IDEAS, buildRequest } from "./apps/build";
+export { buttonIdeas, helperDeps, helperFor, helpsAtHome, runAppButton, SKIP, talkToApp, type TalkDeps, type TalkQuestion, type TalkResult } from "./apps/talk";

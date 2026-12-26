@@ -22,7 +22,7 @@ struct EntryView: View {
   var body: some View {
     HomeAppView(app: entry.app, screen: entry.screen, family: entry.family)
       .containerBackground(for: .widget) { Rectangle().fill(Palette.background) }
-      .widgetURL(entry.app.flatMap { WidgetScreen.address($0.id, add: entry.screen?.asksForApp ?? false) })
+      .widgetURL(entry.app.flatMap { WidgetScreen.address($0.id, for: entry.screen?.asksForApp == true ? "open:add" : "open") })
   }
 }
 

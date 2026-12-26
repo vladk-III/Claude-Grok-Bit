@@ -11,12 +11,18 @@ on:
       - "mobile/package.json"
       - "mobile/src/screens/ChatScreen.tsx"
       - "mobile/src/screens/AppsScreen.tsx"
+      - "mobile/src/screens/AppHelpers.tsx"
       - "mobile/src/homeWidgets.ts"
+      - "mobile/src/Talk.tsx"
+      - "mobile/src/voice.ts"
+      - "mobile/src/keyboard.ts"
       - "mobile/modules/home-widgets/**"
       - "shared/src/apps/**"
       - "mobile/test/keyboard_check.py"
       - "mobile/test/app_check.py"
       - "mobile/test/widget_check.py"
+      - "mobile/test/talk_check.py"
+      - "mobile/test/phone.py"
       - ".github/workflows/keyboard.yml"
   workflow_dispatch:
     inputs:
@@ -74,4 +80,5 @@ jobs:
           script: |
             python3 check/mobile/test/keyboard_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
             python3 check/mobile/test/app_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
+            python3 check/mobile/test/talk_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
             python3 check/mobile/test/widget_check.py mobile/android/app/build/outputs/apk/release/app-release.apk

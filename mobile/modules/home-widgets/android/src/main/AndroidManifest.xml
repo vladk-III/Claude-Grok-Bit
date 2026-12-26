@@ -30,5 +30,14 @@
       android:taskAffinity=""
       android:windowSoftInputMode="stateAlwaysVisible|adjustResize"
       android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    <!-- Where agents listen and ask, over the home screen. -->
+    <activity
+      android:name=".TalkActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:taskAffinity=""
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize"
+      android:windowSoftInputMode="adjustResize"
+      android:theme="@style/CrewbitTalk" />
   </application>
 </manifest>

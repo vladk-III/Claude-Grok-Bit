@@ -283,6 +283,19 @@ use it **right there**. Tapping it doesn't open Crewbit:
   long lists.
 - Timers start, pause and save; calculators take new numbers and show the result.
 
+**Talk to an agent.** Tap the microphone and say what you want: *"remind me to call the dentist"*,
+*"move the dentist to Friday"*, *"I bought the milk"*, *"what's due tomorrow?"*. The agent adds or changes
+the entry and asks for what's missing, such as the day; answer by speaking, typing or tapping. The entry
+is stored before the first question, so nothing is lost if you leave, and **Undo** takes it back.
+
+**Buttons that start a task.** Open the app in Crewbit and tap **Edit**. Under *Agents in this app* you
+choose who helps, switch the microphone on or off, and add up to three buttons: a name, what the agent
+should do, a question to ask you first if you like, and whether it adds entries or just tells you.
+
+An agent on your own devices is used unless you choose another. One that runs online is sent what the
+app holds when you use it. On Android the box opens over the home screen; iPhones don't allow that, so
+there it opens inside Crewbit, and their smallest widget has no room for these buttons.
+
 The data stays in the app. What you do in a widget is kept on the phone, shown at once, and stored by
 Crewbit the next time it runs; if it's open, that is straight away. Only the app's **name** at the
 top of the widget opens Crewbit. A widget left halfway goes back to its start after ten minutes.

@@ -52,7 +52,8 @@ function setTasks(next: readonly Task[]) {
   watchers.forEach((w) => w());
 }
 
-function begin(title: string, stop: () => void, routineId?: string) {
+/** Keeps the app awake for some work until `end` is called. */
+export function begin(title: string, stop: () => void, routineId?: string) {
   const id = nextId++;
   // Only possible while the app is in front (or already held open).
   if (tasks.length === 0 && holds === 0) backgroundAgents?.start();

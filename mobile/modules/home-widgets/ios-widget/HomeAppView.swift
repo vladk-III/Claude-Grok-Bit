@@ -85,9 +85,9 @@ struct HomeAppView: View {
     let label = content().frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
     if act == "stay" {
       still(app) { label }
-    } else if act.hasPrefix("open") {
+    } else if act.hasPrefix("open") || act == "talk" || act.hasPrefix("run:") {
       // The small size has no links; there it's the widget's own address (see CrewbitWidget.swift).
-      if family != "small", let url = WidgetScreen.address(app.id, add: act == "open:add") {
+      if family != "small", let url = WidgetScreen.address(app.id, for: act) {
         Link(destination: url) { label }
       } else {
         label
@@ -195,13 +195,17 @@ struct HomeAppView: View {
   }
 
   private func image(_ name: String) -> some View {
-    let names = ["add": "plus", "back": "chevron.left", "next": "chevron.right", "done": "checkmark", "up": "chevron.up", "down": "chevron.down", "erase": "delete.left", "delete": "trash"]
+    let names = ["add": "plus", "back": "chevron.left", "next": "chevron.right", "done": "checkmark", "up": "chevron.up", "down": "chevron.down", "erase": "delete.left", "delete": "trash", "mic": "mic"]
     return Image(systemName: names[name] ?? "circle").font(.subheadline.weight(.semibold))
   }
 }
 
 extension WidgetScreen {
-  static func address(_ app: String, add: Bool = false) -> URL? { URL(string: "crewbit://app/\(app)\(add ? "?add=1" : "")") }
+  /// iPhones let nothing listen or be typed over the home screen, so agents help inside the app there.
+  static func address(_ app: String, for act: String) -> URL? {
+    let how = act == "open:add" ? "?add=1" : act == "talk" ? "?talk=1" : act.hasPrefix("run:") ? "?run=\(act.dropFirst(4))" : ""
+    return URL(string: "crewbit://app/\(app)\(how)")
+  }
   /// Whether the text to add can only be typed in the app.
   var asksForApp: Bool { parts.contains { $0.keys?.contains { $0.act == "open:add" } ?? false } }
 }

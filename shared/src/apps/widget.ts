@@ -14,6 +14,9 @@ export interface WidgetApp {
   kept: Record<string, string>;
   /** Very long tables are cut short; this is what the entries left out add up to. */
   older: Record<string, { count: number; sums: Record<string, [sum: number, n: number]> }>;
+  /** Agents can be spoken to here, and do these tasks at a tap. */
+  talk?: boolean;
+  buttons?: { id: string; name: string }[];
   /** How this phone writes numbers: between thousands, and before decimals. */
   marks: [string, string];
 }
@@ -52,14 +55,14 @@ export interface WidgetEnv {
   typing: "box" | "keys";
 }
 
-/** What a tap does: handed back to `pressWidget`; or "open" / "open:add" for the app, or "type" for the phone's keyboard. */
+/** What a tap does: handed back to `pressWidget`; or "open" / "open:add" for the app, "type" for the phone's keyboard, "talk" or "run:<button>" for the box where agents help. */
 export type Act = string;
 export interface Key {
   text: string;
   act: Act;
   look?: "main" | "on" | "danger" | "quiet";
   /** Drawn instead of the text, which screen readers still say. */
-  icon?: "add" | "back" | "next" | "done" | "up" | "down" | "erase" | "delete";
+  icon?: "add" | "back" | "next" | "done" | "up" | "down" | "erase" | "delete" | "mic";
 }
 export type Part =
   | { part: "head"; title: string; act?: Act; back?: Act; keys: Key[] }
@@ -144,9 +147,14 @@ function total(data: WidgetApp, w: Extract<Widget, { kind: "total" }>, day: Date
 
 // ---- the app's side --------------------------------------------------------------------
 
+/** Whether there is anything in an app that can be done by talking. */
+export const canTalk = (app: Pick<MiniApp, "tables" | "widgets">) => app.tables.length > 0 || app.widgets.some((w) => w.kind === "calc");
+
 /** What to hand to the widgets for one app. */
 export function widgetApp(app: MiniApp, data: AppData): WidgetApp {
   const out: WidgetApp = { app: { id: app.id, name: app.name, currency: app.currency, tables: app.tables, widgets: app.widgets.map((w) => (w.kind === "page" ? { ...w, html: "" } : w)) }, rows: {}, kept: {}, older: {}, marks: marksHere() };
+  if (canTalk(app) && !app.help?.quiet) out.talk = true;
+  if (app.help?.buttons?.length) out.buttons = app.help.buttons.slice(0, 6).map(({ id, name }) => ({ id, name }));
   for (const [k, v] of Object.entries(data.kept)) if (/^(calc|timer):/.test(k)) out.kept[k] = v;
   for (const t of app.tables) {
     const rows = newest(t, data.rows[t.name] ?? []);
@@ -186,10 +194,12 @@ export async function storeOps(store: MiniAppStore, ops: (WidgetOp | OldTap)[]):
   return done;
 }
 
-/** crewbit://app/<id>?add=1, the address a widget opens. */
-export function readAppLink(url: string | null | undefined): { id: string; add: boolean } | null {
+/** crewbit://app/<id>, the address a widget opens; ?add=1 for a new entry, ?talk=1 to speak, ?run=<button> for a task. */
+export function readAppLink(url: string | null | undefined): { id: string; add: boolean; talk?: boolean; run?: string } | null {
   const m = url?.match(/^crewbit:\/\/app\/([\w-]+)\/?(?:\?(.*))?$/);
-  return m ? { id: m[1], add: /(^|&)add=1/.test(m[2] ?? "") } : null;
+  if (!m) return null;
+  const run = m[2]?.match(/(?:^|&)run=([\w-]+)/)?.[1];
+  return { id: m[1], add: /(^|&)add=1/.test(m[2] ?? ""), ...(/(^|&)talk=1/.test(m[2] ?? "") && { talk: true }), ...(run && { run }) };
 }
 
 // ---- the widget's side -----------------------------------------------------------------
@@ -289,7 +299,7 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
     if (all.length <= fit) return all.forEach(put);
     const head = view.parts[0];
     // Little room: one button beside the title, round and round, instead of a line of them.
-    if (small && fit > 0 && head.part === "head" && head.keys.length < 2 && place.screen !== "edit") {
+    if (small && fit > 0 && head.part === "head" && head.keys.length < (env.width >= 200 ? 3 : 2) && place.screen !== "edit") {
       const from = (place.from ?? 0) < all.length ? (place.from ?? 0) : 0;
       all.slice(from, from + fit).forEach(put);
       head.keys.unshift({ text: "Further down the list", icon: "down", act: `from:${from + fit < all.length ? from + fit : 0}`, look: "quiet" });
@@ -424,8 +434,13 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   const lists = listed(data);
   const calc = partOf(data.app as MiniApp, "calc");
   const timer = partOf(data.app as MiniApp, "timer");
-  put({ part: "head", title: data.app.name, act: "open", keys: table ? [{ text: `Add to ${table.name}`, act: "add", icon: "add", look: "main" }] : [] });
+  put({ part: "head", title: data.app.name, act: "open", keys: [
+    // An iPhone's small widget has no room for links.
+    ...(data.talk && (env.typing === "box" || env.width >= 200) ? [{ text: "Talk to your agent", act: "talk", icon: "mic" as const, look: "main" as const }] : []),
+    ...(table ? [{ text: `Add to ${table.name}`, act: "add", icon: "add" as const, look: "main" as const }] : []),
+  ] });
   if (!table && !calc) {
+    if (data.buttons?.length && env.typing === "box") put({ part: "keys", keys: data.buttons.slice(0, 2).map((b) => ({ text: b.name, act: `run:${b.id}` })) });
     put({ part: "note", text: "Tap to open" });
     view.opens = true;
     return view;
@@ -438,6 +453,8 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
         return [{ value: formatNumber(total(data, w, new Date(env.now)), data.marks, f?.type === "money" && w.how !== "count", data.app.currency), label: widgetTitle(w) }];
       });
   if (items.length > 0 && room >= high.numbers) put({ part: "numbers", items: items.slice(0, Math.min(3, Math.max(1, Math.floor(env.width / 110)))) });
+  const buttons = data.buttons?.slice(0, env.width >= 280 ? 3 : 2) ?? [];
+  if (buttons.length > 0 && !small && room >= high.keys + high.row) put({ part: "keys", keys: buttons.map((b) => ({ text: b.name, act: `run:${b.id}` })) });
   if (calc) {
     const inputs = calcInputs(calc, data.kept);
     lines(calc.inputs.map((x): Part => ({ part: "row", title: cap(x.name), sub: "", value: formatNumber(inputs[x.name], data.marks), done: false, act: `calc:${x.name}` })));

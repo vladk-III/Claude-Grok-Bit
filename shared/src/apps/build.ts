@@ -9,6 +9,7 @@ import type { ChatLine } from "../engine/intent";
 import { calcInputs, calcKey, calcResults, partOf, timerMs, timerRequests, timerState, type TimerStep } from "./live";
 import { afterEmptyThink, type GenerateRequest } from "../engine/scout";
 import { coerce, describeTable, inOrder, isNumeric, localDate, makeApp, possibleWidgets, widgetTitle, withEdits, type AppDraft, type AppField, type AppTable, type MiniApp, type Row, type Widget } from "./spec";
+import { dateIn, isAhead } from "./when";
 import type { MiniAppStore } from "./store";
 
 /** Starting points offered to the user; the nearest one also shows a small model what a good design looks like. */
@@ -407,7 +408,7 @@ const when = (t: AppTable, r: Row) => {
 };
 
 const said = (f: AppField, v: Row[string]) => (f.type === "yesno" ? (v ? "yes" : "no") : String(v));
-const rowText = (t: AppTable, r: Row) => t.fields.filter((f) => r[f.name] !== null && r[f.name] !== undefined && r[f.name] !== "").map((f) => `${f.name}: ${said(f, r[f.name])}`).join(", ");
+export const rowText = (t: AppTable, r: Row) => t.fields.filter((f) => r[f.name] !== null && r[f.name] !== undefined && r[f.name] !== "").map((f) => `${f.name}: ${said(f, r[f.name])}`).join(", ");
 
 /** Entries newest first, headed by sums worked out here: models are bad at adding up. */
 export function tableText(t: AppTable, rows: Row[], max: number, now = new Date(), ids = false): string {
@@ -463,7 +464,7 @@ input ::= "INPUT " word " = " [0-9]{1,7} ("." [0-9]{1,3})? "\\n"
 result ::= "RESULT " word " = " [a-z0-9 ().,+*/^-]{3,90} "\\n"
 `;
 
-const plain = (t: string) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, "");
+export const plain = (t: string) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, "");
 
 /** Reads the short format; forgiving, because not every device can enforce it. */
 export function readDesign(raw: string): AppDraft {
@@ -495,6 +496,10 @@ export interface BuildDeps {
   generate(req: GenerateRequest): Promise<string>;
   onApp(id: string): void;
   onStatus?(text: string): void;
+  /** Has the user pick one of several entries; without it, the reply asks. */
+  pick?(question: string, options: string[]): Promise<number | null>;
+  /** Asks what should change about an entry when the message doesn't say. */
+  fill?(table: AppTable, row: Row): Promise<string | null>;
   /** Asks the user before entries are deleted; without it, nothing is. */
   confirm?(title: string, detail: string): Promise<boolean>;
   noThink: boolean;
@@ -518,13 +523,17 @@ const PAGE_RULES =
 
 const currencyIn = (text: string) => text.match(/[$€£¥₹₩₺₴₦₱฿₫]|\bR\$/)?.[0];
 
+/** One short answer in a fixed form. */
+export const shortFor =
+  ({ generate, noThink }: Pick<BuildDeps, "generate" | "noThink">): Short =>
+  (system, prompt, grammar, maxTokens, temperature = 0) =>
+    generate({ system, messages: [{ role: "user", content: prompt + (noThink ? " /no_think" : "") }], maxTokens, temperature, grammar: noThink ? afterEmptyThink(grammar) : grammar });
+
 /** Carries out what the user asks of the app builder and returns the reply; null to answer as usual instead. */
 export async function performApp(ask: AppAsk, deps: BuildDeps): Promise<string | null> {
-  const { access, noThink } = deps;
+  const { access } = deps;
   const { store } = access;
-  const quiet = noThink ? " /no_think" : "";
-  const short = (system: string, prompt: string, grammar: string, maxTokens: number, temperature = 0) =>
-    deps.generate({ system, messages: [{ role: "user", content: prompt + quiet }], maxTokens, temperature, grammar: noThink ? afterEmptyThink(grammar) : grammar });
+  const short = shortFor(deps);
   const request = clipMiddle(ask.request, 1500);
 
   if (ask.do === "build") {
@@ -615,6 +624,8 @@ async function editEntries(ask: Extract<AppAsk, { do: "edit" }>, deps: BuildDeps
   const cut = how === "change" ? message.lastIndexOf(" to ") : -1;
   const about = cut > 0 ? message.slice(0, cut) : message;
   const words = (s: string) => (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => (w.length > 3 ? w.replace(/s$/, "") : w));
+  /** "The dentist" is enough to find "Call the dentist". */
+  const telling = (all: string[]) => (([some]) => (some.length > 0 ? some : all))([all.filter((w) => !/^(the|a|an|my|to|of|for|and|with|s)$/.test(w))]);
   const told = new Set(words(about.replace(/^\w+/, "")));
   const every = /\b(all|every|everything)\b/.test(about);
   const latest = /\b(last|latest|newest|most recent)\b/.test(about);
@@ -634,11 +645,23 @@ async function editEntries(ask: Extract<AppAsk, { do: "edit" }>, deps: BuildDeps
       continue;
     }
     for (const r of rows) {
-      const texts = t.fields.filter((f) => /^(text|long)$/.test(f.type)).map((f) => words(String(r[f.name] ?? ""))).filter((x) => x.length > 0);
+      const texts = t.fields.filter((f) => /^(text|long)$/.test(f.type)).map((f) => telling(words(String(r[f.name] ?? "")))).filter((x) => x.length > 0);
       const fit = Math.max(0, ...texts.map((x) => x.filter((w) => told.has(w)).length / x.length));
       if (fit >= 0.5) hits.push({ t, r, fit });
     }
     if (latest && hits.length === 0 && rows[0]) hits.push({ t, r: rows.reduce((a, b) => (b.at > a.at ? b : a)), fit: 1 });
+  }
+  // Spoken: one telling word will do, "the suit" for "Pick up the suit from the cleaners".
+  if (hits.length === 0 && deps.pick) {
+    const some = telling([...told]).filter((w) => w.length > 2 && !/^(task|item|entry|one|last|next|date|due)$/.test(w));
+    for (const t of app.tables) {
+      if ((how === "tick" || how === "untick") && !t.fields.some((f) => f.type === "yesno")) continue;
+      for (const r of store.dataOf(app.id).rows[t.name] ?? []) {
+        const has = words(t.fields.filter((f) => f.type === "text").map((f) => String(r[f.name] ?? "")).join(" "));
+        const n = some.filter((w) => has.includes(w)).length;
+        if (n > 0) hits.push({ t, r, fit: n / 100 });
+      }
+    }
   }
   if (hits.length === 0) return null;
   const best = Math.max(...hits.map((h) => h.fit));
@@ -663,7 +686,12 @@ async function editEntries(ask: Extract<AppAsk, { do: "edit" }>, deps: BuildDeps
     }
     if (latest || best < 1) hits = [...named.values()].slice(0, latest ? 1 : undefined);
     else hits = [...named.values()];
-    if (hits.length > 1 && (best < 1 || how === "change" || !/,| and |&/.test(about))) return `Which one in **${app.name}** do you mean?\n\n${hits.slice(0, 8).map((h) => `- ${text(h)}`).join("\n")}`;
+    const unclear = hits.length > 1 && (best < 1 || how === "change" || !/,| and |&/.test(about));
+    if (unclear && deps.pick) {
+      const i = await deps.pick("Which one do you mean?", hits.slice(0, 8).map(text));
+      if (i === null || !hits[i]) return `Nothing was changed in **${app.name}**.`;
+      hits = [hits[i]];
+    } else if (unclear) return `Which one in **${app.name}** do you mean?\n\n${hits.slice(0, 8).map((h) => `- ${text(h)}`).join("\n")}`;
   }
 
   if (how === "remove") {
@@ -682,14 +710,18 @@ async function editEntries(ask: Extract<AppAsk, { do: "edit" }>, deps: BuildDeps
   }
 
   const { t, r } = hits[0];
+  if (deps.fill && cut < 0) return deps.fill(t, r);
   // In the user's own capitals.
   const raw = ask.request.replace(/[.!\s]+$/, "");
   const at = raw.toLowerCase().lastIndexOf(" to ");
   let next = withoutApp(raw.slice(at + 4), app);
   const fresh = message.slice(cut + 4);
   if (raw.toLowerCase().includes(fresh)) next = raw.slice(raw.toLowerCase().lastIndexOf(fresh)).slice(0, fresh.length);
-  const days = ["yesterday", "today", "tomorrow"].indexOf(fresh);
-  if (days >= 0) next = localDate(new Date(new Date().setDate(new Date().getDate() + days - 1)));
+  // "Move it to Thursday" is about the day, not a new name.
+  const dated = t.fields.find((f) => f.type === "date");
+  const day = dated && dateIn(fresh, isAhead(t, dated));
+  const named = t.fields.some((f) => /^(text|long)$/.test(f.type) && new RegExp(`\\b${f.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(about));
+  if (day && !day.rest && !named) next = day.date;
   const fits = (f: AppField) => {
     try {
       return coerce(f, next) !== null;
@@ -700,9 +732,10 @@ async function editEntries(ask: Extract<AppAsk, { do: "edit" }>, deps: BuildDeps
   const bare = /^\W*[\d.,]+\W*\w{0,8}$/.test(next);
   const field =
     t.fields.find((f) => new RegExp(`\\b${f.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(about) && fits(f)) ??
-    (days >= 0 || /^\d{4}-\d\d-\d\d$/.test(next) ? t.fields.find((f) => f.type === "date") : undefined) ??
+    (/^\d{4}-\d\d-\d\d$/.test(next) ? dated : undefined) ??
     t.fields.find((f) => f.type === "choice" && fits(f)) ??
     (bare ? (t.fields.find((f) => f.type === "money") ?? t.fields.find((f) => f.type === "number")) : t.fields.find((f) => f.type === "text"));
+  if ((!field || !fits(field)) && deps.fill) return deps.fill(t, r);
   if (!field || !fits(field)) return `I found “${text(hits[0])}” in **${app.name}**, but not what to change. Say the field and its new value, for example “change its ${t.fields[t.fields.length - 1].name} to …”.`;
   const before = r[field.name];
   const row = await store.handle(app.id, { op: "update", table: t.name, row: r.id, values: { [field.name]: next } });
@@ -750,7 +783,7 @@ async function readInputs(request: string, app: MiniApp, short: Short): Promise<
   return result();
 }
 
-type Short = (system: string, prompt: string, grammar: string, maxTokens: number, temperature?: number) => Promise<string>;
+export type Short = (system: string, prompt: string, grammar: string, maxTokens: number, temperature?: number) => Promise<string>;
 
 /** An example that leaves requests of an unknown kind alone. */
 const NEUTRAL = { ask: "an app for the books I read", words: /\bbooks?\b/, design: "NAME: Books\nTABLE books: title (text); author (text); rating (number); finished (date)" };
@@ -888,7 +921,7 @@ async function designPage(request: string, deps: BuildDeps, now?: string): Promi
 }
 
 /** The words of an entry, checked against what the user really wrote. */
-async function readEntry(request: string, t: AppTable, short: Short): Promise<Record<string, unknown> | null> {
+export async function readEntry(request: string, t: AppTable, short: Short): Promise<Record<string, unknown> | null> {
   const value = (f: AppField) =>
     f.type === "choice" ? `(${f.options!.map((o) => JSON.stringify(o)).join(" | ")} | "-")` : isNumeric(f) ? '("-" | num)' : f.type === "date" ? '("-" | "today" | "yesterday" | day)' : f.type === "yesno" ? '("yes" | "no")' : '("-" | words)';
   const grammar = `root ::= ${t.fields.map((f) => `"${f.name}: " ${value(f)} "\\n"`).join(" ")}\nnum ::= "-"? [0-9]{1,9} ("." [0-9]{1,3})?\nday ::= [0-9]{4} "-" [0-9]{2} "-" [0-9]{2}\nwords ::= [^\\n-] [^\\n]{0,150}\n`;
@@ -927,7 +960,7 @@ async function readEntry(request: string, t: AppTable, short: Short): Promise<Re
   return real > 0 || Object.values(out).some((v) => typeof v === "string" && !/^\d{4}-/.test(v)) ? out : null;
 }
 
-const list = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : (words[0] ?? ""));
+export const list = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : (words[0] ?? ""));
 
 function about(app: MiniApp): string {
   const extra = app.widgets.filter((w) => w.kind === "total" || w.kind === "chart" || w.kind === "timer").map((w) => widgetTitle(w).toLowerCase());

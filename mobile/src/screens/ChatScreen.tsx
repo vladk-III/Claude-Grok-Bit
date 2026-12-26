@@ -19,6 +19,7 @@ import { requestCalendar, requestTexts } from "../connectors";
 import { Markdown } from "../Markdown";
 import type { Nav } from "../nav";
 import { newPictures, pendingPictures } from "../pictures";
+import { VoiceAsk } from "../components/VoiceAsk";
 import { useVoice } from "../voice";
 import { MemoryCard } from "./Memory";
 import { ContextBar, PictureView } from "./Pictures";
@@ -265,22 +266,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
 
       {!approval && <MemoryCard app={app} />}
 
-      {voice.state === "ask" && (
-        <View style={{ marginHorizontal: 12, padding: 12, gap: 10, borderRadius: 12, backgroundColor: t.panel2 }}>
-          <Text style={{ color: t.text }}>
-            {voice.canInstall
-              ? "Your phone can turn speech into text by itself once it has your language. Until then it sends the sound to its online speech service."
-              : `This phone turns speech into text online: it sends the sound to ${Platform.OS === "ios" ? "Apple" : "its speech service, usually Google's"}.`}{" "}
-            Crewbit keeps no recording.
-          </Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {voice.canInstall && <Button title="Get the language" kind="primary" onPress={() => void voice.install()} />}
-            <Button title="Use it online" onPress={() => void voice.agree()} />
-            <Button title="Not now" onPress={voice.drop} />
-          </View>
-        </View>
-      )}
-      {voice.state === "installing" && <Text style={{ color: t.muted, paddingHorizontal: 18 }}>Getting your language for speech recognition…</Text>}
+      <VoiceAsk voice={voice} />
       {app.context && messages.length > 0 && <ContextBar use={app.context} />}
       {adding && (
         <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 4 }}>

@@ -4,7 +4,7 @@ checks that the app stores all of it, once, and that "today" starts again."""
 import sys
 import time
 
-from phone import PKG, close_app, fail, find, install, launch, save, saved, screenshot, shell, tap, wait_for
+from phone import PKG, close_app, find, install, launch, pin, save, saved, screenshot, shell, still_home, tap, wait_for
 
 NOW = int(time.time() * 1000)
 APP = {
@@ -30,24 +30,6 @@ def press(name, then, **want):
     tap(wait_for(f"“{name}” in the widget", lambda: find(text=name), 20))
     if then:
         wait_for(f"“{then}” after it", lambda: find(text=then, **want), 20)
-
-
-def still_home():
-    """Nothing done in a widget may open the app."""
-    top = shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
-    assert "MainActivity" not in top, f"the app was opened: {top}"
-
-
-def pin():
-    tap(wait_for("the widget button", lambda: find(text="Add to home screen"), 40))
-    time.sleep(4)
-    wait_for("the home screen asks", lambda: find(text="Cancel"), 20)
-    screenshot("pin")
-    button = find(text="Add to home screen") or find(text="Add automatically") or find(text="Add")
-    if not button:
-        fail("no button to place the widget")
-    tap(button)
-    time.sleep(3)
 
 
 def show_widget():

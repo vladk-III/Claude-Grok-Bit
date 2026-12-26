@@ -25,3 +25,9 @@ android {
     }
   }
 }
+
+dependencies {
+  // For TalkActivity, which is drawn by the app's own JavaScript.
+  implementation 'com.facebook.react:react-android'
+  implementation 'androidx.appcompat:appcompat:1.7.0'
+}

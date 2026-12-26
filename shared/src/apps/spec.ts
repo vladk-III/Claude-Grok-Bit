@@ -29,6 +29,26 @@ export type Widget =
   /** Written by the model itself; runs shut off from the internet and the rest of the app. */
   | { kind: "page"; html: string };
 
+/** A task an agent does at a tap, in the app or on its home-screen widget. */
+export interface AppButton {
+  id: string;
+  name: string;
+  /** What the agent should do. */
+  ask: string;
+  /** Asked before it starts. */
+  first?: string;
+  /** Adds entries to the app, or only says something. */
+  gives: "entries" | "answer";
+}
+/** How agents help in an app; the user's own settings, not part of the design. */
+export interface AppHelp {
+  /** The agent that listens and does the tasks. */
+  agentId?: string;
+  /** No microphone on the widget. */
+  quiet?: boolean;
+  buttons?: AppButton[];
+}
+
 export interface MiniApp {
   id: string;
   name: string;
@@ -37,6 +57,7 @@ export interface MiniApp {
   widgets: Widget[];
   /** Shown before amounts of money. */
   currency?: string;
+  help?: AppHelp;
   createdAt: number;
   updatedAt: number;
   /** The app before its last change, for Undo. */
@@ -189,6 +210,7 @@ export function makeApp(draft: AppDraft, base?: MiniApp): { app: MiniApp; proble
       tables,
       widgets: unique,
       ...((draft.currency ?? base?.currency) && { currency: clean(draft.currency ?? base?.currency, 4) }),
+      ...(base?.help && { help: base.help }),
       createdAt: base?.createdAt ?? now,
       updatedAt: now,
     },

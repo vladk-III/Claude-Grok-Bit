@@ -1,7 +1,7 @@
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Dimensions, Keyboard, Platform, Pressable, Text, View } from "react-native";
-import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppState, Pressable, Text, View } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { IconName, ToolHost } from "@crewbit/shared";
 import { useCrewbit } from "@crewbit/shared/react";
 import { AgentsScreen } from "./src/screens/AgentsScreen";
@@ -16,7 +16,10 @@ import { catchUp, chatWatcher, scheduleRoutines, setReportListener } from "./src
 import { pictures } from "./src/pictures";
 import { localRuntime, storage, streamingFetch } from "./src/runtime";
 import { accounts, createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
+import { appStore } from "./src/appStore";
 import { useHomeWidgets } from "./src/homeWidgets";
+import { useKeyboardInset } from "./src/keyboard";
+import { closeTalk, TalkOverlay, useTalk } from "./src/Talk";
 import { Appear, Icon, useTheme } from "./src/ui";
 
 import type { Intent, Nav, Tab } from "./src/nav";
@@ -77,6 +80,7 @@ function Main() {
     watcher: chatWatcher,
     storage,
     pictures,
+    appStore,
     fetch: streamingFetch,
     defaultRunMode: "direct",
     defaultServerUrl: process.env.EXPO_PUBLIC_CREWBIT_SERVER_URL ?? "",
@@ -142,11 +146,13 @@ function Main() {
     };
   }, [loaded, receiveInbox]);
 
-  useHomeWidgets(app.loaded ? app.appStore : null, nav);
+  useHomeWidgets(app.loaded, nav);
+  const talk = useTalk();
 
   if (!app.loaded) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
 
   return (
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={["top", "left", "right"]}>
       <StatusBar style="auto" />
       {/* Measured for the keyboard: always reaches the bottom of the screen, tab bar or not. */}
@@ -197,68 +203,9 @@ function Main() {
         )}
       </View>
     </SafeAreaView>
+    {talk && <TalkOverlay key={talk.n} app={talk.app} run={talk.run} onClose={closeTalk} />}
+    </View>
   );
-}
-
-/**
- * How much of the screen content the on-screen keyboard covers, in points.
- *
- * Android apps now draw edge to edge, so the window often no longer shrinks when
- * the keyboard opens and the message box ends up behind it. We measure where the
- * content ends and pad it by the overlap. Some phones still shrink the window, a
- * moment after the keyboard event; the root's onLayout re-measures then, so the
- * padding drops back to 0 instead of squeezing the screen twice. The padding is
- * never more than the keyboard itself and always leaves room for the message box.
- *
- * Android reports the keyboard's height without the navigation bar below it, so
- * that bar is added back; otherwise the box sits partly behind the keyboard.
- */
-const MIN_CONTENT = 180;
-
-function useKeyboardInset(rootRef: React.RefObject<View | null>): { inset: number; onLayout: () => void } {
-  const [inset, setInset] = useState(0);
-  const kb = useRef<{ top: number; height: number } | null>(null);
-  const navBar = useRef(0);
-  const { bottom } = useSafeAreaInsets();
-  navBar.current = Platform.OS === "android" ? bottom : 0;
-
-  const measure = useCallback(() => {
-    const k = kb.current;
-    const root = rootRef.current;
-    if (!k || !root) return setInset(0);
-    root.measureInWindow((_x, y, _w, h) => {
-      if (!kb.current || !h) return;
-      const overlap = Math.round(y + h - k.top);
-      setInset(Math.max(0, Math.min(overlap, k.height, h - MIN_CONTENT)));
-    });
-  }, [rootRef]);
-
-  useEffect(() => {
-    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const show = Keyboard.addListener(showEvent, (e) => {
-      const { screenY } = e.endCoordinates;
-      const height = e.endCoordinates.height + navBar.current;
-      const screen = Dimensions.get("screen").height;
-      // Some versions report screenY as 0; work it out from the height then.
-      kb.current = { height, top: screenY > 0 && screenY < screen ? screenY : screen - height };
-      measure();
-      // Catch a window resize that lands after the event.
-      timers.push(setTimeout(measure, 150), setTimeout(measure, 400));
-    });
-    const hide = Keyboard.addListener(hideEvent, () => {
-      kb.current = null;
-      setInset(0);
-    });
-    return () => {
-      show.remove();
-      hide.remove();
-      timers.forEach(clearTimeout);
-    };
-  }, [measure]);
-
-  return { inset, onLayout: measure };
 }
 
 export default function App() {

@@ -249,6 +249,7 @@ class HomeWidget : AppWidgetProvider() {
         "done" -> R.drawable.crewbit_icon_done
         "up" -> R.drawable.crewbit_icon_up
         "down" -> R.drawable.crewbit_icon_down
+        "mic" -> R.drawable.crewbit_icon_mic
         "delete" -> R.drawable.crewbit_icon_delete
         else -> R.drawable.crewbit_icon_erase
       }
@@ -259,6 +260,14 @@ class HomeWidget : AppWidgetProvider() {
         val intent = when {
           act == "stay" -> return
           act.startsWith("open") -> open(context, app, act == "open:add")
+          act == "talk" || act.startsWith("run:") -> {
+            val talk = Intent(context, TalkActivity::class.java)
+              .setData(address)
+              .putExtra("app", app)
+              .putExtra("run", act.substringAfter("run:", ""))
+              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            PendingIntent.getActivity(context, 0, talk, FIXED)
+          }
           act == "type" -> {
             val ask = view.optJSONObject("ask") ?: return
             val type = Intent(context, TypeActivity::class.java)

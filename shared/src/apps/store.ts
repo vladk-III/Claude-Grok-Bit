@@ -2,7 +2,7 @@
 // device, and checks every entry against the app's tables.
 import { newId } from "../ids";
 import type { KeyValueStorage } from "../react";
-import { coerce, type AppField, type MiniApp, type Row, type Value } from "./spec";
+import { coerce, type AppField, type AppHelp, type MiniApp, type Row, type Value } from "./spec";
 
 export interface AppData {
   rows: Record<string, Row[]>;
@@ -93,10 +93,16 @@ export class MiniAppStore {
     await this.setApps(this.apps.map((a) => (a.id === app.id ? { ...app, previous } : a)));
   }
 
+  /** Changes who helps in an app and its buttons; the design stays as it is, and so does Undo. */
+  async setHelp(id: string, help: AppHelp) {
+    await this.ready;
+    await this.setApps(this.apps.map((a) => (a.id === id ? { ...a, help } : a)));
+  }
+
   /** Swaps an app with its version before the last change; doing it again brings the change back. */
   async undo(id: string) {
     const app = this.get(id);
-    if (app?.previous) await this.save({ ...app.previous, updatedAt: Date.now() });
+    if (app?.previous) await this.save({ ...app.previous, help: app.help, updatedAt: Date.now() });
   }
 
   /** A field that took another one's place keeps its entries. */

@@ -163,9 +163,11 @@ export function useCrewbit(options: {
   runOptions?: RunOptions;
   watcher?: RunWatcher;
   pictures?: PictureStore;
+  /** The apps agents built, when something besides this screen works with them too. */
+  appStore?: MiniAppStore;
 }) {
   const { storage, fetch: fetchImpl } = options;
-  const [appStore] = useState(() => new MiniAppStore(storage));
+  const [appStore] = useState(() => options.appStore ?? new MiniAppStore(storage));
   const apps = useSyncExternalStore(appStore.subscribe, appStore.list, appStore.list);
   const [loaded, setLoaded] = useState(false);
   const [state, setState] = useState<PersistedState>(() => initialState(options.defaultRunMode, options.defaultServerUrl));

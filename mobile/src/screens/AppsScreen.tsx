@@ -2,10 +2,12 @@ import { Directory, File, Paths } from "expo-file-system";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, BackHandler, Platform, ScrollView, Share, Switch, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { answerPage, appPage, APP_IDEAS, buildRequest, widgetChoices, widgetTitle, withEdits, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
+import { canTalk, answerPage, appPage, APP_IDEAS, buildRequest, widgetChoices, widgetTitle, withEdits, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { homeWidgets } from "../../modules/home-widgets";
 import type { Nav } from "../nav";
+import { openTalk } from "../Talk";
+import { AppButtons, AppHelpers } from "./AppHelpers";
 import { Button, Chip, Field, Icon, IconButton, Input, Press, Row, styles, useTheme, IconText, Glyph } from "../ui";
 
 /** The apps the user's agents built: open, change, keep or delete them. */
@@ -24,7 +26,7 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   }, [nav]);
 
   const open = app.apps.find((a) => a.id === openId);
-  if (open) return <OpenApp key={open.id} mini={open} store={app.appStore} nav={nav} adding={adding} onBack={() => { setOpenId(null); setAdding(0); }} />;
+  if (open) return <OpenApp key={open.id} mini={open} app={app} store={app.appStore} nav={nav} adding={adding} onBack={() => { setOpenId(null); setAdding(0); }} />;
 
   const build = (what: string) => {
     const text = buildRequest(what);
@@ -76,7 +78,7 @@ function addToHomeScreen(mini: MiniApp) {
   if (!homeWidgets.pin(mini.id)) Alert.alert(`Put ${mini.name} on your home screen`, `Hold an empty spot on the home screen, tap Widgets, and pick Crewbit. It asks which app to show.`);
 }
 
-function OpenApp({ mini, store, nav, adding, onBack }: { mini: MiniApp; store: MiniAppStore; nav: Nav; adding: number; onBack: () => void }) {
+function OpenApp({ mini, app, store, nav, adding, onBack }: { mini: MiniApp; app: CrewbitState; store: MiniAppStore; nav: Nav; adding: number; onBack: () => void }) {
   const t = useTheme();
   const [editing, setEditing] = useState(false);
   const [problem, setProblem] = useState("");
@@ -97,6 +99,7 @@ function OpenApp({ mini, store, nav, adding, onBack }: { mini: MiniApp; store: M
         <IconText icon={mini.icon} numberOfLines={1} style={{ color: t.text, fontWeight: "600", fontSize: 17 }} fill>
           {mini.name}
         </IconText>
+        {canTalk(mini) ? <IconButton name="mic" label="Talk to your agent" onPress={() => openTalk(mini.id)} /> : null}
         {homeWidgets ? <IconButton name="widget" label="Add to home screen" onPress={() => addToHomeScreen(mini)} /> : null}
         <Button title="Change" onPress={() => change(`Change ${mini.name}: `)} />
         <Button title={editing ? "Close" : "Edit"} onPress={() => setEditing(!editing)} />
@@ -107,7 +110,7 @@ function OpenApp({ mini, store, nav, adding, onBack }: { mini: MiniApp; store: M
           <Button title="Ask to fix it" onPress={() => change(`Fix ${mini.name}. It reports this error: ${problem}`)} />
         </View>
       ) : null}
-      {editing ? <EditApp mini={mini} store={store} onDone={() => setEditing(false)} onDeleted={onBack} /> : <AppFrame key={mini.updatedAt} mini={mini} store={store} adding={adding} onProblem={setProblem} />}
+      {editing ? <EditApp mini={mini} app={app} store={store} onDone={() => setEditing(false)} onDeleted={onBack} /> : <><AppButtons mini={mini} /><AppFrame key={mini.updatedAt} mini={mini} store={store} adding={adding} onProblem={setProblem} /></>}
     </View>
   );
 }
@@ -167,7 +170,7 @@ function AppFrame({ mini, store, adding, onProblem }: { mini: MiniApp; store: Mi
 
 const PART = { form: "Form", list: "List", total: "Number", chart: "Chart", timer: "Timer", calc: "Calculator", page: "Page" } as const;
 
-function EditApp({ mini, store, onDone, onDeleted }: { mini: MiniApp; store: MiniAppStore; onDone: () => void; onDeleted: () => void }) {
+function EditApp({ mini, app, store, onDone, onDeleted }: { mini: MiniApp; app: CrewbitState; store: MiniAppStore; onDone: () => void; onDeleted: () => void }) {
   const t = useTheme();
   const [name, setName] = useState(mini.name);
   const [choices, setChoices] = useState(() => widgetChoices(mini));
@@ -195,6 +198,8 @@ function EditApp({ mini, store, onDone, onDeleted }: { mini: MiniApp; store: Min
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+      <AppHelpers mini={mini} app={app} store={store} />
+      <View style={{ height: 1, backgroundColor: t.border, marginVertical: 22 }} />
       <Field label="Name">
         <Input value={name} maxLength={40} onChangeText={setName} />
       </Field>

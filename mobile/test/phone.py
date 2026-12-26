@@ -157,3 +157,21 @@ def install(apk):
     launch()
     wait_for("the app opens", lambda: find(**{"class": "android.widget.EditText"}), 90)
     time.sleep(3)
+
+
+def still_home():
+    """Nothing done in a widget may open the app."""
+    top = shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
+    assert "MainActivity" not in top, f"the app was opened: {top}"
+
+
+def pin():
+    tap(wait_for("the widget button", lambda: find(text="Add to home screen"), 40))
+    time.sleep(4)
+    wait_for("the home screen asks", lambda: find(text="Cancel"), 20)
+    screenshot("pin")
+    button = find(text="Add to home screen") or find(text="Add automatically") or find(text="Add")
+    if not button:
+        fail("no button to place the widget")
+    tap(button)
+    time.sleep(3)

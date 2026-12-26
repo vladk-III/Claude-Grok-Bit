@@ -236,8 +236,22 @@ test("a widget left halfway goes back to its start", () => {
   assert.equal(w.title(), "Tasks");
 });
 
+test("the microphone and the task buttons", () => {
+  const helped = { ...tasks, help: { buttons: [1, 2, 3, 4].map((n) => ({ id: `b${n}`, name: `Job ${n}`, ask: "x", gives: "entries" as const })) } };
+  const acts = (app: MiniApp, e = env()) => widget(app, { rows: { tasks: rows }, kept: {} }, e).keys().map((k) => k[1]).filter((a) => /^(talk|run:)/.test(a));
+  assert.deepEqual(acts(helped), ["talk", "run:b1", "run:b2", "run:b3"]);
+  assert.deepEqual(acts({ ...helped, help: { ...helped.help, quiet: true } }, env({ width: 200 })), ["run:b1", "run:b2"]);
+  assert.deepEqual(acts(tasks), ["talk"]);
+  // Links do nothing in an iPhone's smallest widget.
+  assert.deepEqual(acts(helped, env({ width: 150, height: 150, typing: "keys" })), []);
+  const text = JSON.stringify(widgetApp(helped, { rows: {}, kept: {} }));
+  assert.ok(!text.includes('"ask"'), "what the agent is told stays in the app");
+});
+
 test("only a widget's address is taken as one", () => {
   assert.deepEqual(readAppLink("crewbit://app/app_1x?add=1"), { id: "app_1x", add: true });
   assert.deepEqual(readAppLink("crewbit://app/app_1x"), { id: "app_1x", add: false });
+  assert.deepEqual(readAppLink("crewbit://app/app_1x?talk=1"), { id: "app_1x", add: false, talk: true });
+  assert.deepEqual(readAppLink("crewbit://app/app_1x?run=btn_2"), { id: "app_1x", add: false, run: "btn_2" });
   for (const no of [null, "crewbit://connect?x=app/1", "https://x.com/app/1", "crewbit://app/a/b"]) assert.equal(readAppLink(no), null);
 });

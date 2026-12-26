@@ -47,14 +47,14 @@ async function offlineLanguage(): Promise<string | null> {
   }
 }
 
-export function useVoice(draft: string, setDraft: (text: string) => void, onProblem: (text: string) => void) {
+export function useVoice(draft: string, setDraft: (text: string) => void, onProblem: (text: string) => void, /** For one thing said at a time: called with it after the first pause. */ onSaid?: (text: string) => void) {
   const [state, setState] = useState<VoiceState>("off");
   /** While asking: Android can fetch the language and then listen without the internet. */
   const [canInstall, setCanInstall] = useState(false);
   /** Set while listening. `said`: what the recognizer is sure of. */
   const now = useRef<{ before: string; said: string; shown: string } | null>(null);
-  const set = useRef({ setDraft, onProblem });
-  set.current = { setDraft, onProblem };
+  const set = useRef({ setDraft, onProblem, onSaid });
+  set.current = { setDraft, onProblem, onSaid };
 
   useEffect(() => {
     if (!speech) return;
@@ -72,8 +72,10 @@ export function useVoice(draft: string, setDraft: (text: string) => void, onProb
         if (now.current && !["no-speech", "speech-timeout", "aborted"].includes(e.error)) set.current.onProblem(PROBLEMS[e.error] ?? "Speech recognition stopped. Try again.");
       }),
       speech.addListener("end", () => {
+        const said = now.current?.shown.trim();
         now.current = null;
         setState((s) => (s === "listening" ? "off" : s));
+        if (said) set.current.onSaid?.(said);
       }),
     ];
     return () => {
@@ -92,7 +94,7 @@ export function useVoice(draft: string, setDraft: (text: string) => void, onProb
       lang,
       interimResults: true,
       // Older Androids can only listen up to the first pause.
-      continuous: !android || (Platform.Version as number) >= 33,
+      continuous: !onSaid && (!android || (Platform.Version as number) >= 33),
       requiresOnDeviceRecognition: offline,
       addsPunctuation: true,
     });

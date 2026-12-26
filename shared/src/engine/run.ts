@@ -1089,7 +1089,7 @@ async function askForSource(
 }
 
 /** Generations for an agent outside an ordinary turn. */
-function soloGenerate(agent: Agent, provider: Provider | undefined, fetchImpl: FetchLike, signal: AbortSignal, onStatus: (text: string) => void, local: LocalRuntime | undefined): Generate {
+export function soloGenerate(agent: Agent, provider: Provider | undefined, fetchImpl: FetchLike, signal: AbortSignal, onStatus: (text: string) => void, local: LocalRuntime | undefined): Generate {
   if (!provider) throw new ProviderError(`${agent.name} uses a provider that no longer exists - edit the agent.`);
   return makeGenerate(
     { agent, provider, system: "", messages: [], fetch: fetchImpl, signal, onText: () => {}, onThinking: () => {}, onSearch: () => {}, onStatus, tools: [], runTools: async () => [] },
