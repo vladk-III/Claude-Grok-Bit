@@ -10,51 +10,67 @@ struct CrewbitWidget: Widget {
       EntryView(entry: entry)
     }
     .configurationDisplayName("Crewbit app")
-    .description("Numbers and entries from an app your agents built.")
+    .description("An app your agents built, to use right here.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    .contentMarginsDisabled()
   }
 }
 
 struct EntryView: View {
-  @Environment(\.widgetFamily) private var family
   let entry: Entry
 
   var body: some View {
-    HomeAppView(app: entry.app, day: entry.date, size: family == .systemSmall ? .small : family == .systemMedium ? .medium : .large)
+    HomeAppView(app: entry.app, screen: entry.screen, family: entry.family)
       .containerBackground(for: .widget) { Rectangle().fill(Palette.background) }
-      .widgetURL(entry.app.flatMap { URL(string: "crewbit://app/\($0.id)") })
+      .widgetURL(entry.app.flatMap { WidgetScreen.address($0.id, add: entry.screen?.asksForApp ?? false) })
   }
 }
 
 struct Entry: TimelineEntry {
   let date: Date
   let app: HomeApp?
+  let screen: WidgetScreen?
+  let family: String
 }
 
 struct Provider: AppIntentTimelineProvider {
-  func placeholder(in context: Context) -> Entry { Entry(date: .now, app: .sample) }
+  func placeholder(in context: Context) -> Entry { sample(context) }
 
   func snapshot(for pick: PickApp, in context: Context) async -> Entry {
-    Entry(date: .now, app: chosen(pick) ?? (context.isPreview ? .sample : nil))
+    guard let app = chosen(pick) else { return context.isPreview ? sample(context) : entry(nil, .now, context) }
+    return entry(app, .now, context)
   }
 
-  /// One entry for each of the next days, as "today" starts again at midnight.
+  /// One entry for each of the next days, as "today" starts again at midnight, and one
+  /// for when a widget left halfway goes back to its start.
   func timeline(for pick: PickApp, in context: Context) async -> Timeline<Entry> {
     let app = chosen(pick)
     let calendar = Calendar.current
     let today = calendar.startOfDay(for: .now)
-    let days = (1...7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
-    return Timeline(entries: ([.now] + days).map { Entry(date: $0, app: app) }, policy: .atEnd)
+    let days = (1...4).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+    let dates = ([Date.now, Date.now.addingTimeInterval(11 * 60)] + days).sorted()
+    return Timeline(entries: dates.map { entry(app, $0, context) }, policy: .atEnd)
   }
 
-  /// The app picked, as it is now with what was ticked here; the newest one when none was picked.
+  /// The app picked; the newest one when none was picked.
   private func chosen(_ pick: PickApp) -> HomeApp? {
     let apps = WidgetFiles.apps()
-    guard var app = pick.app.map({ choice in apps.first { $0.id == choice.id } }) ?? apps.first else { return nil }
-    for tap in WidgetFiles.taps() where tap.app == app.id {
-      if let i = app.list?.rows.firstIndex(where: { $0.id == tap.row }) { app.list?.rows[i].done = tap.value }
+    return pick.app.flatMap { choice in apps.first { $0.id == choice.id } } ?? apps.first
+  }
+
+  private func room(_ context: Context) -> CGSize { CGSize(width: context.displaySize.width - 24, height: context.displaySize.height - 2 * HomeAppView.edge) }
+  private func family(_ context: Context) -> String { context.family == .systemSmall ? "small" : context.family == .systemMedium ? "medium" : "large" }
+
+  private func entry(_ app: HomeApp?, _ date: Date, _ context: Context) -> Entry {
+    let family = family(context)
+    let screen = app.flatMap { app in
+      WidgetFiles.data(app.id).flatMap { WidgetEngine.screen(app: $0, changes: WidgetFiles.taps(), place: WidgetPlace.get(app.id, family), at: date, size: room(context)) }
     }
-    return app
+    return Entry(date: date, app: app, screen: screen, family: family)
+  }
+
+  private func sample(_ context: Context) -> Entry {
+    Entry(date: .now, app: .sample, screen: WidgetEngine.screen(app: HomeApp.sampleData, changes: "[]", place: "", at: .now, size: room(context)), family: family(context))
   }
 }
 

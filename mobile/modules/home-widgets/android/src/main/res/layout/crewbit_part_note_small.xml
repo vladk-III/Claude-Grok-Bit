@@ -1,0 +1,12 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/crewbit_text"
+  android:layout_width="match_parent"
+  android:layout_height="24dp"
+  android:ellipsize="end"
+  android:gravity="center_vertical"
+  android:includeFontPadding="false"
+  android:paddingStart="16dp"
+  android:paddingEnd="16dp"
+  android:singleLine="true"
+  android:textColor="@color/crewbit_widget_muted"
+  android:textSize="12sp" />

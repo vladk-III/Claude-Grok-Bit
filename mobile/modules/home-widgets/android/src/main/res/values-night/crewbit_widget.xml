@@ -2,6 +2,10 @@
   <color name="crewbit_widget_bg">#17181B</color>
   <color name="crewbit_widget_text">#EDEDEF</color>
   <color name="crewbit_widget_muted">#A0A2A9</color>
+  <color name="crewbit_widget_on_accent">#17181B</color>
+  <color name="crewbit_widget_danger">#F87171</color>
+  <color name="crewbit_widget_key">#26272C</color>
+  <color name="crewbit_widget_key_on">#4A2A17</color>
   <color name="crewbit_widget_line">#2A2C31</color>
   <color name="crewbit_widget_accent">#FB923C</color>
 </resources>

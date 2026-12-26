@@ -1,0 +1,17 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="0dp"
+  android:layout_height="match_parent"
+  android:layout_weight="1"
+  android:padding="2dp">
+  <TextView
+    android:id="@+id/crewbit_key"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:ellipsize="end"
+    android:gravity="center"
+    android:maxLines="1"
+    android:paddingStart="3dp"
+    android:paddingEnd="3dp"
+    android:textColor="@color/crewbit_widget_muted"
+    android:textSize="13sp" />
+</FrameLayout>

@@ -16,10 +16,19 @@
       android:name=".PickAppActivity"
       android:exported="true"
       android:excludeFromRecents="true"
+      android:taskAffinity=""
       android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
       </intent-filter>
     </activity>
+    <!-- A box to type in for a widget, over the home screen. Not part of the app's own screens. -->
+    <activity
+      android:name=".TypeActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:taskAffinity=""
+      android:windowSoftInputMode="stateAlwaysVisible|adjustResize"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar" />
   </application>
 </manifest>

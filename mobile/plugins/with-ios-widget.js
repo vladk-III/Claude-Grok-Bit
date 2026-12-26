@@ -3,11 +3,12 @@
 const fs = require("fs");
 const path = require("path");
 const { withDangerousMod, withEntitlementsPlist, withXcodeProject } = require("expo/config-plugins");
+const { writeEngine } = require("./with-widget-engine");
 
 const NAME = "CrewbitWidget";
 const GROUP_RIGHT = "com.apple.security.application-groups";
 const MODULE = path.join(__dirname, "../modules/home-widgets");
-const SOURCES = ["ios-widget/CrewbitWidget.swift", "ios-widget/HomeAppView.swift", "ios/WidgetFiles.swift"];
+const SOURCES = ["ios-widget/CrewbitWidget.swift", "ios-widget/HomeAppView.swift", "ios-widget/WidgetEngine.swift", "ios-widget/WidgetEngineCode.swift", "ios/WidgetFiles.swift"];
 
 const plist = (body) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -23,6 +24,7 @@ function withFiles(config, group) {
   return withDangerousMod(config, [
     "ios",
     (cfg) => {
+      writeEngine();
       const to = path.join(cfg.modRequest.platformProjectRoot, NAME);
       fs.mkdirSync(to, { recursive: true });
       for (const file of SOURCES) fs.copyFileSync(path.join(MODULE, file), path.join(to, path.basename(file)));

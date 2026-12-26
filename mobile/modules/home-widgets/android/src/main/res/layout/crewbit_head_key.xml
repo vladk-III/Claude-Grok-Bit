@@ -1,0 +1,6 @@
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/crewbit_key"
+  android:layout_width="44dp"
+  android:layout_height="match_parent"
+  android:scaleType="center"
+  android:tint="@color/crewbit_widget_muted" />

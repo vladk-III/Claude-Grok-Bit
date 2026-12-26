@@ -1,0 +1,5 @@
+# Made by plugins/with-widget-engine.js
+android/src/main/assets/crewbit-widget.js
+ios-widget/WidgetEngineCode.swift
+android/build/
+android/.cxx/

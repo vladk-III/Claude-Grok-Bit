@@ -12,5 +12,16 @@ android {
     versionCode 1
     versionName '0.1.0'
     minSdkVersion 28
+    ndk {
+      // As in llama-cluster: phones are arm64, emulator builds ask for x86_64.
+      def archs = (project.findProperty("reactNativeArchitectures") ?: "arm64-v8a").split(",")
+      abiFilters(*(archs.contains("x86_64") ? ["arm64-v8a", "x86_64"].findAll { archs.contains(it) } : ["arm64-v8a"]))
+    }
+  }
+  externalNativeBuild {
+    cmake {
+      path file("CMakeLists.txt")
+      version "3.22.1"
+    }
   }
 }

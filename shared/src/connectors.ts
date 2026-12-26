@@ -90,7 +90,7 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     id: "built",
     name: "Data in apps you build",
-    toggleLabel: "Can read and add to the data in your own apps",
+    toggleLabel: "Can read and change the data in your own apps",
     icon: "🧱",
     description: "What you store in the apps your agents build for you. Agents on your own devices can always use it.",
     platforms: ["web", "android", "ios"],

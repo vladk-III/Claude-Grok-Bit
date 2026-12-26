@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseFormula } from "./formula";
-import { APP_IDEAS, appAsk, buildRequest, readDesign, runAppTool, withoutDerived, tableText, type AppAccess } from "./build";
+import { APP_IDEAS, APP_TOOLS, appAsk, appToolsFor, appToolTarget, buildRequest, readDesign, runAppTool, withoutDerived, tableText, type AppAccess } from "./build";
 import { coerce, makeApp, possibleWidgets, type MiniApp } from "./spec";
 import { MiniAppStore } from "./store";
 import { appPage } from "./page";
@@ -294,4 +294,102 @@ test("online agents get the data tools only when switched on, and one app per me
   await assert.rejects(runAppTool("app_add", { app: app.id, table: "expenses", entries: [{ cost: 3 }] }, access, true, () => {}), /No field cost/);
   await runAppTool("app_build", { name: "Quiz", tables: [], widgets: [{ kind: "page", html: "<p>Hi</p>" }] }, access, false, () => {});
   await assert.rejects(runAppTool("app_build", { name: "Quiz 2", tables: [], widgets: [{ kind: "page", html: "<p>Hi</p>" }] }, access, false, () => {}), /Another agent/);
+});
+
+const shopping = () => makeApp({ name: "Shopping", tables: [{ name: "items", fields: [{ name: "item", type: "text" }, { name: "price", type: "money" }, { name: "shop", type: "choice", options: ["Market", "Bakery"] }, { name: "bought", type: "yesno" }] }], widgets: [] }).app;
+
+test("asking to work an app is told apart from asking to change it", () => {
+  const app = shopping();
+  const focus = makeApp({ name: "Focus", tables: [{ name: "sessions", fields: [{ name: "minutes", type: "number" }] }], widgets: [{ kind: "timer", table: "sessions", field: "minutes" }] }).app;
+  const tip = makeApp({ name: "Tip calculator", widgets: [{ kind: "calc", inputs: [{ name: "bill", value: 50 }, { name: "people", value: 2 }], results: [{ name: "each", formula: "bill / people" }] }] }).app;
+  const how = (text: string, a = app, named = false) => {
+    const x = ask(text, [a], named ? undefined : a);
+    return x && (x.do === "edit" ? x.how : x.do === "use" ? (x.timer ?? "use") : x.do);
+  };
+  for (const [text, want] of [
+    ["tick off milk", "tick"], ["Mark the bread as bought", "tick"], ["mark bread as not bought", "untick"], ["delete the last entry", "remove"], ["remove milk from my shopping list", "remove"],
+    ["change bread to 4.50", "change"], ["set the price of milk to 2", "change"], ["put it on my home screen", "home"], ["Add my shopping app to the home screen", "home"],
+    // About the app itself, as before.
+    ["remove the total", null], ["add a notes field", "change-app"], ["change the title to Groceries", "change-app"], ["Change Shopping: add a chart", "change-app"], ["remove the shop field", "change-app"], ["add eggs 3.20", "add"],
+    ["take a look at this", null], ["check the weather", null], ["what's the capital of France?", null],
+  ] as const) {
+    const got = ask(text, [app], app);
+    if (want === "change-app") assert.equal(got?.do, "change", text);
+    else if (want === null) assert.notEqual(got?.do, "edit", text);
+    else assert.equal(how(text), want, text);
+  }
+  assert.equal(how("start the timer", focus), "start");
+  assert.equal(how("stop the timer and save it", focus), "save");
+  assert.equal(ask("add a timer", [app], app)?.do, "change");
+  assert.equal(how("use my tip calculator for 80 split by 4", tip, true), "use");
+  assert.equal(how("and for 6 people?", tip), "use");
+  assert.notEqual(how("what happened in 1969?", tip), "use");
+  assert.equal(ask("tick off milk", [app]), null, "not without having talked about the app");
+});
+
+test("a small model's agent works the app: ticks, corrects, deletes after an OK, timer, calculator, home screen", async () => {
+  const store = new MiniAppStore(memory());
+  const app = shopping();
+  await store.save(app);
+  for (const [item, price] of [["Milk", 1.2], ["Oat milk", 2], ["Bread", 3]] as const) await store.handle(app.id, { op: "add", table: "items", values: { item, price } });
+  const provider = { id: "p", name: "L", kind: "local", baseUrl: "", apiKey: "" } as Provider;
+  const agent = { ...blankAgent("a"), name: "Bit", provider: "p" };
+  let answer = true;
+  const asked: string[] = [];
+  let reply = "";
+  const local = { generate: async (r: { onText?(t: string): void }) => (r.onText?.(reply), { text: reply, inputTokens: 1, outputTokens: 1 }) } as never;
+  const say = async (text: string, id = app.id) => {
+    let out = "";
+    const history: ChatMessage[] = [{ id: "1", role: "agent", agentId: "a", text: "Here it is.", createdAt: 1, appId: id }, { id: "2", role: "user", text, createdAt: 2 }];
+    await runCrew({ agents: [agent], providers: [provider], crew: { agentIds: ["a"], mode: "parallel", rounds: 1 }, history }, (e) => { if (e.type === "text") out += e.text; if (e.type === "error") assert.fail(e.message); }, new AbortController().signal, (async () => assert.fail("no network")) as never, { local, apps: store, confirm: async (c) => (asked.push(c.detail), answer) });
+    return out;
+  };
+  const items = () => Object.fromEntries(store.dataOf(app.id).rows.items.map((r) => [r.item, [r.price, r.shop, r.bought]]));
+  assert.match(await say("tick off milk and bread"), /Milk and Bread|Bread and Milk/);
+  assert.deepEqual(items(), { Milk: [1.2, null, true], "Oat milk": [2, null, false], Bread: [3, null, true] });
+  assert.match(await say("change bread to 4.50"), /from 3 to \*\*4.5\*\*/);
+  await say("change oat milk to Market");
+  await say("Change Bread to Rye Bread");
+  assert.deepEqual(items(), { Milk: [1.2, null, true], "Oat milk": [2, "Market", false], "Rye Bread": [4.5, null, true] });
+  answer = false;
+  assert.match(await say("delete the oat milk"), /Nothing was deleted/);
+  assert.match(asked[0], /item: Oat milk/);
+  answer = true;
+  await say("remove everything that's bought");
+  assert.deepEqual(Object.keys(items()), ["Oat milk"]);
+  assert.match(await say("put it on my home screen"), /Only the phone app/);
+  store.homeScreen = (a) => `Pinned ${a.name}`;
+  assert.equal(await say("put it on my home screen"), "Pinned Shopping");
+
+  const tip = makeApp({ name: "Tip calculator", widgets: [{ kind: "calc", inputs: [{ name: "bill", value: 50 }, { name: "people", value: 2 }], results: [{ name: "each", formula: "bill / people" }] }] }).app;
+  await store.save(tip);
+  reply = "bill: 80\npeople: 7\n";
+  const out = await say("what about a bill of 80?", tip.id);
+  assert.match(out, /each: \*\*40\*\*/, "a number the user never said is not used");
+  assert.equal(store.dataOf(tip.id).kept["calc:bill"], "80");
+});
+
+test("agents with tools work apps by entry id, and only see what they may", async () => {
+  const store = new MiniAppStore(memory());
+  const app = shopping();
+  await store.save(app);
+  const access: AppAccess = { store, chatApps: [], home: false };
+  const run = (name: string, input: object) => runAppTool(name, { app: app.id, ...input }, access, true, () => {});
+  await run("app_add", { table: "items", entries: [{ item: "Milk", price: 1 }, { item: "Bread" }] });
+  const [milk, bread] = store.dataOf(app.id).rows.items;
+  assert.match(await run("app_data", {}), new RegExp(`Milk.*\\(id ${milk.id}\\)`));
+  await run("app_update", { table: "items", entries: [{ id: milk.id, values: { bought: true, price: 1.5 } }] });
+  assert.deepEqual([store.dataOf(app.id).rows.items[0].bought, store.dataOf(app.id).rows.items[0].price], [true, 1.5]);
+  await assert.rejects(run("app_update", { table: "items", entries: [{ id: bread.id, values: { bought: true } }, { id: "nope", values: {} }] }), /Nothing was changed/);
+  await assert.rejects(run("app_update", { table: "items", entries: [{ id: bread.id, values: { price: "lots" } }] }), /number/);
+  assert.equal(store.dataOf(app.id).rows.items[1].bought, false);
+  assert.match(appToolTarget("app_delete", { app: app.id, table: "items", entries: [milk.id] }, access)!, /Milk/);
+  await run("app_delete", { table: "items", entries: [milk.id] });
+  assert.equal(store.dataOf(app.id).rows.items.length, 1);
+  await assert.rejects(run("app_use", { timer: "start" }), /no timer/);
+  await assert.rejects(runAppTool("app_delete", { app: app.id, table: "items", entries: [bread.id] }, access, false, () => {}), /no app with that id/);
+  const names = (mayRead: boolean) => appToolsFor(access, mayRead).tools.map((t) => t.name);
+  assert.equal(names(false).some((n) => ["app_update", "app_delete", "app_use", "app_data", "app_home_screen"].includes(n)), false);
+  assert.equal(names(true).includes("app_delete"), true);
+  assert.ok(APP_TOOLS.find((t) => t.name === "app_delete")!.confirm, "deleting asks first");
 });

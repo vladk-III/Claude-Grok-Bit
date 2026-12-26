@@ -3,12 +3,14 @@ package expo.modules.homewidgets
 import android.content.Context
 import android.content.SharedPreferences
 import android.provider.Settings
+import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.util.UUID
+import java.io.File
+import java.io.IOException
 
-/** What the widgets show, which app each one shows, and rows ticked on the home screen. */
+/** The apps for the widgets, which app each one shows, and changes made on the home screen. */
 object WidgetStore {
   private fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("crewbit-widgets", Context.MODE_PRIVATE)
 
@@ -21,53 +23,94 @@ object WidgetStore {
     return true
   }
 
-  /** True when something changed. */
+  private fun file(context: Context, app: String) = AtomicFile(File(File(context.filesDir, "crewbit-widgets").apply { mkdirs() }, "${app.filter { it.isLetterOrDigit() || it in "_-" }}.json"))
+
+  /** `json`: a list of {id, name, data}. True when something changed. */
   @Synchronized
   fun setApps(context: Context, json: String): Boolean {
-    if (prefs(context).getString("apps", null) == json) return false
-    prefs(context).edit().putString("apps", json).commit()
-    return true
+    val list = JSONArray(json)
+    val names = JSONArray()
+    var changed = false
+    for (i in 0 until list.length()) {
+      val app = list.getJSONObject(i)
+      val id = app.getString("id")
+      names.put(JSONObject().put("id", id).put("name", app.getString("name")))
+      val data = app.getString("data")
+      if (data == data(context, id)) continue
+      val file = file(context, id)
+      val out = file.startWrite()
+      try {
+        out.write(data.toByteArray())
+        file.finishWrite(out)
+      } catch (e: IOException) {
+        file.failWrite(out)
+        throw e
+      }
+      changed = true
+    }
+    val before = prefs(context).getString("names", null)
+    if (before != names.toString()) {
+      changed = true
+      val now = List(names.length()) { names.getJSONObject(it).getString("id") }
+      apps(context).map { it.getString("id") }.filter { it !in now }.forEach { file(context, it).delete() }
+      // "apps" is where earlier versions kept them.
+      prefs(context).edit().putString("names", names.toString()).remove("apps").commit()
+    }
+    return changed
   }
 
+  /** {id, name} of each. */
   fun apps(context: Context): List<JSONObject> = try {
-    val list = JSONArray(prefs(context).getString("apps", "[]"))
+    val list = JSONArray(prefs(context).getString("names", "[]"))
     List(list.length()) { list.getJSONObject(it) }
   } catch (_: JSONException) {
     emptyList()
   }
 
+  @Synchronized
+  fun data(context: Context, app: String): String? = try {
+    String(file(context, app).readFully(), Charsets.UTF_8)
+  } catch (_: IOException) {
+    null
+  }
+
   fun shownBy(context: Context, widget: Int): String? = prefs(context).getString("widget-$widget", null)
 
-  fun show(context: Context, widget: Int, app: String) = prefs(context).edit().putString("widget-$widget", app).apply()
+  fun show(context: Context, widget: Int, app: String) = prefs(context).edit().putString("widget-$widget", app).remove("place-$widget").apply()
 
-  fun forget(context: Context, widget: Int) = prefs(context).edit().remove("widget-$widget").apply()
+  fun forget(context: Context, widget: Int) = prefs(context).edit().remove("widget-$widget").remove("place-$widget").apply()
 
-  fun taps(context: Context): JSONArray = try {
+  /** Which of its screens a widget is on. */
+  fun place(context: Context, widget: Int): String = prefs(context).getString("place-$widget", "").orEmpty()
+
+  /** Changes the app hasn't stored yet, oldest first. */
+  @Synchronized
+  fun changes(context: Context): JSONArray = try {
     JSONArray(prefs(context).getString("taps", "[]"))
   } catch (_: JSONException) {
     JSONArray()
   }
 
+  /** Carries out a tap. True when there is something new for the app to store. */
   @Synchronized
-  fun addTap(context: Context, tap: JSONObject) {
-    val all = taps(context).put(tap.put("key", UUID.randomUUID().toString()))
-    prefs(context).edit().putString("taps", all.toString()).commit()
+  fun press(context: Context, widget: Int, act: String): Boolean {
+    val app = shownBy(context, widget) ?: return false
+    val data = data(context, app) ?: return false
+    val waiting = changes(context)
+    val out = WidgetEngine.press(context, data, waiting, place(context, widget), act) ?: return false
+    val ops = out.getJSONArray("ops")
+    for (i in 0 until ops.length()) waiting.put(JSONObject(ops.getJSONObject(i).getString("text")))
+    val edit = prefs(context).edit().putString("place-$widget", out.getString("place"))
+    if (ops.length() > 0) edit.putString("taps", waiting.toString())
+    edit.commit()
+    return ops.length() > 0
   }
 
   @Synchronized
-  fun clearTaps(context: Context, keys: Set<String>) {
-    val all = taps(context)
+  fun clear(context: Context, keys: Set<String>) {
+    val all = changes(context)
     val left = JSONArray()
     for (i in 0 until all.length()) all.getJSONObject(i).let { if (it.getString("key") !in keys) left.put(it) }
     prefs(context).edit().putString("taps", left.toString()).commit()
-  }
-
-  /** Whether a row counts as ticked: the last tap on it wins over what the app stored. */
-  fun isDone(app: String, row: JSONObject, taps: JSONArray): Boolean {
-    for (i in taps.length() - 1 downTo 0) {
-      val tap = taps.getJSONObject(i)
-      if (tap.getString("app") == app && tap.getString("row") == row.getString("id")) return tap.getBoolean("value")
-    }
-    return row.getBoolean("done")
   }
 }

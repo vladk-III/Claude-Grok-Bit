@@ -274,16 +274,42 @@ runs right there, on your phone or in the browser, with nothing to install or pu
 
 ### On your home screen
 
-With the installed app, an app your agents built can sit on the home screen as a widget: its
-numbers, its newest entries, boxes to tick and a **+** that opens the form straight away. Open the
-app and tap the widget icon at the top. Android asks where to put it; on an iPhone or iPad (iOS 17
-or later) add the Crewbit widget yourself and hold it to choose the app. Ticking works while
-Crewbit is closed: it stores the change the next time it runs. Totals such as "today" start again at
-midnight by themselves. Widgets stay on the device like the rest. The web app can't have them.
-When AltStore or a similar tool asks about *app extensions*, keep them: that's the widget.
+With the installed app, an app your agents built can sit on the home screen as a widget, and you
+use it **right there**. Tapping it doesn't open Crewbit:
+
+- **+** adds an entry one field at a time: numbers on a keypad in the widget, choices and dates as
+  buttons, and texts you often use one tap away.
+- Tap an entry to change any part of it or delete it, tap the box to tick it off, and page through
+  long lists.
+- Timers start, pause and save; calculators take new numbers and show the result.
+
+The data stays in the app. What you do in a widget is kept on the phone, shown at once, and stored by
+Crewbit the next time it runs; if it's open, that is straight away. Only the app's **name** at the
+top of the widget opens Crewbit. A widget left halfway goes back to its start after ten minutes.
+
+To place one, open the app and tap the widget icon at the top, or tell your agent *"put it on my
+home screen"*. Android asks where to put it; on an iPhone or iPad (iOS 17 or later) add the Crewbit
+widget yourself and hold it to choose the app.
+
+Where phones set limits:
+
+- **Typing.** Android opens a small box with your own keyboard over the home screen. iPhone widgets
+  can't have a keyboard, so the medium and large sizes draw letter keys; the small size opens the app
+  for new text.
+- **Pages agents wrote themselves** (games, sites) can't run in a widget. If the app has tables, the
+  widget lists those; otherwise a tap opens the app.
+- The web app can't have widgets. When AltStore or a similar tool asks about *app extensions*, keep
+  them: that's the widget.
+
+### Agents use your apps too
+
+Agents don't only build apps, they work them: *"tick off milk"*, *"change lunch to 15"*, *"delete the
+last entry"*, *"start the timer"*, *"what's the tip on 80?"*. The app and its widget show the change.
+Deleting entries always waits for your OK. This works with small on-device models as well; there
+Crewbit finds the entry itself, and asks which one you mean if several fit.
 
 Agents on your own devices can use the data in your apps. An online agent can build apps, but
-sees what's stored in them only after you switch on "Can read and add to the data in your own
+sees what's stored in them only after you switch on "Can read and change the data in your own
 apps" for it. Apps and their data are not synced to GitHub; **Settings → Backup** in the web app
 includes them. An app's page runs in a closed frame that has no internet access and can't reach
 your chats, keys or other apps.

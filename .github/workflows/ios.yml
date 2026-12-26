@@ -91,9 +91,9 @@ jobs:
         if: matrix.target == 'simulator'
         working-directory: mobile
         run: |
-          swiftc -parse-as-library -target arm64-apple-macos14 -o draw-widget test/draw_widget.swift modules/home-widgets/ios-widget/HomeAppView.swift modules/home-widgets/ios/WidgetFiles.swift
+          swiftc -parse-as-library -target arm64-apple-macos14 -o draw-widget test/draw_widget.swift modules/home-widgets/ios-widget/HomeAppView.swift modules/home-widgets/ios-widget/WidgetEngine.swift modules/home-widgets/ios-widget/WidgetEngineCode.swift modules/home-widgets/ios/WidgetFiles.swift
           ./draw-widget widget.png
-          echo "SHOT widget $(sips -Z 1100 -s format jpeg -s formatOptions 60 widget.png --out widget.jpg > /dev/null && base64 -i widget.jpg | tr -d '\n')"
+          echo "SHOT widget $(sips -Z 1900 -s format jpeg -s formatOptions 60 widget.png --out widget.jpg > /dev/null && base64 -i widget.jpg | tr -d '\n')"
 
       # The real thing, minus the hardware: the app in an iPad simulator pairs
       # with a stand-in main phone, which then runs a small model on it.

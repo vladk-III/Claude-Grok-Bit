@@ -1,7 +1,7 @@
 // Apps the user's agents build: tables for the data, and widgets wired to them.
 // Whatever a model comes up with goes through makeApp, which only lets through
 // what works.
-import { newId } from "../presets";
+import { newId } from "../ids";
 import { parseFormula, type Formula } from "./formula";
 
 export type FieldType = "text" | "long" | "number" | "money" | "date" | "yesno" | "choice";

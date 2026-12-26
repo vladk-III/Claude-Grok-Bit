@@ -1,10 +1,10 @@
 import { requireOptionalNativeModule } from "expo";
-import type { HomeApp, HomeTap } from "@crewbit/shared";
+import type { WidgetApp, WidgetOp } from "@crewbit/shared";
 
 interface HomeWidgetsNative {
-  /** What the widgets show: JSON list of HomeApp. */
+  /** What the widgets work with: JSON list of {id, name, data}, `data` being a WidgetApp as text. */
   setApps(json: string): void;
-  /** Rows ticked on the home screen that aren't stored yet: JSON list of HomeTap. */
+  /** Changes made on the home screen that aren't stored yet: JSON list of WidgetOp. */
   taps(): string;
   clearTaps(keys: string[]): void;
   /** iPhone: false when the installed copy came without its widgets or their shared folder. */
@@ -18,8 +18,8 @@ interface HomeWidgetsNative {
 const native = requireOptionalNativeModule<HomeWidgetsNative>("HomeWidgets");
 
 export const homeWidgets = native && {
-  setApps: (apps: HomeApp[]) => native.setApps(JSON.stringify(apps)),
-  taps: () => JSON.parse(native.taps()) as HomeTap[],
+  setApps: (apps: WidgetApp[]) => native.setApps(JSON.stringify(apps.map((a) => ({ id: a.app.id, name: a.app.name, data: JSON.stringify(a) })))),
+  taps: () => JSON.parse(native.taps()) as WidgetOp[],
   clearTaps: (keys: string[]) => native.clearTaps(keys),
   available: () => native.available(),
   pin: (app: string) => native.pin(app),

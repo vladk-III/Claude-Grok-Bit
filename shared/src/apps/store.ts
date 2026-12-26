@@ -1,6 +1,6 @@
 // The back end of the apps agents build: keeps each app and its data on this
 // device, and checks every entry against the app's tables.
-import { newId } from "../presets";
+import { newId } from "../ids";
 import type { KeyValueStorage } from "../react";
 import { coerce, type AppField, type MiniApp, type Row, type Value } from "./spec";
 
@@ -12,7 +12,8 @@ export interface AppData {
 
 /** What an app's page asks for. */
 export type AppRequest =
-  | { op: "add"; table: string; values: Record<string, unknown> }
+  /** `id` and `at`: from a home-screen widget, which made the entry itself. Adding it twice does nothing. */
+  | { op: "add"; table: string; values: Record<string, unknown>; id?: string; at?: number }
   | { op: "update"; table: string; row: string; values: Record<string, unknown> }
   | { op: "remove"; table: string; row: string }
   | { op: "keep"; key: string; value: string | null };
@@ -22,6 +23,9 @@ const dataKey = (id: string) => `crewbit:app:${id}`;
 /** Android's storage can't read back much more than this in one piece. */
 const MAX_DATA = 1_500_000;
 const EMPTY: AppData = { rows: {}, kept: {} };
+
+/** The device couldn't store it; the same request may work later. */
+export class NotSaved extends Error {}
 
 export class MiniAppStore {
   private apps: MiniApp[] = [];
@@ -52,6 +56,8 @@ export class MiniAppStore {
     this.changed();
   }
   private broken = new Set<string>();
+  /** Puts an app on the phone's home screen, and says what happens next. Only set in the phone app. */
+  homeScreen?: (app: MiniApp) => string;
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -128,9 +134,9 @@ export class MiniAppStore {
   }
 
   private async setData(id: string, data: AppData) {
-    if (this.broken.has(id)) throw new Error("This app's saved data can't be read, so nothing new is written over it.");
+    if (this.broken.has(id)) throw new NotSaved("This app's saved data can't be read, so nothing new is written over it.");
     const text = JSON.stringify(data);
-    if (text.length > MAX_DATA) throw new Error("This app is full. Delete some entries first.");
+    if (text.length > MAX_DATA) throw new NotSaved("This app is full. Delete some entries first.");
     const before = this.data.get(id);
     this.data.set(id, data);
     this.changed();
@@ -142,7 +148,7 @@ export class MiniAppStore {
         else this.data.delete(id);
         this.changed();
       }
-      throw new Error("Couldn't save: this device's storage is full.");
+      throw new NotSaved("Couldn't save: this device's storage is full.");
     }
   }
 
@@ -171,9 +177,12 @@ export class MiniAppStore {
     const put = (next: Row[]) => this.setData(id, { ...data, rows: { ...data.rows, [table.name]: next } });
     const values = "values" in req && req.values && typeof req.values === "object" ? req.values : {};
     if (req.op === "add") {
+      const given = typeof req.id === "string" && /^row_\w{6,40}$/.test(req.id) ? req.id : null;
+      const there = given && rows.find((r) => r.id === given);
+      if (there) return there;
       const checked = this.check(table.fields, values, true);
       if (Object.values(checked).every((v) => v === null || v === false)) throw new Error("Fill in something first.");
-      const row = { ...checked, id: newId("row"), at: Date.now() } as Row;
+      const row = { ...checked, id: given ?? newId("row"), at: given && Number.isFinite(req.at) ? req.at : Date.now() } as Row;
       await put([...rows, row]);
       return row;
     }

@@ -73,3 +73,16 @@ export function parseFormula(text: string, names: string[]): Formula {
   if (i < src.length) throw new Error(`Can't read "${src.slice(i, i + 20)}" in: ${text}`);
   return tree;
 }
+
+/** Works a parsed formula out; NaN or Infinity when it can't be. */
+export function evalFormula(e: Formula, env: Record<string, number>): number {
+  if (e[0] === "n") return e[1];
+  if (e[0] === "v") return env[e[1]];
+  if (e[0] === "f") {
+    const args = e.slice(2).map((x) => evalFormula(x as Formula, env));
+    if (e[1] === "round" && args.length > 1) return Math.round(args[0] * 10 ** args[1]) / 10 ** args[1];
+    return (Math[e[1] as "max"] as (...n: number[]) => number)(...args);
+  }
+  const [a, b] = [evalFormula(e[1], env), evalFormula(e[2], env)];
+  return e[0] === "+" ? a + b : e[0] === "-" ? a - b : e[0] === "*" ? a * b : e[0] === "/" ? a / b : a ** b;
+}

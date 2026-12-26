@@ -3,38 +3,8 @@
 import Foundation
 
 struct HomeApp: Codable, Hashable {
-  struct Number: Codable, Hashable {
-    var label: String
-    var values: [String]
-  }
-  struct Row: Codable, Hashable {
-    var id: String
-    var title: String
-    var sub: String
-    var value: String
-    var done: Bool
-  }
-  struct List: Codable, Hashable {
-    var table: String
-    var tick: String?
-    var rows: [Row]
-    var more: Int
-  }
   var id: String
   var name: String
-  var icon: String
-  var from: String
-  var numbers: [Number]
-  var list: List?
-}
-
-struct HomeTap: Codable {
-  var key: String
-  var app: String
-  var table: String
-  var row: String
-  var field: String
-  var value: Bool
 }
 
 enum WidgetFiles {
@@ -61,14 +31,34 @@ enum WidgetFiles {
 
   private static var appsFile: URL? { folder?.appendingPathComponent("apps.json") }
   private static var tapsFolder: URL? { folder?.appendingPathComponent("taps", isDirectory: true) }
+  private static func dataFile(_ app: String) -> URL? {
+    folder?.appendingPathComponent("app-\(app.filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }).json")
+  }
 
-  /// True when something changed.
+  /// `json`: a list of {id, name, data}. True when something changed.
   static func setApps(_ json: String) -> Bool {
-    guard let file = appsFile else { return false }
-    let data = Data(json.utf8)
-    if (try? Data(contentsOf: file)) == data { return false }
-    // Readable by the widget while the phone is locked, once it was unlocked after a restart.
-    return (try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil
+    guard let folder, let appsFile, let list = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: String]] else { return false }
+    var changed = false
+    func write(_ data: Data, _ file: URL) {
+      if (try? Data(contentsOf: file)) == data { return }
+      // Readable by the widget while the phone is locked, once it was unlocked after a restart.
+      if (try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil { changed = true }
+    }
+    var apps: [HomeApp] = []
+    var files: Set<String> = []
+    for item in list {
+      guard let id = item["id"], let name = item["name"], let data = item["data"], let file = dataFile(id) else { continue }
+      write(Data(data.utf8), file)
+      apps.append(HomeApp(id: id, name: name))
+      files.insert(file.lastPathComponent)
+    }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    if let data = try? encoder.encode(apps) { write(data, appsFile) }
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix("app-") && !files.contains(name) {
+      try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+    }
+    return changed
   }
 
   static func apps() -> [HomeApp] {
@@ -76,20 +66,27 @@ enum WidgetFiles {
     return (try? JSONDecoder().decode([HomeApp].self, from: data)) ?? []
   }
 
-  /// One file for each tap, so the widget and the app never write to the same one.
-  static func add(_ tap: HomeTap) {
-    guard let folder = tapsFolder, let data = try? JSONEncoder().encode(tap) else { return }
-    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    try? data.write(to: folder.appendingPathComponent("\(tap.key).json"), options: .atomic)
+  /// What the widget's program works with; nil until the app has written it.
+  static func data(_ app: String) -> String? {
+    guard let file = dataFile(app), let data = try? Data(contentsOf: file) else { return nil }
+    return String(decoding: data, as: UTF8.self)
   }
 
-  /// Oldest first: keys start with the time.
-  static func taps() -> [HomeTap] {
-    guard let folder = tapsFolder, let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
-    return names.filter { $0.hasSuffix(".json") }.sorted().compactMap { name in
-      guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)) else { return nil }
-      return try? JSONDecoder().decode(HomeTap.self, from: data)
+  /// A change made in a widget. One file for each, so the widget and the app never write to the same one.
+  static func add(key: String, text: String) {
+    guard let folder = tapsFolder else { return }
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? Data(text.utf8).write(to: folder.appendingPathComponent("\(key).json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+  }
+
+  /// Changes the app hasn't stored yet, as a JSON list, oldest first: keys start with the time.
+  static func taps() -> String {
+    guard let folder = tapsFolder, let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return "[]" }
+    let texts = names.filter { $0.hasSuffix(".json") }.sorted().compactMap { name -> String? in
+      guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)), (try? JSONSerialization.jsonObject(with: data)) != nil else { return nil }
+      return String(decoding: data, as: UTF8.self)
     }
+    return "[\(texts.joined(separator: ","))]"
   }
 
   static func clearTaps(_ keys: [String]) {

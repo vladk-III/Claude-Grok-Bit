@@ -1,0 +1,58 @@
+// Checks that the home-screen widget's program does the same in QuickJS, as on a phone,
+// as it does here: random taps on a few apps, each step compared.
+//   cmake -S modules/home-widgets/android -B build && cmake --build build
+//   node test/widget_engine_check.mjs build/crewbitwidget
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const file = fileURLToPath(new URL("../modules/home-widgets/android/src/main/assets/crewbit-widget.js", import.meta.url));
+createRequire(import.meta.url)("../plugins/with-widget-engine.js").writeEngine();
+(0, eval)(readFileSync(file, "utf8"));
+const { crewbitView, crewbitPress } = globalThis;
+
+let seed = 11;
+Math.random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const field = (name, type, options) => ({ name, type, ...(options && { options }) });
+const app = (id, tables, widgets, rows = {}) => JSON.stringify({ app: { id, name: "Crème 🍰 app", currency: "€", tables, widgets }, rows: Object.fromEntries(tables.map((t) => [t.name, rows[t.name] ?? []])), kept: {}, older: {}, marks: [".", ","] });
+const now = new Date(2026, 2, 28, 23, 0).getTime(); // the night the clocks change in Europe
+const many = Array.from({ length: 1500 }, (_, i) => ({ id: `row_${i}`, at: now - i * 7e6, what: `Kaffee ${i % 9} ☕`, amount: (i * 37) % 1000 / 10, date: new Date(now - i * 7e6).toISOString().slice(0, 10), kind: pick(["Food", "Fun"]), paid: i % 3 === 0 }));
+const apps = [
+  app("app_a", [{ name: "expenses", fields: [field("what", "text"), field("amount", "money"), field("date", "date"), field("kind", "choice", ["Food", "Fun"]), field("paid", "yesno")] }],
+    [{ kind: "total", table: "expenses", how: "sum", field: "amount", when: "month" }, { kind: "total", table: "expenses", how: "average", field: "amount", when: "all" }, { kind: "list", table: "expenses" }], { expenses: many }),
+  app("app_b", [{ name: "log", fields: [field("minutes", "number"), field("date", "date"), field("note", "long")] }], [{ kind: "timer", table: "log", field: "minutes" }]),
+  app("app_c", [], [{ kind: "calc", inputs: [{ name: "bill", value: 50 }], results: [{ name: "tip", formula: "", tree: ["f", "round", ["*", ["v", "bill"], ["n", 0.15]], ["n", 2]] }] }]),
+];
+const lines = [];
+const expected = [];
+const same = (text) => text.replace(/op_\w+|row_[a-z0-9]{9,}|(?<=\d{15}-\d{5})\w{6}/g, "#");
+for (const text of apps) {
+  for (const [width, height, typing] of [[314, 134, "keys"], [300, 330, "keys"], [240, 220, "box"]]) {
+    let place = "";
+    const ops = [];
+    for (let i = 0; i < 60; i++) {
+      const at = now + i * 5000;
+      const view = crewbitView(text, JSON.stringify(ops), place, JSON.stringify({ now: at, width, height, typing }));
+      lines.push(["crewbitView", text, JSON.stringify(ops), place, JSON.stringify({ now: at, width, height, typing })]);
+      expected.push(view);
+      const acts = [...view.matchAll(/"(?:act|back)":"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).filter((a) => !a.startsWith("open"));
+      const act = pick(acts).replace(/^type$/, "typed:Größe 🎂");
+      const out = crewbitPress(text, JSON.stringify(ops), place, act, String(at));
+      lines.push(["crewbitPress", text, JSON.stringify(ops), place, act, String(at)]);
+      expected.push(out);
+      const next = JSON.parse(out);
+      place = next.place;
+      ops.push(...next.ops.map((o) => JSON.parse(o.text)));
+    }
+  }
+}
+const started = Date.now();
+const run = spawnSync(process.argv[2], [file], { input: lines.map((l) => l.join("\t")).join("\n") + "\n", encoding: "utf8", maxBuffer: 1 << 28 });
+assert.equal(run.status, 0, run.stderr);
+const got = run.stdout.trimEnd().split("\n");
+assert.equal(got.length, expected.length);
+got.forEach((g, i) => assert.equal(same(g), same(expected[i]), `${lines[i][0]} ${lines[i].slice(3)}`));
+console.log(`PASS: ${got.length} calls the same in QuickJS, ${((Date.now() - started) / got.length).toFixed(1)} ms each`);

@@ -29,6 +29,6 @@ export * from "./glyphs";
 export * from "./icons";
 export * from "./apps/spec";
 export * from "./apps/store";
-export * from "./apps/home";
+export { readAppLink, storeOps, widgetApp, type WidgetApp, type WidgetOp } from "./apps/widget";
 export { answerPage, appPage, type PageColors, type PageReply } from "./apps/page";
 export { APP_IDEAS, buildRequest } from "./apps/build";

@@ -322,6 +322,4 @@ export function normalizeAgent(a: Partial<Agent> & { id: string }): Agent {
   return { ...blankAgent(a.id), ...a, provider: a.provider || ANTHROPIC_PROVIDER_ID, connectors: a.connectors ?? [] };
 }
 
-export function newId(prefix = "id"): string {
-  return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-}
+export { newId } from "./ids";

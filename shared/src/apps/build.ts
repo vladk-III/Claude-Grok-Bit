@@ -6,8 +6,9 @@ import { z } from "zod";
 import type { ToolSpec } from "../connectors";
 import { clipMiddle } from "../engine/compact";
 import type { ChatLine } from "../engine/intent";
+import { calcInputs, calcKey, calcResults, partOf, timerMs, timerRequests, timerState, type TimerStep } from "./live";
 import { afterEmptyThink, type GenerateRequest } from "../engine/scout";
-import { describeTable, inOrder, isNumeric, localDate, makeApp, possibleWidgets, widgetTitle, withEdits, type AppDraft, type AppField, type AppTable, type MiniApp, type Row, type Widget } from "./spec";
+import { coerce, describeTable, inOrder, isNumeric, localDate, makeApp, possibleWidgets, widgetTitle, withEdits, type AppDraft, type AppField, type AppTable, type MiniApp, type Row, type Widget } from "./spec";
 import type { MiniAppStore } from "./store";
 
 /** Starting points offered to the user; the nearest one also shows a small model what a good design looks like. */
@@ -77,7 +78,17 @@ export type AppAsk =
   | { do: "build"; kind: AppKind; request: string }
   | { do: "change"; app: MiniApp; request: string }
   | { do: "add"; app: MiniApp; request: string }
-  | { do: "read"; app: MiniApp; request: string };
+  | { do: "read"; app: MiniApp; request: string }
+  | { do: "edit"; app: MiniApp; request: string; how: "tick" | "untick" | "remove" | "change" }
+  | { do: "use"; app: MiniApp; request: string; timer?: TimerStep }
+  | { do: "home"; app: MiniApp; request: string };
+
+const PART_WORDS = /\b(fields?|columns?|buttons?|charts?|graphs?|totals?|averages?|widgets?|tables?|options?|categor(?:y|ies)|colou?rs?|title|names?|app|page|screen|timer|form|text|size|bigger|smaller|sections?)\b/;
+/** "remove milk from my shopping list" without the app it is about. */
+const withoutApp = (lower: string, app: MiniApp) => {
+  const n = app.name.toLowerCase().replace(/\b(app|tracker|log|list)\b/g, "").trim() || app.name.toLowerCase();
+  return lower.replace(new RegExp(`\\s*\\b(?:from|in|on|to|of|off)\\s+(?:my |the |our )?(?:${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|app|list|tracker|log)(?:[\\s-]+(?:app|tracker|log|list))?(?=\\W*$|\\s)`, "u"), "").trim();
+};
 
 /** What the latest message wants from the app builder, or null. `apps`: newest first; `recent`: the app this chat is about. */
 export function appAsk(chat: ChatLine[], apps: MiniApp[], recent?: MiniApp): AppAsk | null {
@@ -102,6 +113,23 @@ export function appAsk(chat: ChatLine[], apps: MiniApp[], recent?: MiniApp): App
   });
   const app = named ?? recent;
   if (!app) return null;
+  if (/\bhome ?screen\b/.test(lower) && /\b(put|add|pin|place|show|have|get|want|as|on)\b/.test(lower)) return { do: "home", app, request: last };
+  const step = partOf(app, "timer") && lower.match(/\b(start|resume|continue|pause|stop|save|reset)\b.*\b(timer|clock|stopwatch)\b/) && !/\b(add|remove|button)\b/.test(lower);
+  if (step) return { do: "use", app, request: last, timer: /\bsave\b/.test(lower) ? "save" : /\breset\b/.test(lower) ? "reset" : /\b(pause|stop)\b/.test(lower) ? "pause" : "start" };
+  const calc = partOf(app, "calc");
+  if (calc && /\d/.test(lower) && !/^(change|add|remove|delete|rename|fix|make|show|round)\b/.test(lower)) {
+    if (named || calc.inputs.some((x) => x.name.split(" ").some((w) => w.length > 2 && lower.includes(w.replace(/s$/, ""))))) return { do: "use", app, request: last };
+  }
+  // Entries, rather than the app: "tick off milk", "delete the last entry", "change lunch to 15".
+  if (app.tables.length > 0) {
+    // "Change Spending: ...", as the Change button starts it, is about the app.
+    const about = withoutApp(lower, app);
+    const design = /^\w+ [^:]{2,40}:/.test(lower) || PART_WORDS.test(about);
+    if (/^(tick|mark|check|cross) .*\b(off|done|complete|completed|finished|bought|paid|ticked)\b|^tick\b/.test(about) && !/\bnot (done|complete|finished|bought|paid)\b/.test(about) && app.tables.some((t) => t.fields.some((f) => f.type === "yesno"))) return { do: "edit", app, request: last, how: "tick" };
+    if (/^(untick|uncheck)\b|^mark .*\bnot (done|complete|finished|bought|paid)\b/.test(about)) return { do: "edit", app, request: last, how: "untick" };
+    if (!design && /^(delete|remove|erase|get rid of|take)\b/.test(about) && !(/^take\b/.test(about) && !/\boff\b/.test(about))) return { do: "edit", app, request: last, how: "remove" };
+    if (!design && /^(change|update|set|correct|edit)\b.+ to \S/.test(about)) return { do: "edit", app, request: last, how: "change" };
+  }
   if (named && /^(change|fix)\b/.test(lower)) return { do: "change", app, request: last };
   const parts = /\b(fields?|columns?|buttons?|charts?|graphs?|totals?|averages?|widgets?|tables?|options?|categor(?:y|ies)|colou?rs?|title|names?|app|page|screen|timer|form|text|size|bigger|smaller|sections?)\b/;
   if (/^(change|update|add|remove|delete|rename|fix|make|turn|replace|show|put|include|use|also|get rid)\b/.test(lower) && (parts.test(lower) || (!named && /^(fix|make) (it|this|that|the)\b/.test(lower)))) {
@@ -166,6 +194,8 @@ const APP_ID = z.string().describe("The app's id");
 /** App tools belong to no connector: every agent has the first two. */
 const spec = <T>(s: Omit<ToolSpec<T>, "connector">): ToolSpec => ({ ...s, connector: "built" }) as ToolSpec;
 
+const ENTRY = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).describe("Values by field name; dates as YYYY-MM-DD");
+
 export const APP_TOOLS: ToolSpec[] = [
   spec({
     name: "app_build",
@@ -193,11 +223,50 @@ export const APP_TOOLS: ToolSpec[] = [
   spec({
     name: "app_add",
     description: "Add entries to one of the user's apps. Only when the user asked for it, and only with what they said.",
-    schema: z.object({ app: APP_ID, table: z.string(), entries: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))).min(1).max(100).describe("Values by field name; dates as YYYY-MM-DD") }),
+    schema: z.object({ app: APP_ID, table: z.string(), entries: z.array(ENTRY).min(1).max(100) }),
     label: (i: { entries: unknown[] }) => `Added ${i.entries.length === 1 ? "an entry" : `${i.entries.length} entries`}`,
   }),
+  spec({
+    name: "app_update",
+    description: "Change entries in one of the user's apps, for example tick something off or correct an amount. Read the entry ids with app_data first. Only when the user asked for it.",
+    schema: z.object({ app: APP_ID, table: z.string(), entries: z.array(z.object({ id: z.string(), values: ENTRY })).min(1).max(100).describe("Only the fields that change") }),
+    label: (i: { entries: unknown[] }) => `Changed ${i.entries.length === 1 ? "an entry" : `${i.entries.length} entries`}`,
+  }),
+  spec({
+    name: "app_delete",
+    description: "Delete entries from one of the user's apps. Read the entry ids with app_data first. The user is asked to confirm.",
+    schema: z.object({ app: APP_ID, table: z.string(), entries: z.array(z.string()).min(1).max(100).describe("Entry ids") }),
+    label: (i: { entries: unknown[] }) => `Deleted ${i.entries.length === 1 ? "an entry" : `${i.entries.length} entries`}`,
+    confirm: (i: { entries: unknown[] }) => ({ title: `Delete ${i.entries.length === 1 ? "this entry" : `these ${i.entries.length} entries`}?`, detail: "This can't be undone." }),
+  }),
+  spec({
+    name: "app_use",
+    description: "Work an app's calculator (set its inputs, get its results) or its timer (start, pause, save as an entry, reset). It changes on the user's screen and home-screen widget too.",
+    schema: z.object({
+      app: APP_ID,
+      inputs: z.record(z.string(), z.number()).optional().describe("Calculator inputs by name; those left out stay as they are"),
+      timer: z.enum(["start", "pause", "save", "reset"]).optional(),
+    }),
+    label: (i: { timer?: string }) => (i.timer ? `Timer: ${i.timer}` : "Used a calculator"),
+  }),
+  spec({
+    name: "app_home_screen",
+    description: "Put one of the user's apps on their phone's home screen as a widget they can use right there. Only when they ask for it.",
+    schema: z.object({ app: APP_ID }),
+    label: () => "Home-screen widget",
+  }),
 ];
-const DATA_TOOLS = ["app_data", "app_add"];
+/** For the user's OK: what exactly would be deleted. */
+export function appToolTarget(name: string, input: unknown, access: AppAccess): string | null {
+  if (name !== "app_delete") return null;
+  const { app: id, table, entries } = input as { app: string; table: string; entries: string[] };
+  const app = access.store.get(id);
+  const t = app?.tables.find((x) => x.name === table.toLowerCase());
+  const rows = (access.store.dataOf(id).rows[t?.name ?? ""] ?? []).filter((r) => entries.includes(r.id));
+  if (!app || !t || rows.length === 0) throw new Error("None of those entries are there. Read them with app_data first.");
+  return `From ${app.name}:\n${rows.map((r) => `- ${rowText(t, r)}`).join("\n")}`;
+}
+const DATA_TOOLS = ["app_data", "app_add", "app_update", "app_delete", "app_use"];
 
 /** What a run may do with the user's apps. */
 export interface AppAccess {
@@ -215,9 +284,10 @@ const visible = (a: AppAccess, mayRead: boolean) => a.store.list().filter((x) =>
 /** Tools and a prompt section for one agent. `mayRead`: it may see what is stored in the user's apps. */
 export function appToolsFor(access: AppAccess, mayRead: boolean): { tools: ToolSpec[]; prompt: string } {
   const apps = visible(access, mayRead);
-  const tools = APP_TOOLS.filter((t) => (DATA_TOOLS.includes(t.name) ? mayRead && apps.length > 0 : true));
+  const tools = APP_TOOLS.filter((t) => (DATA_TOOLS.includes(t.name) ? mayRead && apps.length > 0 : t.name === "app_home_screen" ? !!access.store.homeScreen : true));
   const prompt =
     "You can build small apps that run on the user's device, with app_build. After building one, say in a sentence or two what it does; an Open button appears under your message by itself." +
+    (access.store.homeScreen ? " Every app can also be a home-screen widget the user works right there: list, add, tick, timer, calculator." : "") +
     (apps.length > 0 ? `\nThe user's apps:\n${apps.slice(0, 30).map((a) => `- ${a.name} (id ${a.id})${a.tables.length ? `: ${a.tables.map(describeTable).join(" | ")}` : ""}`).join("\n")}` : "") +
     (!mayRead && access.store.list().length > 0 ? "\nWhat's stored in the user's apps is off for you; they can switch it on in your agent settings." : "");
   return { tools, prompt };
@@ -253,14 +323,32 @@ export async function runAppTool(name: string, input: unknown, access: AppAccess
   if (name === "app_data") {
     const { table, max = 100 } = input as { table?: string; max?: number };
     const wanted = app.tables.filter((t) => !table || t.name === table.toLowerCase());
-    return wanted.map((t) => tableText(t, store.dataOf(id).rows[t.name] ?? [], max)).join("\n\n") || "No such table.";
+    if (wanted.length === 0) return app.tables.length ? "No such table." : JSON.stringify(calcNow(app, store));
+    return wanted.map((t) => tableText(t, store.dataOf(id).rows[t.name] ?? [], max, new Date(), true)).join("\n\n");
+  }
+  if (name === "app_home_screen") {
+    if (!store.homeScreen) throw new Error("Only the phone app has home-screen widgets.");
+    onApp(id);
+    return store.homeScreen(app);
+  }
+  if (name === "app_use") return useApp(app, store, input as { inputs?: Record<string, number>; timer?: TimerStep }, onApp);
+  if (name === "app_update" || name === "app_delete") {
+    const { table, entries } = input as { table: string; entries: (string | { id: string; values: Record<string, unknown> })[] };
+    const t = tableIn(app, table);
+    const there = new Set((store.dataOf(id).rows[t.name] ?? []).map((r) => r.id));
+    const ids = entries.map((e) => (typeof e === "string" ? e : e.id));
+    const gone = ids.filter((x) => !there.has(x));
+    // All or nothing, so the model knows where it stands.
+    if (gone.length) throw new Error(`Nothing was changed: there is no entry ${gone.join(", ")}. Read the ids with app_data.`);
+    for (const e of entries) if (typeof e !== "string") checkValues(t, e.values);
+    for (const e of entries) await store.handle(id, typeof e === "string" ? { op: "remove", table: t.name, row: e } : { op: "update", table: t.name, row: e.id, values: e.values });
+    onApp(id);
+    return `${name === "app_delete" ? "Deleted" : "Changed"} ${entries.length}.`;
   }
   const { table, entries } = input as { table: string; entries: Record<string, unknown>[] };
   for (const [i, values] of entries.entries()) {
     try {
-      const t = app.tables.find((x) => x.name === table.toLowerCase());
-      const unknown = t && Object.keys(values).filter((k) => !t.fields.some((f) => f.name === k));
-      if (unknown?.length) throw new Error(`No field ${unknown.join(", ")}. Fields: ${describeTable(t!)}`);
+      checkValues(tableIn(app, table), values);
       await store.handle(id, { op: "add", table, values });
     } catch (err) {
       throw new Error(`Entry ${i + 1} wasn't added${i > 0 ? ` (the ${i} before it were)` : ""}: ${err instanceof Error ? err.message : err}`);
@@ -270,6 +358,47 @@ export async function runAppTool(name: string, input: unknown, access: AppAccess
   return `Added ${entries.length}.`;
 }
 
+function tableIn(app: MiniApp, name: string): AppTable {
+  const t = app.tables.find((x) => x.name === name.toLowerCase());
+  if (!t) throw new Error(`There is no table "${name}". Tables: ${app.tables.map((x) => x.name).join(", ") || "none"}.`);
+  return t;
+}
+/** Throws, in words a model can act on, when values don't fit the table. */
+function checkValues(t: AppTable, values: Record<string, unknown>) {
+  const unknown = Object.keys(values).filter((k) => !t.fields.some((f) => f.name === k));
+  if (unknown.length) throw new Error(`No field ${unknown.join(", ")}. Fields: ${describeTable(t)}`);
+  for (const f of t.fields) if (f.name in values) coerce(f, values[f.name]);
+}
+
+function calcNow(app: MiniApp, store: MiniAppStore) {
+  const calc = partOf(app, "calc");
+  if (!calc) return { note: "This app has no tables." };
+  const inputs = calcInputs(calc, store.dataOf(app.id).kept);
+  return { inputs, results: Object.fromEntries(calcResults(calc, inputs).map((r) => [r.name, r.value])) };
+}
+
+/** Works the calculator or timer, as a tap in the app or its widget would. */
+async function useApp(app: MiniApp, store: MiniAppStore, how: { inputs?: Record<string, number>; timer?: TimerStep }, onApp: (id: string) => void): Promise<string> {
+  if (how.timer) {
+    const w = partOf(app, "timer");
+    if (!w) throw new Error(`${app.name} has no timer.`);
+    const state = timerState(store.dataOf(app.id).kept, w);
+    const ms = timerMs(state, Date.now());
+    if (how.timer === "save" && ms < 1000) throw new Error("The timer hasn't run, so there is nothing to save.");
+    for (const req of timerRequests(w, tableIn(app, w.table), state, how.timer, Date.now())) await store.handle(app.id, req);
+    onApp(app.id);
+    const minutes = `${Math.round(ms / 6000) / 10} minutes`;
+    return how.timer === "start" ? (state.since ? `It was running already: ${minutes} so far.` : "The timer is running.") : how.timer === "pause" ? `Paused at ${minutes}.` : how.timer === "save" ? `Saved ${minutes} to ${w.table}.` : "Reset.";
+  }
+  const calc = partOf(app, "calc");
+  if (!calc) throw new Error(`${app.name} has no calculator or no timer step was given.`);
+  const unknown = Object.keys(how.inputs ?? {}).filter((k) => !calc.inputs.some((x) => x.name === k.toLowerCase()));
+  if (unknown.length) throw new Error(`No input ${unknown.join(", ")}. Inputs: ${calc.inputs.map((x) => x.name).join(", ")}`);
+  for (const [k, v] of Object.entries(how.inputs ?? {})) await store.handle(app.id, { op: "keep", key: calcKey(k.toLowerCase()), value: String(v) });
+  onApp(app.id);
+  return JSON.stringify(calcNow(app, store));
+}
+
 // ---- reading data as text ---------------------------------------------------------------
 
 const when = (t: AppTable, r: Row) => {
@@ -277,8 +406,11 @@ const when = (t: AppTable, r: Row) => {
   return f ? String(r[f.name] ?? "") : localDate(new Date(r.at));
 };
 
+const said = (f: AppField, v: Row[string]) => (f.type === "yesno" ? (v ? "yes" : "no") : String(v));
+const rowText = (t: AppTable, r: Row) => t.fields.filter((f) => r[f.name] !== null && r[f.name] !== undefined && r[f.name] !== "").map((f) => `${f.name}: ${said(f, r[f.name])}`).join(", ");
+
 /** Entries newest first, headed by sums worked out here: models are bad at adding up. */
-export function tableText(t: AppTable, rows: Row[], max: number, now = new Date()): string {
+export function tableText(t: AppTable, rows: Row[], max: number, now = new Date(), ids = false): string {
   const sorted = [...rows].sort((a, b) => when(t, b).localeCompare(when(t, a)) || b.at - a.at);
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
   const spans: [string, (d: string) => boolean][] = [
@@ -307,7 +439,7 @@ export function tableText(t: AppTable, rows: Row[], max: number, now = new Date(
     lines.push(`this month by ${g.name}${n ? ` (${n.name})` : ""}: ${parts.join(", ")}`);
   }
   if (rows.length > 0) lines.push("Entries, newest first:");
-  for (const r of sorted.slice(0, max)) lines.push(`- ${t.fields.map((f) => (r[f.name] === null || r[f.name] === undefined || r[f.name] === "" ? "" : `${f.name}: ${f.type === "yesno" ? (r[f.name] ? "yes" : "no") : r[f.name]}`)).filter(Boolean).join(", ")}`);
+  for (const r of sorted.slice(0, max)) lines.push(`- ${rowText(t, r)}${ids ? ` (id ${r.id})` : ""}`);
   if (sorted.length > max) lines.push(`(${sorted.length - max} older ones not shown)`);
   return lines.join("\n");
 }
@@ -363,6 +495,8 @@ export interface BuildDeps {
   generate(req: GenerateRequest): Promise<string>;
   onApp(id: string): void;
   onStatus?(text: string): void;
+  /** Asks the user before entries are deleted; without it, nothing is. */
+  confirm?(title: string, detail: string): Promise<boolean>;
   noThink: boolean;
   /** The model's whole context, in tokens. */
   contextTokens: number;
@@ -441,6 +575,22 @@ export async function performApp(ask: AppAsk, deps: BuildDeps): Promise<string |
     return `I changed **${app.name}**: ${difference(app, next)}. Your entries are still there, and Undo in the app takes this back.`;
   }
 
+  if (ask.do === "home") {
+    if (!store.homeScreen) return `Only the phone app can put **${app.name}** on the home screen. Open Crewbit there and ask again.`;
+    deps.onApp(app.id);
+    return store.homeScreen(app);
+  }
+  if (ask.do === "use") {
+    if (ask.timer) return useApp(app, store, { timer: ask.timer }, deps.onApp).catch((err: Error) => err.message);
+    const inputs = await readInputs(ask.request, app, short);
+    if (!inputs) return null;
+    await useApp(app, store, { inputs }, deps.onApp);
+    const now = calcNow(app, store);
+    if (!now.inputs) return null;
+    return `**${app.name}**, with ${Object.entries(now.inputs).map(([k, v]) => `${k} ${v}`).join(", ")}:\n\n${Object.entries(now.results).map(([k, v]) => `- ${k}: **${v ?? "–"}**`).join("\n")}`;
+  }
+  if (ask.do === "edit") return editEntries(ask, deps);
+
   if (ask.do === "add") {
     const lower = ask.request.toLowerCase();
     const table = app.tables.find((t) => lower.includes(t.name) || lower.includes(t.name.replace(/s$/, ""))) ?? app.tables[0];
@@ -452,6 +602,131 @@ export async function performApp(ask: AppAsk, deps: BuildDeps): Promise<string |
     return `Added to **${app.name}**: ${table.fields.filter((f) => values[f.name] !== undefined && values[f.name] !== null).map((f) => `${f.name} **${f.type === "yesno" ? (values[f.name] ? "yes" : "no") : values[f.name]}**`).join(", ")}.`;
   }
   return null;
+}
+
+/** Ticks, deletes or changes the entries the message names. No model needed; null when it names none. */
+async function editEntries(ask: Extract<AppAsk, { do: "edit" }>, deps: BuildDeps): Promise<string | null> {
+  const { app, how } = ask;
+  const { store } = deps.access;
+  const message = withoutApp(ask.request.replace(POLITE, "").replace(/[.!\s]+$/, "").toLowerCase(), app);
+  // "change lunch to 15": what comes after the last "to" is new.
+  const cut = how === "change" ? message.lastIndexOf(" to ") : -1;
+  const about = cut > 0 ? message.slice(0, cut) : message;
+  const words = (s: string) => (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => (w.length > 3 ? w.replace(/s$/, "") : w));
+  const told = new Set(words(about.replace(/^\w+/, "")));
+  const every = /\b(all|every|everything)\b/.test(about);
+  const latest = /\b(last|latest|newest|most recent)\b/.test(about);
+
+  type Hit = { t: AppTable; r: Row; fit: number };
+  let hits: Hit[] = [];
+  for (const t of app.tables) {
+    const tick = t.fields.find((f) => f.type === "yesno");
+    if ((how === "tick" || how === "untick") && !tick) continue;
+    const rows = [...(store.dataOf(app.id).rows[t.name] ?? [])].sort((a, b) => when(t, b).localeCompare(when(t, a)) || b.at - a.at);
+    if (every && tick && /\b(done|ticked|bought|finished|completed?|paid)\b/.test(about) && how === "remove") {
+      hits.push(...rows.filter((r) => r[tick.name]).map((r) => ({ t, r, fit: 1 })));
+      continue;
+    }
+    if (every && !/\b(with|from|for|before|after|except|but)\b/.test(about) && [...told].every((w) => /^(all|every|everything|of|them|the|my|entrie|entry|item|a|done|off|complete|completed|finished|bought|paid)$/.test(w) || words(t.name).includes(w))) {
+      hits.push(...rows.map((r) => ({ t, r, fit: 1 })));
+      continue;
+    }
+    for (const r of rows) {
+      const texts = t.fields.filter((f) => /^(text|long)$/.test(f.type)).map((f) => words(String(r[f.name] ?? ""))).filter((x) => x.length > 0);
+      const fit = Math.max(0, ...texts.map((x) => x.filter((w) => told.has(w)).length / x.length));
+      if (fit >= 0.5) hits.push({ t, r, fit });
+    }
+    if (latest && hits.length === 0 && rows[0]) hits.push({ t, r: rows.reduce((a, b) => (b.at > a.at ? b : a)), fit: 1 });
+  }
+  if (hits.length === 0) return null;
+  const best = Math.max(...hits.map((h) => h.fit));
+  hits = hits.filter((h) => h.fit === best);
+  // "oat milk" is not also "milk", unless milk is named by itself as well.
+  const spoken = words(about);
+  const wordsOf = (h: Hit) => words(h.t.fields.filter((f) => f.type === "text").map((f) => String(h.r[f.name] ?? "")).join(" "));
+  hits = hits.filter((h) => {
+    const mine = wordsOf(h);
+    return !hits.some((o) => wordsOf(o).length > mine.length && mine.every((w) => wordsOf(o).includes(w) && spoken.filter((x) => x === w).length < 2));
+  });
+  const text = (h: Hit) => rowText(h.t, h.r);
+  if (!every && hits.length > 1) {
+    // "tick off milk and bread" names two; two lunches are one of them.
+    const named = new Map<string, Hit>();
+    for (const h of hits) {
+      const key = h.t.fields.filter((f) => f.type === "text").map((f) => words(String(h.r[f.name] ?? "")).join(" ")).join("|");
+      const tick = h.t.fields.find((f) => f.type === "yesno");
+      const had = named.get(key);
+      // Of several alike, the newest that isn't ticked (or is, for unticking).
+      if (!had || (tick && how === "tick" && had.r[tick.name] && !h.r[tick.name]) || (tick && how === "untick" && !had.r[tick.name] && h.r[tick.name])) named.set(key, h);
+    }
+    if (latest || best < 1) hits = [...named.values()].slice(0, latest ? 1 : undefined);
+    else hits = [...named.values()];
+    if (hits.length > 1 && (best < 1 || how === "change" || !/,| and |&/.test(about))) return `Which one in **${app.name}** do you mean?\n\n${hits.slice(0, 8).map((h) => `- ${text(h)}`).join("\n")}`;
+  }
+
+  if (how === "remove") {
+    const what = hits.map((h) => `- ${text(h)}`).join("\n");
+    const ok = await deps.confirm?.(`Delete ${hits.length === 1 ? "this entry" : `these ${hits.length} entries`}?`, `From ${app.name}:\n${what}\n\nThis can't be undone.`);
+    if (!ok) return deps.confirm ? `Nothing was deleted from **${app.name}**.` : "Deleting needs your OK, so ask for it in a chat.";
+    for (const h of hits) await store.handle(app.id, { op: "remove", table: h.t.name, row: h.r.id });
+    deps.onApp(app.id);
+    return `Deleted from **${app.name}**:\n\n${what}`;
+  }
+  if (how !== "change") {
+    for (const { t, r } of hits) await store.handle(app.id, { op: "update", table: t.name, row: r.id, values: { [t.fields.find((f) => f.type === "yesno")!.name]: how === "tick" } });
+    deps.onApp(app.id);
+    const name = ({ t, r }: Hit) => String(r[(t.fields.find((f) => f.type === "text") ?? t.fields[0]).name] ?? "the entry");
+    return `${how === "tick" ? "Ticked off" : "Unticked"} **${list(hits.map(name))}** in **${app.name}**.`;
+  }
+
+  const { t, r } = hits[0];
+  // In the user's own capitals.
+  const raw = ask.request.replace(/[.!\s]+$/, "");
+  const at = raw.toLowerCase().lastIndexOf(" to ");
+  let next = withoutApp(raw.slice(at + 4), app);
+  const fresh = message.slice(cut + 4);
+  if (raw.toLowerCase().includes(fresh)) next = raw.slice(raw.toLowerCase().lastIndexOf(fresh)).slice(0, fresh.length);
+  const days = ["yesterday", "today", "tomorrow"].indexOf(fresh);
+  if (days >= 0) next = localDate(new Date(new Date().setDate(new Date().getDate() + days - 1)));
+  const fits = (f: AppField) => {
+    try {
+      return coerce(f, next) !== null;
+    } catch {
+      return false;
+    }
+  };
+  const bare = /^\W*[\d.,]+\W*\w{0,8}$/.test(next);
+  const field =
+    t.fields.find((f) => new RegExp(`\\b${f.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(about) && fits(f)) ??
+    (days >= 0 || /^\d{4}-\d\d-\d\d$/.test(next) ? t.fields.find((f) => f.type === "date") : undefined) ??
+    t.fields.find((f) => f.type === "choice" && fits(f)) ??
+    (bare ? (t.fields.find((f) => f.type === "money") ?? t.fields.find((f) => f.type === "number")) : t.fields.find((f) => f.type === "text"));
+  if (!field || !fits(field)) return `I found “${text(hits[0])}” in **${app.name}**, but not what to change. Say the field and its new value, for example “change its ${t.fields[t.fields.length - 1].name} to …”.`;
+  const before = r[field.name];
+  const row = await store.handle(app.id, { op: "update", table: t.name, row: r.id, values: { [field.name]: next } });
+  deps.onApp(app.id);
+  return `Changed in **${app.name}**: ${field.name} ${before === null || before === undefined || before === "" ? "" : `from ${said(field, before)} `}to **${said(field, row![field.name])}** (${rowText(t, row!)}).`;
+}
+
+/** The calculator's inputs that the message gives. */
+async function readInputs(request: string, app: MiniApp, short: Short): Promise<Record<string, number> | null> {
+  const calc = partOf(app, "calc");
+  if (!calc) return null;
+  const reply = plain(
+    await short(
+      `You fill in a calculator from the user's message. Write each input on its own line as "input: number". Write - for any input the message gives no number for; never work anything out or make something up.\nInputs: ${calc.inputs.map((x) => x.name).join(", ")}`,
+      `Message: ${request.slice(0, 1000)}`,
+      `root ::= ${calc.inputs.map((x) => `"${x.name}: " value "\\n"`).join(" ")}\nvalue ::= "-" | [0-9]{1,9} ("." [0-9]{1,3})?\n`,
+      150,
+    ),
+  );
+  const digits = (request.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(",", ".")));
+  const out: Record<string, number> = {};
+  for (const { name } of calc.inputs) {
+    const n = Number(reply.split("\n").find((l) => l.toLowerCase().startsWith(`${name}:`))?.slice(name.length + 1).trim() || NaN);
+    if (digits.includes(n)) out[name] = n;
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 type Short = (system: string, prompt: string, grammar: string, maxTokens: number, temperature?: number) => Promise<string>;

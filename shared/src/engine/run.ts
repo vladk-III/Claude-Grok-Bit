@@ -20,7 +20,7 @@ import { asksForSearch, searchIntent, withoutSources, type ChatLine } from "./in
 import { aboutTheUser, lookUp, personalPlan, planFor, SOURCE_CONNECTORS, type PersonalPlan, type PersonalSource } from "./personal";
 import { NO_RUNTIME, type LocalRuntime } from "./local";
 import { afterEmptyThink, fitTurns, scoutTurn, sharedSourcesSince, type Generate } from "./scout";
-import { appAsk, appToolsFor, performApp, runAppTool, tableText, type AppAccess } from "../apps/build";
+import { appAsk, appToolsFor, appToolTarget, performApp, runAppTool, tableText, type AppAccess } from "../apps/build";
 import type { MiniAppStore } from "../apps/store";
 import { missionAsk, missionRoles, readTime, runMission, savedMission, DEFAULT_HOURS } from "./mission";
 import { reviewTopic, unfinishedReview, writeReview, type Helper, type HelperRole, type ReviewStorage } from "./review";
@@ -647,7 +647,7 @@ async function agentTurn(
       let ok = false;
       if (options.confirm) {
         try {
-          const target = await options.tools?.target?.(spec.name, parsed.data);
+          const target = spec.connector === "built" && access ? appToolTarget(spec.name, parsed.data, access) : await options.tools?.target?.(spec.name, parsed.data);
           if (target) approval.detail = `${target}\n\n${approval.detail}`;
         } catch (err) {
           return { content: err instanceof Error ? err.message : String(err), done: false, asked: false };
@@ -802,12 +802,18 @@ async function stepwiseTurn(
       const final = await generate({ system: input.system, messages: fitTurns([...turns.slice(0, -1), last], Math.max(600, budget - input.system.length)), maxTokens: answerTokens, onText: input.onText, onThinking: input.onThinking });
       return { stopReason: "end_turn", inputTokens: usage.inputTokens + final.inputTokens, outputTokens: usage.outputTokens + final.outputTokens };
     }
-    if (ask && ask.do !== "read" && (ask.do !== "add" || apps.mayRead)) {
+    if (ask && ask.do !== "read" && (!["add", "edit", "use"].includes(ask.do) || apps.mayRead)) {
       const text = await performApp(ask, {
         access: apps.access,
         onApp: apps.onApp,
         onStatus: input.onStatus,
         noThink: /qwen3/i.test(input.agent.model),
+        ...(options.confirm && {
+          confirm: async (title: string, detail: string) => {
+            input.onStatus?.("Waiting for your OK");
+            return untilStopped(options.confirm!({ title, detail, agentName: input.agent.name }), input.signal).catch(() => false);
+          },
+        }),
         contextTokens,
         generate: async (req) => {
           const r = await generate(req);
