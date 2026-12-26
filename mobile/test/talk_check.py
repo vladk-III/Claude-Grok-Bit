@@ -60,11 +60,28 @@ def quiet():
             time.sleep(2)
 
 
+def bursts(where):
+    """How often letters get lost when a whole sentence arrives at once, as no person types. Only counted."""
+    text, lost = "the quick brown fox jumps", 0
+    tap(wait_for(f"the box, {where}", lambda: find(**{"class": "android.widget.EditText"}), 30))
+    time.sleep(2)
+    for _ in range(6):
+        shell("input text " + text.replace(" ", "%s"))
+        time.sleep(2)
+        lost += not find(text=text)
+        shell("input keycombination 113 29; input keyevent 67")
+        time.sleep(1)
+    print(f"  typed in one burst, {where}: letters lost {lost} of 6 times", flush=True)
+
+
 def say(text):
     tap(wait_for("the box to type in", lambda: find(**{"class": "android.widget.EditText"}), 30))
     time.sleep(1)
-    shell("input text " + text.replace(" ", "%s"))
-    time.sleep(1)
+    # Word by word, about as fast as people type; not one letter may be lost.
+    for i, word in enumerate(text.split(" ")):
+        shell("input text " + ("%s" if i else "") + word.replace("'", "\\'"))
+        time.sleep(0.4)
+    wait_for(f"“{text}” in the box, whole", lambda: find(text=text), 10)
     screenshot("typed")
     tap(wait_for("Send", lambda: find(text="Send"), 20))
 
@@ -102,6 +119,7 @@ wait_for("the box, with the agent", lambda: find(text="With Tester"), 60)
 time.sleep(3)
 quiet()
 still_home()
+bursts("over the home screen")
 say("Remind me to call the dentist")
 wait_for("a question about what's missing", lambda: find(text="Added Call the dentist. When is it due?"), 20)
 screenshot("question")
@@ -142,4 +160,7 @@ assert len(tasks()) == 4, "the same steps were added twice"
 # Crewbit itself still opens, with everything in it.
 launch()
 wait_for("the app", lambda: find(text="Your apps") or find(text="Chores"), 60)
+if not find(text="Your apps"):
+    tap(find(text="Chat"))
+bursts("in a chat")
 print("PASS")
