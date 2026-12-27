@@ -13,7 +13,8 @@ import { newId } from "../ids";
 import { staysHome } from "../memory";
 import type { Agent, ChatMessage, Memory, Provider, RunRequest } from "../types";
 import type { RoutineData } from "../routines";
-import { appAsk, list, performApp, plain, readEntry, rowText, shortFor, tableText, type AppAccess, type AppAsk, type BuildDeps } from "./build";
+import { appAsk, POLITE, list, performApp, plain, readEntry, rowText, shortFor, tableText, type AppAccess, type AppAsk, type BuildDeps } from "./build";
+import { wantsDesign } from "./change";
 import { partOf } from "./live";
 import { coerce, describeTable, isNumeric, localDate, type AppButton, type AppField, type AppTable, type MiniApp, type Row, type Value } from "./spec";
 import type { MiniAppStore } from "./store";
@@ -39,12 +40,13 @@ export interface TalkDeps {
 }
 export interface TalkResult {
   text: string;
-  /** Takes back the entries that were added. */
+  /** Takes back what was done. */
   undo?(): Promise<void>;
 }
 
 export const SKIP = "Skip";
 export const ENOUGH = "That's all";
+const CHANGE_APP = "Change the app";
 const MOST_QUESTIONS = 5;
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -105,6 +107,14 @@ export async function talkToApp(id: string, message: string, deps: TalkDeps): Pr
     return { text: told.replace(/\*\*/g, "").replace(/^- /gm, "• "), ...(changed.length > 0 && { undo }) };
   };
 
+  /** The app itself: "add a field for the shop", "remove the chart". */
+  const redesign = async (request: string): Promise<TalkResult> => {
+    const told = (await performApp({ do: "change", app, request }, build)) ?? "I couldn't work out that change.";
+    const changed = store.get(id) !== app;
+    return { text: told.replace(/\*\*/g, "").replace(/ Your entries are still there, and Undo in the app takes this back\.$/, " Your entries are still there."), ...(changed && { undo: () => store.undo(id) }) };
+  };
+  if (wantsDesign(said.replace(POLITE, "").toLowerCase(), app)) return redesign(said);
+
   if (partOf(app, "calc") || partOf(app, "timer")) {
     const worked = await run(said);
     if (worked) return worked;
@@ -117,7 +127,11 @@ export async function talkToApp(id: string, message: string, deps: TalkDeps): Pr
   if (edited) return edited;
   // "Change the oil" may well be something to do.
   if (/^(change|delete|remove|erase|get rid of|take off) /i.test(edit)) {
-    const add = await deps.ask({ text: `There's no such entry in ${app.name}. Add “${spokenTitle(said)}” as a new one?`, options: ["Add it", "No"] });
+    const add = await deps.ask({ text: `There's no such entry in ${app.name}. Add “${spokenTitle(said)}” as a new one?`, options: ["Add it", CHANGE_APP, "No"] });
+    if (add === CHANGE_APP) {
+      const how = await deps.ask({ text: `What should change in ${app.name} itself? For example “add a field for the shop”.`, options: [] });
+      return how === null || giveUp(how) ? { text: "Nothing was changed." } : redesign(how);
+    }
     if (!add || !/^(add|yes|yeah|yep|sure|ok|please)\b/i.test(add)) return { text: "Nothing was changed." };
   }
   return addSpoken(app, said, deps);

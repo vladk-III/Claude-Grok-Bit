@@ -195,7 +195,7 @@ struct HomeAppView: View {
   }
 
   private func image(_ name: String) -> some View {
-    let names = ["add": "plus", "back": "chevron.left", "next": "chevron.right", "done": "checkmark", "up": "chevron.up", "down": "chevron.down", "erase": "delete.left", "delete": "trash", "mic": "mic"]
+    let names = ["add": "plus", "back": "chevron.left", "next": "chevron.right", "done": "checkmark", "up": "chevron.up", "down": "chevron.down", "erase": "delete.left", "delete": "trash", "mic": "mic", "filter": "line.3.horizontal.decrease"]
     return Image(systemName: names[name] ?? "circle").font(.subheadline.weight(.semibold))
   }
 }

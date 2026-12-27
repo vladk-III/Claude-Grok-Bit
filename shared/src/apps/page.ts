@@ -94,8 +94,21 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent-fill);flex
 .cb-axis{display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem;margin-top:4px}
 .cb-toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));margin:auto;width:fit-content;max-width:calc(100% - 32px);padding:12px 18px;border-radius:12px;background:var(--text);color:var(--bg);z-index:10;animation:cb-up .2s}
 .cb-sheet{position:fixed;inset:0;background:rgb(0 0 0/.45);display:flex;align-items:flex-end;justify-content:center;z-index:9;animation:cb-fade .18s}
-.cb-sheet>form{background:var(--panel);border-radius:18px 18px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:560px;max-height:92vh;overflow:auto;overscroll-behavior:contain;animation:cb-up .22s cubic-bezier(.2,0,0,1)}
-.cb-sheet h2{font-size:1.1rem;font-weight:600;margin:0 0 14px}
+.cb-sheet>form{background:var(--panel);border-radius:18px 18px 0 0;padding:20px 0 calc(16px + env(safe-area-inset-bottom));width:100%;max-width:560px;max-height:calc(100% - 12px);display:flex;flex-direction:column;animation:cb-up .22s cubic-bezier(.2,0,0,1)}
+/* Only the fields scroll: the title and the buttons stay in view above the keyboard. */
+.cb-sheet>form>*{flex-shrink:0;margin-inline:16px}
+.cb-sheet .cb-fields{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin-inline:0;padding:2px 16px}
+.cb-sheet h2{font-size:1.1rem;font-weight:600;margin-block:0 12px}
+.cb-tools{display:flex;gap:8px}
+.cb-btn.on{background:var(--accent-fill);color:#fff}
+.cb-filter:not([hidden]){display:grid}
+.cb-filter{gap:12px;background:var(--panel-2);border-radius:12px;padding:14px;margin:8px 0}
+.cb-filter .cb-in,.cb-filter .cb-btn{background:var(--panel)}
+.cb-filter .cb-btn.on{background:var(--accent-fill)}
+.cb-filter label,.cb-group{display:grid;gap:5px;color:var(--muted);font-size:.87rem;min-width:0}
+.cb-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cb-options{display:flex;flex-wrap:wrap;gap:6px}
+.cb-found{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:.9rem;padding:4px 0}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @keyframes cb-fade{from{opacity:0}}@keyframes cb-up{from{transform:translateY(24px);opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
@@ -176,6 +189,33 @@ function during(t,when){ var now=new Date(); return (rows[t.name]||[]).filter(fu
 function newest(t){ return (rows[t.name]||[]).slice().sort(function(a,b){ var x=dayOf(t,a),y=dayOf(t,b); return (y?+y:0)-(x?+x:0)||b.at-a.at; }); }
 function measure(list,how,name){ if(how==="count") return list.length; var v=list.map(function(r){return r[name]}).filter(function(x){return typeof x==="number"}); if(!v.length) return how==="sum"?0:null; var s=v.reduce(function(a,b){return a+b},0); return how==="average"?s/v.length:Math.round(s*1e6)/1e6; }
 
+/* As fits() in filter.ts. */
+/*fit*/function fit(t,r,F,now){
+  function at(n){ var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+n); return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); }
+  var tick=t.fields.filter(function(f){return f.type==="yesno"})[0];
+  return t.fields.every(function(f){ var x=F[f.name], v=r[f.name]; if(!x) return true;
+    if(f.type==="choice") return x.options.indexOf(v)>=0;
+    if(f.type==="yesno") return !!v===x.yes;
+    if(f.type==="number"||f.type==="money") return typeof v==="number"&&(x.min===undefined||v>=x.min)&&(x.max===undefined||v<=x.max);
+    if(f.type!=="date") return String(v===null||v===undefined?"":v).toLowerCase().indexOf(x.text.toLowerCase())>=0;
+    var m=-((now.getDay()+6)%7); if(x.when==="none"||!v) return x.when==="none"&&!v;
+    return x.when==="overdue"?v<at(0)&&!(tick&&r[tick.name]):x.when==="today"?v===at(0):x.when==="tomorrow"?v===at(1):x.when==="yesterday"?v===at(-1):x.when==="week"?v>=at(m)&&v<=at(m+6):v.slice(0,7)===at(0).slice(0,7); });
+}/*end*/
+/* The panel that sets what a list shows; F is changed in place. */
+function filterPanel(t,F,done){
+  var box=h("div",{className:"cb-filter"});
+  function set(name,x){ if(x) F[name]=x; else delete F[name]; done(); }
+  function choose(f,pairs,read){ var el=h("select",{className:"cb-in",on:{change:function(){ set(f.name,el.value?read(el.value):null); }}}); [["","Any"]].concat(pairs).forEach(function(p){ el.appendChild(h("option",{value:p[0],text:p[1]})); }); return h("label",{text:cap(f.name)},el); }
+  t.fields.forEach(function(f){
+    if(f.type==="choice"){ var row=h("div",{className:"cb-options"}); f.options.forEach(function(o){ var b=h("button",{type:"button",className:"cb-btn small",text:o,"aria-pressed":"false",on:{click:function(){ var had=F[f.name]?F[f.name].options:[], now=f.options.filter(function(y){return (y===o)!==(had.indexOf(y)>=0)}); b.classList.toggle("on"); b.setAttribute("aria-pressed",String(now.indexOf(o)>=0)); set(f.name,now.length?{options:now}:null); }}}); row.appendChild(b); }); var g=h("div",{className:"cb-group",role:"group",text:cap(f.name)},row); g.setAttribute("aria-label",cap(f.name)); box.appendChild(g); }
+    else if(f.type==="yesno") box.appendChild(choose(f,[["yes","Yes"],["no","No"]],function(v){return {yes:v==="yes"}}));
+    else if(f.type==="date") box.appendChild(choose(f,[["overdue","Overdue"],["today","Today"],["tomorrow","Tomorrow"],["yesterday","Yesterday"],["week","This week"],["month","This month"],["none","No date"]],function(v){return {when:v}}));
+    else if(isNum(f)){ var ends=["min","max"].map(function(k){ var el=h("input",{className:"cb-in",type:"text",autocomplete:"off",placeholder:k==="min"?"At least":"At most",on:{input:function(){ var x=Object.assign({},F[f.name]), n=parseFloat(el.value.replace(",",".")); if(isNaN(n)) delete x[k]; else x[k]=n; set(f.name,Object.keys(x).length?x:null); }}}); el.setAttribute("inputmode","decimal"); el.setAttribute("aria-label",cap(f.name)+(k==="min"?": at least":": at most")); return el; }); box.appendChild(h("div",{className:"cb-group",text:cap(f.name)},h("div",{className:"cb-pair"},ends[0],ends[1]))); }
+    else { var el=h("input",{className:"cb-in",type:"text",autocomplete:"off",placeholder:"Contains…",on:{input:function(){ var s=el.value.trim(); set(f.name,s?{text:s}:null); }}}); box.appendChild(h("label",{text:cap(f.name)},el)); }
+  });
+  return box;
+}
+
 /* A set of inputs for a table's fields. */
 function inputs(t,row){
   var els={}, box=h("div",{className:"cb-fields"});
@@ -210,13 +250,17 @@ var make={
     return h("div",{className:"cb-card"},h("div",{className:"cb-label",text:w.title}),big); },
   form:function(w){ var t=tableOf(w.table), f=inputs(t), err=h("div",{className:"cb-err",role:"alert"});
     return h("form",{className:"cb-card",on:{submit:function(e){ e.preventDefault(); err.textContent=""; try{ var v=f.read(); }catch(x){ err.textContent=x.message; return; } ask({op:"add",table:t.name,values:v}).then(function(){ f.clear(); },function(x){ err.textContent=x.message; }); }}},h("h2",{text:w.title}),f.box,err,h("div",{className:"cb-actions"},h("button",{className:"cb-btn main",text:"Add"}))); },
-  list:function(w){ var t=tableOf(w.table), max=30, query="";
+  list:function(w){ var t=tableOf(w.table), max=30, query="", F={}, panel=null, slot=h("div"), found=h("div",{className:"cb-found"});
     var tick=t.fields.filter(function(f){return f.type==="yesno"})[0], name=t.fields.filter(function(f){return f.type==="text"})[0]||t.fields.filter(function(f){return f.type==="choice"||f.type==="long"})[0]||t.fields[0];
     var amount=t.fields.filter(function(f){return isNum(f)&&f!==name}).sort(function(a,b){return (b.type==="money")-(a.type==="money")})[0];
     var box=h("div"), search=h("input",{className:"cb-in",type:"search",placeholder:"Search",on:{input:function(){ query=search.value.toLowerCase(); draw(); }}}); search.setAttribute("aria-label","Search "+t.name);
-    function draw(){ var all=newest(t); if(tick) all.sort(function(a,b){return !!a[tick.name]-!!b[tick.name]}); search.style.display=all.length>8?"":"none";
+    var by=h("button",{type:"button",className:"cb-btn small",text:"Filter",on:{click:function(){ if(!panel) slot.appendChild(panel=filterPanel(t,F,draw)); else panel.hidden=!panel.hidden; by.setAttribute("aria-expanded",String(!panel.hidden)); }}}); by.setAttribute("aria-expanded","false");
+    var clear=h("button",{type:"button",className:"cb-btn small",text:"Clear",on:{click:function(){ F={}; if(panel){ var shut=panel.hidden; panel.remove(); slot.appendChild(panel=filterPanel(t,F,draw)); panel.hidden=shut; } draw(); }}});
+    function draw(){ var all=newest(t), set=Object.keys(F).length>0; if(tick) all.sort(function(a,b){return !!a[tick.name]-!!b[tick.name]}); search.style.display=all.length>8?"":"none"; by.style.display=all.length||set?"":"none"; by.className="cb-btn small"+(set?" on":"");
+      if(set){ var today=new Date(); all=all.filter(function(r){ return fit(t,r,F,today); }); }
+      found.textContent=""; found.style.display=set?"":"none"; if(set){ found.appendChild(h("span",{text:[all.length+" found"].concat(t.fields.filter(isNum).map(function(f){return cap(f.name)+" "+num(measure(all,"sum",f.name),f)})).join(" · ")})); found.appendChild(clear); }
       if(query) all=all.filter(function(r){ return t.fields.some(function(f){ return show(f,r[f.name]).toLowerCase().indexOf(query)>=0; }); });
-      box.textContent=""; if(!all.length) box.appendChild(h("div",{className:"cb-empty",text:query?"Nothing found.":"Nothing here yet. Tap Add to start."}));
+      box.textContent=""; if(!all.length) box.appendChild(h("div",{className:"cb-empty",text:set?"Nothing fits the filter.":query?"Nothing found.":"Nothing here yet. Tap Add to start."}));
       all.slice(0,max).forEach(function(r){
         var done=tick&&r[tick.name], sub=t.fields.filter(function(f){return f!==name&&f!==amount&&f!==tick}).map(function(f){return show(f,r[f.name])}).filter(Boolean).join(" · "), title=show(name,r[name.name])||"(no "+name.name+")";
         var check=tick&&h("input",{type:"checkbox",checked:!!done,on:{change:function(e){ var v={}; v[tick.name]=e.currentTarget.checked; ask({op:"update",table:t.name,row:r.id,values:v}).catch(function(x){problem(x.message)}); }}}); if(check) check.setAttribute("aria-label",cap(tick.name)+": "+title);
@@ -225,7 +269,7 @@ var make={
       if(all.length>max) box.appendChild(h("button",{className:"cb-btn small",text:"Show more",on:{click:function(){ max+=50; draw(); }}}));
     }
     updates.push(draw);
-    return h("div",{className:"cb-card"},h("div",{className:"cb-head"},h("h2",{text:w.title}),h("button",{className:"cb-btn small",text:"Add",on:{click:function(){ sheet(t); }}})),search,box); },
+    return h("div",{className:"cb-card"},h("div",{className:"cb-head"},h("h2",{text:w.title}),h("div",{className:"cb-tools"},by,h("button",{className:"cb-btn small",text:"Add",on:{click:function(){ sheet(t); }}}))),slot,found,search,box); },
   chart:function(w){ var t=tableOf(w.table), f=w.field&&field(t,w.field), box=h("div");
     updates.push(function(){ box.textContent=""; var list=rows[t.name]||[];
       if(!list.length){ box.appendChild(h("div",{className:"cb-empty",text:"The chart fills in as you add entries."})); return; }

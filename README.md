@@ -258,16 +258,24 @@ delete the data repository and connect a new one.
 ## Apps your agents build
 
 Ask for something like *"Build me a spending tracker with a monthly total"*, or open **Apps**
-(the grid icon in the chat, or the sidebar) and pick an idea. The agent designs the app and it
+(the grid icon in the chat, or the sidebar). The agent designs the app and it
 runs right there, on your phone or in the browser, with nothing to install or publish.
+
+**Ready-made apps** are one tap away in the same place: a task tracker (task, due date, priority,
+completed, time, notes), shopping list, spending and habit trackers, workout log and more. No agent is
+needed to add one, and your agents can change it like any other.
 
 - **The back end is part of it.** Every app has its own tables. Each entry is checked against
   them, saved on this device and still there after a restart. Changing the app keeps the entries.
 - **Widgets** are the pieces the screen is made of: lists, forms, totals, charts, timers and
   calculators, all wired to those tables. Agents can also write a page of their own (HTML, CSS
   and JavaScript) for games, quizzes and small sites.
-- **Change it by asking** ("add a field for the shop"), or with **Edit**, where you switch parts
+- **Change it by asking**, in any chat (*"edit the task tracker widget so it has a location"*) or
+  through the app's own microphone (*"add a field for the shop"*, *"rename time to minutes"*, *"add Urgent
+  to priority"*, *"add a chart by priority"*). Plain changes like these are read off your words, so
+  they work with the smallest model. If several apps could be meant, it asks which. Or use **Edit**, where you switch parts
   on and off. **Undo last change** takes either back.
+- **Filter** a list by any of its fields, or several at once.
 - **Talk to your data.** "Log 12.50 for lunch" adds an entry; "how much have I spent this
   month?" is answered from what's stored, with sums the app works out itself.
 - **Save as web page** gives you one HTML file with the app and its entries, for any browser.
@@ -277,15 +285,20 @@ runs right there, on your phone or in the browser, with nothing to install or pu
 With the installed app, an app your agents built can sit on the home screen as a widget, and you
 use it **right there**. Tapping it doesn't open Crewbit:
 
-- **+** adds an entry one field at a time: numbers on a keypad in the widget, choices and dates as
-  buttons, and texts you often use one tap away.
+- **+** opens a form with all the fields (in a small widget, or with one or two fields, they come one at a
+  time): numbers on a keypad in the widget, choices and dates as buttons, and texts you often use one
+  tap away.
+- The **filter button** shows only what you want to see: text that contains a word, dates that are overdue,
+  today or this week, one or more choices, done or not, numbers from and to. Conditions combine, the
+  count and sums follow, and the filter stays until you tap **Clear**. In a widget too low or narrow for the
+  button, make it bigger.
 - Tap an entry to change any part of it or delete it, tap the box to tick it off, and page through
   long lists.
 - Timers start, pause and save; calculators take new numbers and show the result.
 
 **Talk to an agent.** Tap the microphone and say what you want: *"remind me to call the dentist"*,
-*"move the dentist to Friday"*, *"I bought the milk"*, *"what's due tomorrow?"*. The agent adds or changes
-the entry and asks for what's missing, such as the day; answer by speaking, typing or tapping. The entry
+*"move the dentist to Friday"*, *"I bought the milk"*, *"what's due tomorrow?"*, or *"add a field for the shop"* to change the widget
+itself. The agent adds or changes the entry and asks for what's missing, such as the day; answer by speaking, typing or tapping. The entry
 is stored before the first question, so nothing is lost if you leave, and **Undo** takes it back.
 
 **Buttons that start a task.** Open the app in Crewbit and tap **Edit**. Under *Agents in this app* you

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { APP_IDEAS, readyApp } from "./build";
+import { fits, SPAN, type Filter, type Span } from "./filter";
+import { appPage } from "./page";
 import { makeApp, type MiniApp } from "./spec";
 import { MiniAppStore } from "./store";
 import { formatNumber, pressWidget, readAppLink, storeOps, widgetApp, widgetView, withOps, type Part, type WidgetApp, type WidgetEnv, type WidgetOp, type WidgetPlace } from "./widget";
@@ -86,16 +89,16 @@ test("an entry is added without leaving the widget, and the app stores it once",
   const store = new MiniAppStore(memory());
   await store.save(tasks);
   const w = widget(tasks);
-  w.tap("Add to tasks");
+  w.tap("Add to tasks", "Task");
   assert.equal(w.title(), "Task");
   assert.deepEqual(w.view().ask, { title: "Task", value: "", long: false });
   w.press("typed:Milk: 2 litres");
-  assert.equal(w.title(), "Cost");
-  w.tap("1", "2", ".", "5");
+  assert.equal(w.title(), "Add to tasks");
+  w.tap("Cost", "1", "2", ".", "5");
   assert.equal(w.find("big")[0].text, "12.5");
-  w.tap("Next", "Bath");
-  assert.equal(w.title(), "Due");
-  w.tap("Tomorrow");
+  w.tap("Next", "Bath", "Due", "Tomorrow");
+  assert.deepEqual(w.find("row").map((r) => [r.title, r.value]), [["Task", "Milk: 2 litres"], ["Cost", "$12.50"], ["Room", "Bath"], ["Due", "Dec 25"], ["Done", ""]]);
+  w.tap("Save");
   assert.equal(w.title(), "Tasks");
   assert.deepEqual(w.find("row").map((r) => [r.title, r.value, r.sub]), [["Milk: 2 litres", "$12.50", "Bath · Dec 25"]]);
   w.tap("Tick Milk: 2 litres");
@@ -125,7 +128,7 @@ test("an entry is changed and deleted in the widget; going back changes nothing"
   assert.equal(w.title(), "Tasks");
   assert.deepEqual(w.now().rows.tasks.map((r) => r.id).sort(), ["a", "c"]);
   // Leaving "+" with nothing filled in adds nothing.
-  w.tap("Add to tasks", "Save");
+  w.tap("Add to tasks", "Save", "Back");
   assert.equal(w.now().rows.tasks.length, 2);
 });
 
@@ -254,4 +257,82 @@ test("only a widget's address is taken as one", () => {
   assert.deepEqual(readAppLink("crewbit://app/app_1x?talk=1"), { id: "app_1x", add: false, talk: true });
   assert.deepEqual(readAppLink("crewbit://app/app_1x?run=btn_2"), { id: "app_1x", add: false, run: "btn_2" });
   for (const no of [null, "crewbit://connect?x=app/1", "https://x.com/app/1", "crewbit://app/a/b"]) assert.equal(readAppLink(no), null);
+});
+
+const tracker = readyApp(APP_IDEAS.find((x) => x.name === "Task tracker")!);
+const todo = (id: string, task: string, due: string | null, priority: string | null, completed: boolean, time: number | null, notes = "") => ({ id, at: 1, task, due, priority, completed, time, notes });
+const list = [
+  todo("a", "Call the dentist", "2026-12-22", "High", false, 10, "ask about Friday"), todo("b", "Wrap gifts", "2026-12-24", "Medium", false, 45), todo("c", "Buy milk", "2026-12-24", "Low", true, 15),
+  todo("d", "Plan the trip", "2027-01-05", "High", false, 120), todo("e", "Clean the car", null, null, false, null), todo("f", "Book a dentist for Sam", "2026-12-27", "Low", false, 5), todo("g", "Taxes", "2026-12-20", "High", true, 200),
+];
+
+test("the task tracker: all six fields are entered in one form in the widget", () => {
+  const tall = widget(tracker);
+  tall.tap("Add to tasks");
+  assert.deepEqual(tall.find("row").map((r) => r.title), ["Task", "Due", "Priority", "Completed", "Time", "Notes"]);
+  tall.tap("Task");
+  tall.press("typed:Water plants");
+  tall.tap("Priority", "High", "Tick Completed", "Time", "2", "0", "OK", "Notes");
+  tall.press("typed:Only the big ones");
+  tall.tap("Save");
+  const { id: _id, at: _at, ...made } = tall.now().rows.tasks[0] as Record<string, unknown>;
+  assert.deepEqual(made, { task: "Water plants", due: "2026-12-24", priority: "High", completed: true, time: 20, notes: "Only the big ones" });
+});
+
+test("the task tracker is filtered in the widget by any of its fields, and by several", () => {
+  const w = widget(tracker, { rows: { tasks: list as never }, kept: {} }, env({ width: 340, height: 700 }));
+  const shown = () => w.find("row").map((r) => r.title).sort();
+  const only = (...taps: string[]) => (w.tap("Filter tasks", ...taps), w.title().startsWith("Filter") || w.find("head")[0].keys.some((k) => k.act === "home") ? w.tap("Show") : undefined, shown());
+  const clear = () => w.tap("Clear");
+  assert.equal(shown().length, 7);
+  assert.deepEqual(only("Priority", "High"), ["Call the dentist", "Plan the trip", "Taxes"]);
+  assert.deepEqual(w.find("numbers")[0].items.map((i) => [i.label, i.value]), [["Found", "3"], ["Time in all", "330"]]);
+  assert.deepEqual(only("Completed", "No"), ["Call the dentist", "Plan the trip"]);
+  assert.ok(w.keys().some(([k]) => k === "High · Not completed"));
+  assert.deepEqual(only("Priority", "Medium"), ["Call the dentist", "Plan the trip", "Wrap gifts"]);
+  clear();
+  assert.deepEqual(only("Due", "Overdue"), ["Call the dentist"], "what is done isn't late");
+  assert.deepEqual(only("Due", "Today"), ["Buy milk", "Wrap gifts"]);
+  assert.deepEqual(only("Due", "This week"), ["Book a dentist for Sam", "Buy milk", "Call the dentist", "Wrap gifts"]);
+  assert.deepEqual(only("Due", "No date"), ["Clean the car"]);
+  clear();
+  assert.deepEqual(only("Time", "At least", "1", "0", "OK", "At most", "4", "5", "OK"), ["Buy milk", "Call the dentist", "Wrap gifts"]);
+  clear();
+  w.tap("Filter tasks", "Task");
+  assert.equal(w.view().ask!.title, "Task with");
+  w.press("typed: Dentist ");
+  w.tap("Show");
+  assert.deepEqual(shown(), ["Book a dentist for Sam", "Call the dentist"]);
+  assert.deepEqual(only("Task", "Any"), list.map((x) => x.task).sort());
+  w.tap("Filter tasks", "Notes");
+  w.press("typed:friday");
+  w.tap("Show");
+  assert.deepEqual(shown(), ["Call the dentist"]);
+  assert.equal(w.ops.length, 0, "filtering changes nothing");
+  // It stays, also after the widget was left alone, and follows what is entered.
+  w.e.now += 3 * 3600_000;
+  assert.deepEqual(shown(), ["Call the dentist"]);
+  w.tap("Clear", "Filter tasks", "Priority", "Low", "Show", "Filter tasks", "Completed", "No", "Show", "Tick Book a dentist for Sam");
+  assert.deepEqual(shown(), []);
+  assert.equal(w.find("note")[0].text, "Nothing fits the filter.");
+});
+
+test("a filter on something the app no longer has is forgotten", () => {
+  const place = { at: NOW, screen: "main" as const, filters: { tasks: { priority: { options: ["Someday"] }, gone: { text: "x" }, due: { when: "today" as const } } } };
+  const v = widgetView(widgetApp(tracker, { rows: { tasks: list as never }, kept: {} }), [], place, env({ height: 420 }));
+  assert.deepEqual(v.parts.flatMap((p) => (p.part === "row" ? [p.title] : [])), ["Wrap gifts", "Buy milk"]);
+});
+
+test("the app's own list filters like the widget", () => {
+  const page = appPage(tracker, { rows: {}, kept: {} });
+  const code = page.match(/\/\*fit\*\/([\s\S]*?)\/\*end\*\//)![1];
+  const inPage = new Function(`${code};return fit`)() as (t: unknown, r: unknown, f: unknown, now: Date) => boolean;
+  const t = tracker.tables[0];
+  const now = new Date(NOW);
+  const filters: Filter[] = [{}, { task: { text: "DENTIST" } }, { notes: { text: "friday" } }, { priority: { options: ["High", "Low"] } }, { completed: { yes: true } }, { completed: { yes: false } }, { time: { min: 10 } }, { time: { max: 45 } }, { time: { min: 10, max: 45 }, priority: { options: ["Low"] } }, ...(Object.keys(SPAN) as Span[]).map((when) => ({ due: { when } }))];
+  for (const f of filters) {
+    const want = list.map((r) => fits(t, r as never, f, now));
+    assert.deepEqual(list.map((r) => inPage(t, r, f, now)), want, JSON.stringify(f));
+    assert.ok(want.some(Boolean) || ["tomorrow", "yesterday"].includes(f.due?.when ?? ""), JSON.stringify(f));
+  }
 });

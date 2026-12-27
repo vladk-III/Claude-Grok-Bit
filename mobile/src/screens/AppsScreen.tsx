@@ -2,7 +2,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, BackHandler, Platform, ScrollView, Share, Switch, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { canTalk, answerPage, appPage, APP_IDEAS, buildRequest, widgetChoices, widgetTitle, withEdits, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
+import { canTalk, answerPage, appPage, APP_IDEAS, buildRequest, readyApp, widgetChoices, widgetTitle, withEdits, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { homeWidgets } from "../../modules/home-widgets";
 import type { Nav } from "../nav";
@@ -38,15 +38,21 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
     if (idea.trim()) build(idea);
   };
 
+  const addReady = (x: (typeof APP_IDEAS)[number]) => {
+    const made = readyApp(x, app.apps.map((a) => a.name));
+    void app.appStore.save(made).then(() => setOpenId(made.id));
+  };
+
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Apps</Text>
       <Text style={{ color: t.muted, lineHeight: 20 }}>Describe an app and your agents build it, with a place to store its data. Both stay on this device.</Text>
       <Input value={idea} onChangeText={setIdea} placeholder="An app that…" accessibilityLabel="What should the app do?" onSubmitEditing={buildIdea} returnKeyType="go" />
       <Button title="Build" kind="primary" disabled={!idea.trim() || app.running} onPress={buildIdea} />
+      <Text style={{ color: t.muted, lineHeight: 20, marginTop: 4 }}>Or add a ready-made one. You and your agents can change it afterwards.</Text>
       <Row>
         {APP_IDEAS.map((x) => (
-          <Chip key={x.name} label={`${x.icon} ${x.name}`} onPress={app.running ? undefined : () => build(x.ask)} />
+          <Chip key={x.name} label={`${x.icon} ${x.name}`} onPress={() => addReady(x)} />
         ))}
       </Row>
       <View style={{ gap: 10, marginTop: 8 }}>

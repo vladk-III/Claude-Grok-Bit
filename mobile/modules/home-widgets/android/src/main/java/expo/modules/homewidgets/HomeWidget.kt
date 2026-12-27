@@ -251,6 +251,7 @@ class HomeWidget : AppWidgetProvider() {
         "down" -> R.drawable.crewbit_icon_down
         "mic" -> R.drawable.crewbit_icon_mic
         "delete" -> R.drawable.crewbit_icon_delete
+        "filter" -> R.drawable.crewbit_icon_filter
         else -> R.drawable.crewbit_icon_erase
       }
 

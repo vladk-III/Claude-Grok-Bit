@@ -9,20 +9,31 @@ import type { ChatLine } from "../engine/intent";
 import { calcInputs, calcKey, calcResults, partOf, timerMs, timerRequests, timerState, type TimerStep } from "./live";
 import { afterEmptyThink, type GenerateRequest } from "../engine/scout";
 import { coerce, describeTable, inOrder, isNumeric, localDate, makeApp, possibleWidgets, widgetTitle, withEdits, type AppDraft, type AppField, type AppTable, type MiniApp, type Row, type Widget } from "./spec";
+import { appMeant, mentions, plainChange, saysNoMore, unnamed, wantsDesign, withoutMention } from "./change";
 import { dateIn, isAhead } from "./when";
 import type { MiniAppStore } from "./store";
 
 /** Starting points offered to the user; the nearest one also shows a small model what a good design looks like. */
-export const APP_IDEAS: { icon: string; name: string; ask: string; words: RegExp; design: string }[] = [
+export const APP_IDEAS: { icon: string; name: string; ask: string; words: RegExp; design: string; ready?: string }[] = [
   { icon: "💸", name: "Spending tracker", ask: "a spending tracker with categories and a monthly total", words: /spend|expens|budget|money|cost|bill/, design: "NAME: Spending\nTABLE expenses: what (text); amount (money); category (choice: Food/Home/Transport/Fun/Other); date (date)" },
   { icon: "🔥", name: "Habit tracker", ask: "a habit tracker where I log each habit I did today", words: /habit|streak|daily|routine|mood/, design: "NAME: Habits\nTABLE log: habit (choice: Exercise/Read/Water/Sleep early); date (date); note (text)" },
   { icon: "🏋️", name: "Workout log", ask: "a workout log with exercise, sets, reps, weight and a progress chart", words: /workout|stretch|yoga|gym|exercise|fitness|lift|run|training/, design: "NAME: Workouts\nTABLE workouts: exercise (text); sets (number); reps (number); weight (number); date (date)" },
   { icon: "🛒", name: "Shopping list", ask: "a shopping list app with quantities and things to tick off", words: /shop|grocer|buy|pack/, design: "NAME: Shopping\nTABLE items: item (text); quantity (number); shop (text); bought (yes/no)" },
-  { icon: "✅", name: "Task board", ask: "a task app with due dates and priorities", words: /task|to-?do|chore|project|homework|assignment/, design: "NAME: Tasks\nTABLE tasks: task (text); due (date); priority (choice: High/Medium/Low); done (yes/no)" },
+  { icon: "✅", name: "Task tracker", ask: "a task app with due dates and priorities", words: /task|to-?do|chore|project|homework|assignment/, design: "NAME: Tasks\nTABLE tasks: task (text); due (date); priority (choice: High/Medium/Low); done (yes/no)", ready: "NAME: Task tracker\nTABLE tasks: task (text); due (date); priority (choice: High/Medium/Low); completed (yes/no); time (number); notes (long text)" },
   { icon: "🎓", name: "Study timer", ask: "a study timer that saves minutes per subject", words: /study|focus|timer|time|hours|practice|pomodoro/, design: "NAME: Study time\nTABLE sessions: subject (text); minutes (number); date (date)" },
   { icon: "🧮", name: "Tip calculator", ask: "a tip calculator that splits the bill", words: /tip|calcul/, design: "NAME: Tip calculator\nINPUT bill = 50\nINPUT tip percent = 15\nINPUT people = 2\nRESULT tip = bill * tip percent / 100\nRESULT total = bill + tip\nRESULT each pays = total / people" },
   { icon: "👥", name: "Client list", ask: "a client list with contact details and a log of jobs with prices", words: /client|customer|contact|business|invoice|job/, design: "NAME: Clients\nTABLE clients: name (text); phone (text); email (text); notes (long text)\nTABLE jobs: client (text); what (text); price (money); date (date); paid (yes/no)" },
 ];
+
+/** One of them as a finished app, right away and without a model. `taken`: names in use. */
+export function readyApp(idea: (typeof APP_IDEAS)[number], taken: string[] = []): MiniApp {
+  const draft = readDesign(idea.ready ?? idea.design);
+  const tables = makeApp(draft).app.tables;
+  const base = makeApp({ ...draft, icon: idea.icon, ...(tables.length > 0 && { widgets: widgetsFor(idea.ask, tables) as unknown as Record<string, unknown>[] }) }).app;
+  let name = base.name;
+  for (let n = 2; taken.some((x) => x.toLowerCase() === name.toLowerCase()); n++) name = `${base.name} ${n}`;
+  return { ...base, name };
+}
 
 /** What the Apps screen sends for an idea typed there, worded so it is always taken as a request to build. */
 export function buildRequest(idea: string): string {
@@ -33,7 +44,7 @@ export function buildRequest(idea: string): string {
 
 // ---- what the user asks for ---------------------------------------------------------
 
-const POLITE =
+export const POLITE =
   /^\W*(?:(?:(?:hey|hi|ok(?:ay)?|yes|no|now|then|and|so|but|please|also|instead|just|actually|can you|could you|will you|would you|go ahead and|try to|i was (?:wondering|hoping) (?:if )?you (?:could|can|would)|i(?:'d| would) (?:like|love) (?:you to|for you to|to have)?|i (?:want|need) you to|i (?:want|need)(?: to (?:have|build|make|create))?|help me(?: to)?|let's|use the (?:whole )?(?:crew|team) to)\b|(?:hey |hi )?[\p{L}]+,(?= (?:please |can you |could you )?(?:build|make|create|design)\b))[, ]*)*/iu;
 const MAKE = "(?:build|make|create|design|code|develop|program|write|generate|set up|give me|get me)";
 const THING = "(?:app|application|tracker|website|web ?site|web ?page|web ?app|html(?: (?:page|site|file|app))?|widget|calculator|converter|dashboard|logger|game|timer|database|mini ?app)";
@@ -78,6 +89,8 @@ export type AppKind = "data" | "calc" | "page";
 export type AppAsk =
   | { do: "build"; kind: AppKind; request: string }
   | { do: "change"; app: MiniApp; request: string }
+  /** A change to "the widget", with several it could be. */
+  | { do: "which"; apps: MiniApp[]; request: string }
   | { do: "add"; app: MiniApp; request: string }
   | { do: "read"; app: MiniApp; request: string }
   | { do: "edit"; app: MiniApp; request: string; how: "tick" | "untick" | "remove" | "change" }
@@ -88,7 +101,7 @@ const PART_WORDS = /\b(fields?|columns?|buttons?|charts?|graphs?|totals?|average
 /** "remove milk from my shopping list" without the app it is about. */
 const withoutApp = (lower: string, app: MiniApp) => {
   const n = app.name.toLowerCase().replace(/\b(app|tracker|log|list)\b/g, "").trim() || app.name.toLowerCase();
-  return lower.replace(new RegExp(`\\s*\\b(?:from|in|on|to|of|off)\\s+(?:my |the |our )?(?:${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|app|list|tracker|log)(?:[\\s-]+(?:app|tracker|log|list))?(?=\\W*$|\\s)`, "u"), "").trim();
+  return lower.replace(new RegExp(`\\s*\\b(?:from|in|on|to|of|off)\\s+(?:my |the |our )?(?:${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|app|widget|list|tracker|log)(?:[\\s-]+(?:app|widget|tracker|log|list)){0,2}(?=\\W*$|\\s)`, "u"), "").trim();
 };
 
 /** What the latest message wants from the app builder, or null. `apps`: newest first; `recent`: the app this chat is about. */
@@ -106,13 +119,20 @@ export function appAsk(chat: ChatLine[], apps: MiniApp[], recent?: MiniApp): App
     const idea = earlier.reverse().find((t) => !builtBefore(t) && t.split(/\s+/).length > 2);
     if (idea) return { do: "build", kind: kindOf(`${idea} ${last}`.toLowerCase()), request: `${idea}\n${last}` };
   }
-  if (buildIn(last)) return { do: "build", kind: kindOf(lower), request: last };
-
   const named = apps.find((a) => {
     const n = a.name.toLowerCase().replace(/\b(app|tracker|log|list)\b/g, "").trim() || a.name.toLowerCase();
     return n.length > 2 && new RegExp(`(^|[^\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}])`, "u").test(lower) && /\b(app|tracker|log|list|calculator|board|page|site|game|my|the|in|to|on)\b/.test(lower);
   });
-  const app = named ?? recent;
+  // "Make the tasks widget show …" is about the one there is.
+  const meant = appMeant(lower, apps, named ?? recent);
+  if (meant && !/^(?:build|make|create|design|develop|get|give) (?:me |us )?(?:an?|another|new|some) /.test(lower)) {
+    if (meant === "which") {
+      if (apps.some((a) => wantsDesign(lower, a))) return { do: "which", apps, request: last };
+    } else if (wantsDesign(lower, meant) && !(meant.tables.length === 0 && /\d/.test(lower) && !/\b(inputs?|results?|app|widget|page|field)\b/.test(lower))) return { do: "change", app: meant, request: last };
+  }
+  if (buildIn(last)) return { do: "build", kind: kindOf(lower), request: last };
+
+  const app = named ?? apps.find((a) => mentions(a, lower)) ?? recent;
   if (!app) return null;
   if (/\bhome ?screen\b/.test(lower) && /\b(put|add|pin|place|show|have|get|want|as|on)\b/.test(lower)) return { do: "home", app, request: last };
   const step = partOf(app, "timer") && lower.match(/\b(start|resume|continue|pause|stop|save|reset)\b.*\b(timer|clock|stopwatch)\b/) && !/\b(add|remove|button)\b/.test(lower);
@@ -132,8 +152,8 @@ export function appAsk(chat: ChatLine[], apps: MiniApp[], recent?: MiniApp): App
     if (!design && /^(change|update|set|correct|edit)\b.+ to \S/.test(about)) return { do: "edit", app, request: last, how: "change" };
   }
   if (named && /^(change|fix)\b/.test(lower)) return { do: "change", app, request: last };
-  const parts = /\b(fields?|columns?|buttons?|charts?|graphs?|totals?|averages?|widgets?|tables?|options?|categor(?:y|ies)|colou?rs?|title|names?|app|page|screen|timer|form|text|size|bigger|smaller|sections?)\b/;
-  if (/^(change|update|add|remove|delete|rename|fix|make|turn|replace|show|put|include|use|also|get rid)\b/.test(lower) && (parts.test(lower) || (!named && /^(fix|make) (it|this|that|the)\b/.test(lower)))) {
+  // What is added is an entry unless it names a part of the app (wantsDesign).
+  if (/^(change|update|remove|delete|rename|fix|make|turn|replace|show|include|use|also|get rid)\b/.test(lower) && (PART_WORDS.test(withoutApp(lower, app)) || (!named && /^(fix|make) (it|this|that|the)\b/.test(lower)))) {
     return { do: "change", app, request: last };
   }
   if (app.tables.length === 0) return null;
@@ -209,7 +229,7 @@ export const APP_TOOLS: ToolSpec[] = [
   spec({
     name: "app_change",
     description:
-      "Change an app you or another agent built: hand in the complete new design (get the current one with app_design first). Entries stay as long " +
+      "Change one of the user's apps, which is also its home-screen widget: hand in the complete new design (get the current one with app_design first). Entries stay as long " +
       "as their table and field names do. The user can undo it.",
     schema: z.object({ app: APP_ID, ...design }),
     label: (i: { name: string }) => `Changed ${i.name}`,
@@ -288,6 +308,7 @@ export function appToolsFor(access: AppAccess, mayRead: boolean): { tools: ToolS
   const tools = APP_TOOLS.filter((t) => (DATA_TOOLS.includes(t.name) ? mayRead && apps.length > 0 : t.name === "app_home_screen" ? !!access.store.homeScreen : true));
   const prompt =
     "You can build small apps that run on the user's device, with app_build. After building one, say in a sentence or two what it does; an Open button appears under your message by itself." +
+    " To change one, or its widget, look at it with app_design and hand the whole new design to app_change; do it when they ask instead of describing it. Every list can already be filtered by each of its fields, in the app and on the widget." +
     (access.store.homeScreen ? " Every app can also be a home-screen widget the user works right there: list, add, tick, timer, calculator." : "") +
     (apps.length > 0 ? `\nThe user's apps:\n${apps.slice(0, 30).map((a) => `- ${a.name} (id ${a.id})${a.tables.length ? `: ${a.tables.map(describeTable).join(" | ")}` : ""}`).join("\n")}` : "") +
     (!mayRead && access.store.list().length > 0 ? "\nWhat's stored in the user's apps is off for you; they can switch it on in your agent settings." : "");
@@ -547,33 +568,55 @@ export async function performApp(ask: AppAsk, deps: BuildDeps): Promise<string |
     return `I built **${app.name}**. ${about(app)}\n\nWant something different? Tell me here, for example “${app.tables.length ? "add a notes field" : app.widgets[0]?.kind === "calc" ? "add a result that rounds up" : "make the buttons bigger"}”.`;
   }
 
+  if (ask.do === "which") return `Which one should I change: ${list(ask.apps.slice(0, 8).map((a) => `**${a.name}**`))}? Say it with the name, for example “Change ${ask.apps[0].name}: add a notes field”.`;
   const { app } = ask;
   if (ask.do === "change") {
+    const wish = withoutMention(request.replace(POLITE, ""), app);
+    if (saysNoMore(wish, app)) {
+      deps.onApp(app.id);
+      return `What should change in **${app.name}**? ${app.tables.length ? `It keeps ${list(app.tables.flatMap((t) => t.fields.map((f) => f.name)))}. ` : ""}I can add, rename or remove ${app.tables.length ? "fields, options, totals and charts" : "parts of it"}.`;
+    }
+    if (app.tables.length > 0 && /\b(filter(?:s|ed|ing|able)?|search(?:ed|ing|able)?|narrow)\b/i.test(wish) && !/\b(add|remove|delete|rename)\b.*\b(fields?|columns?|options?|charts?|totals?)\b/i.test(wish)) {
+      deps.onApp(app.id);
+      return `**${app.name}** can do that already: tap the filter button beside its list, in the app or on its home-screen widget, and choose any of ${list(app.tables[0].fields.map((f) => f.name))}. You can combine them, and Clear shows everything again.`;
+    }
     deps.onStatus?.(`Changing ${app.name}`);
     const page = app.widgets.find((w) => w.kind === "page");
     const calc = app.widgets.find((w) => w.kind === "calc");
-    let next: MiniApp | null = null;
-    if (page?.kind === "page") {
+    const parts = unnamed(request, app);
+    let next: MiniApp | null = page ? null : plainChange(wish, app);
+    if (next) {
+      // Read off the words: no model needed.
+    } else if (page?.kind === "page") {
       const made = await designPage(request, deps, page.html);
       if (typeof made === "string") return made;
       next = made && { ...app, widgets: made.widgets, updatedAt: Date.now() };
     } else if (calc?.kind === "calc") {
       const now = `NAME: ${app.name}\n${calc.inputs.map((i) => `INPUT ${i.name} = ${i.value}`).join("\n")}\n${calc.results.map((r) => `RESULT ${r.name} = ${r.formula}`).join("\n")}`;
       next = await designCalc(`This is the calculator now:\n${now}\n\nWrite it again in full with this change, and keep the rest the same: ${request}`, short, app);
-    } else if (PARTS.test(request) && !DATA_WORDS.test(request)) {
-      next = withEdits(app, { widgets: await changeWidgets(request, app, short) });
+    } else if (PARTS.test(parts) && !DATA_WORDS.test(parts)) {
+      next = withEdits(app, { widgets: await changeWidgets(parts, app, short) });
     } else {
       const now = `NAME: ${app.name}\n${app.tables.map((t) => `TABLE ${describeTable(t)}`).join("\n")}`;
       const more = /\b(tables?|lists?|separate|second)\b/i.test(request);
       const reply = await short(DESIGN_RULES, `This is the app now:\n${now}\n\nWrite it again in full with this change, and keep everything else the same: ${request}\nIf the change is only about charts or totals, copy it unchanged.`, designGrammar(more ? app.tables.length + 1 : app.tables.length, 11), 400);
       const draft = readDesign(reply);
       if (draft.tables?.some((t) => t.fields?.length)) {
+        // Small models rename and reorder on the side: only when that was asked.
+        if (draft.tables.length === app.tables.length && !/\b(rename|call|named?)\b/i.test(wish)) draft.tables.forEach((t, i) => (t.name = app.tables[i].name));
+        if (!/\b(order|first|top|move|before|after|last|rename|replace)\b/i.test(wish)) {
+          for (const t of draft.tables) {
+            const old = app.tables.find((x) => x.name === t.name)?.fields.map((f) => f.name) ?? [];
+            const place = (f: { name?: string }) => (old.indexOf(String(f.name).toLowerCase()) + 1 || old.length + 1);
+            if (old.every((n) => t.fields?.some((f) => f.name?.toLowerCase() === n))) t.fields?.sort((x, y) => place(x) - place(y));
+          }
+        }
         const had = (t: AppTable, f: AppField) => app.tables.some((x) => x.name === t.name && x.fields.some((y) => y.name === f.name));
         const slim = withoutDerived(makeApp(draft).app.tables, request);
         // Only new fields can be needless; what the app has already stays unless the model left it out.
         const tables = makeApp(draft).app.tables.map((t) => ({ ...t, fields: t.fields.filter((f) => had(t, f) || slim.some((x) => x.name === t.name && x.fields.some((y) => y.name === f.name))) }));
         const { app: tidy } = makeApp({ ...draft, tables, widgets: app.widgets as unknown as Record<string, unknown>[] }, app);
-        const widgets = PARTS.test(request) ? await changeWidgets(request, tidy, short) : tidy.widgets;
+        const widgets = PARTS.test(parts) ? await changeWidgets(parts, tidy, short) : tidy.widgets;
         next = makeApp({ ...tidy, widgets: widgets as unknown as Record<string, unknown>[] }, app).app;
       }
     }
@@ -786,7 +829,7 @@ async function readInputs(request: string, app: MiniApp, short: Short): Promise<
 export type Short = (system: string, prompt: string, grammar: string, maxTokens: number, temperature?: number) => Promise<string>;
 
 /** An example that leaves requests of an unknown kind alone. */
-const NEUTRAL = { ask: "an app for the books I read", words: /\bbooks?\b/, design: "NAME: Books\nTABLE books: title (text); author (text); rating (number); finished (date)" };
+const NEUTRAL: Omit<(typeof APP_IDEAS)[number], "icon" | "name"> = { ask: "an app for the books I read", words: /\bbooks?\b/, design: "NAME: Books\nTABLE books: title (text); author (text); rating (number); finished (date)" };
 
 /** Requests that need a second table. */
 const TWO_THINGS = /\b(clients?|customers?|separate|both|two|as well as|log of|for each|for every|per (client|customer|project|pet|plant|car))\b/;
@@ -820,7 +863,7 @@ async function designData(request: string, short: Short): Promise<MiniApp | null
   const prompt = `Example, for ${near.ask}:\n${near.design}\n\nNow the user's app. They ask: ${request}`;
   const grammar = designGrammar(TWO_THINGS.test(lower) ? 2 : 1, 5);
   // One of our own ideas, word for word: its design is known.
-  let draft = lower.includes(near.ask.toLowerCase()) && near !== NEUTRAL ? readDesign(near.design) : readDesign(await short(DESIGN_RULES, prompt, grammar, 320));
+  let draft = lower.includes(near.ask.toLowerCase()) && near !== NEUTRAL ? readDesign(near.ready ?? near.design) : readDesign(await short(DESIGN_RULES, prompt, grammar, 320));
   if (!usable(draft)) draft = readDesign(await short(DESIGN_RULES, prompt, grammar, 320, 0.5));
   // Still nothing usable: the nearest ready design, if the request is really about that.
   if (!usable(draft)) {
@@ -974,9 +1017,26 @@ function about(app: MiniApp): string {
 }
 
 function difference(a: MiniApp, b: MiniApp): string {
-  const fields = (x: MiniApp) => x.tables.flatMap((t) => t.fields.map((f) => f.name));
-  const titles = (x: MiniApp) => x.widgets.map((w) => widgetTitle(w).toLowerCase());
-  const added = [...fields(b).filter((f) => !fields(a).includes(f)), ...titles(b).filter((t) => !titles(a).includes(t))];
-  const gone = [...fields(a).filter((f) => !fields(b).includes(f)), ...titles(a).filter((t) => !titles(b).includes(t))];
-  return [added.length && `added ${list(added)}`, gone.length && `removed ${list(gone)}`].filter(Boolean).join("; ") || "updated";
+  const said: string[] = [];
+  if (a.name !== b.name) said.push(`it is called ${b.name} now`);
+  // Renamed: another name in the same place; what is shown of it only follows.
+  const to = new Map<string, string>();
+  a.tables.forEach((t, i) => t.fields.forEach((f, j) => {
+    const now = b.tables[i]?.fields[j];
+    if (now && now.type === f.type && now.name !== f.name && t.fields.length <= b.tables[i].fields.length && !t.fields.some((x) => x.name === now.name) && !b.tables[i].fields.some((x) => x.name === f.name)) to.set(f.name, now.name);
+  }));
+  for (const [x, y] of to) said.push(`renamed ${x} to ${y}`);
+  const fields = (x: MiniApp) => x.tables.flatMap((t) => t.fields.map((f) => to.get(f.name) ?? f.name));
+  const titles = (x: MiniApp) => x.widgets.map((w) => widgetTitle({ ...w, ...("field" in w && w.field && { field: to.get(w.field) ?? w.field }), ...(w.kind === "chart" && { by: to.get(w.by) ?? w.by }) } as Widget).toLowerCase());
+  const all = (x: MiniApp) => [...fields(x), ...titles(x)];
+  const added = all(b).filter((x) => !all(a).includes(x));
+  const gone = all(a).filter((x) => !all(b).includes(x));
+  if (added.length) said.push(`added ${list(added)}`);
+  if (gone.length) said.push(`removed ${list(gone)}`);
+  for (const f of b.tables.flatMap((t) => t.fields)) {
+    const had = a.tables.flatMap((t) => t.fields).find((x) => (to.get(x.name) ?? x.name) === f.name);
+    if (had && had.type !== f.type) said.push(`${f.name} is ${{ text: "text", long: "a longer text", number: "a number", money: "an amount of money", date: "a date", yesno: "a yes or no", choice: `a choice of ${list(f.options ?? [])}` }[f.type]} now, so what stood there before may not show`);
+    else if (had?.options && f.options && had.options.join() !== f.options.join()) said.push(`${f.name} can be ${list(f.options)}`);
+  }
+  return said.join("; ") || "updated";
 }

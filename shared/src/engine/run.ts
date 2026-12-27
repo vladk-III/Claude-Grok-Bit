@@ -91,6 +91,10 @@ export async function runCrew(
     // The apps this chat made, and those the user names.
     const said = history.map((m) => (m.role === "user" ? m.text.toLowerCase() : "")).join("\n");
     access.chatApps = access.store.list().filter((a) => history.some((m) => m.appId === a.id) || said.includes(a.name.toLowerCase())).map((a) => a.id);
+    // Asked to change one, an agent may see how it is made; what's stored in it is another matter.
+    const wish = appRequest(history, access, true);
+    if (wish?.do === "change" || wish?.do === "home") access.chatApps = [...new Set([...access.chatApps, wish.app.id])];
+    if (wish?.do === "which") access.chatApps = wish.apps.map((a) => a.id);
   }
 
   const asked = history.filter((m) => m.role === "user").pop()?.text ?? "";

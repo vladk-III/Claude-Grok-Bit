@@ -213,3 +213,19 @@ test("entries written as lines", () => {
   const f = todo().tables[0].fields;
   assert.deepEqual(readEntries("- **task: A**\n- due: -\n\n\nHere you go\ntask: B", f), [{ task: "A", due: null }, { task: "B" }]);
 });
+
+test("the app itself is changed by talking to it, with a way back", async () => {
+  const t = await talk(todo(), [{ task: "Dentist" }]);
+  const names = () => t.store.list()[0].tables[0].fields.map((f) => f.name);
+  const r = await t.say("Can you add a field for the shop?");
+  assert.match(r.text, /^I changed To-do: added shop\. Your entries are still there\.$/);
+  assert.deepEqual(names(), ["task", "due", "priority", "notes", "done", "shop"]);
+  assert.equal(t.rows().length, 1);
+  await r.undo!();
+  assert.deepEqual(names(), ["task", "due", "priority", "notes", "done"]);
+  assert.equal(t.prompts.length, 0);
+  // Not clear whether an entry or the app is meant: asked.
+  assert.match((await t.say("remove the thingamajig", "Change the app", "add an option urgent to priority")).text, /priority can be High, Medium, Low and Urgent/);
+  assert.equal((await t.say("remove the chart from the widget")).undo, undefined);
+  assert.equal(t.rows().length, 1);
+});

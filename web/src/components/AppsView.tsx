@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { answerPage, appPage, APP_IDEAS, buildRequest, widgetChoices, widgetTitle, withEdits, type MiniApp, type MiniAppStore, type PageColors, type PageReply } from "@crewbit/shared";
+import { answerPage, appPage, APP_IDEAS, buildRequest, readyApp, widgetChoices, widgetTitle, withEdits, type MiniApp, type MiniAppStore, type PageColors, type PageReply } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../shells/common";
 import { Icon, Glyph } from "./Icon";
@@ -25,6 +25,11 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
     nav.go("chat", { kind: "draft", text, send: true });
   };
 
+  const addReady = (x: (typeof APP_IDEAS)[number]) => {
+    const made = readyApp(x, app.apps.map((a) => a.name));
+    void app.appStore.save(made).then(() => setOpenId(made.id));
+  };
+
   return (
     <div className="page">
       <div className="page-head">
@@ -42,9 +47,10 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
           Build
         </button>
       </form>
+      <p className="muted">Or add a ready-made one. You and your agents can change it afterwards.</p>
       <div className="app-ideas">
         {APP_IDEAS.map((x) => (
-          <button key={x.name} className="chip toggle" disabled={app.running} onClick={() => build(x.ask)}>
+          <button key={x.name} className="chip toggle" onClick={() => addReady(x)}>
             <Glyph icon={x.icon} /> {x.name}
           </button>
         ))}
