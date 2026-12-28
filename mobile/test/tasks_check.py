@@ -52,21 +52,37 @@ def edges():
     return None
 
 
-def bigger():
-    """Held for a moment, a widget gets handles to pull it bigger."""
-    left, top, right, bottom = wait_for("the widget's place", edges, 20)
-    x, y = (left + right) // 2, (top + bottom) // 2
-    shell(f"input swipe {x} {y} {x} {y} 1500")
+def pull(x, y, to_x, to_y):
+    """A finger's drag, step by step."""
+    steps = [f"input motionevent DOWN {x} {y}", "sleep 0.3"]
+    steps += [f"input motionevent MOVE {x + (to_x - x) * i // 12} {y + (to_y - y) * i // 12}" for i in range(1, 13)]
+    shell("; ".join([*steps, "sleep 0.5", f"input motionevent UP {to_x} {to_y}"]))
     time.sleep(2)
-    screenshot("resize")
-    shell(f"input swipe {right} {y} {right + 420} {y} 1200")
-    time.sleep(1)
-    shell(f"input swipe {x} {bottom} {x} {bottom + 900} 1200")
-    time.sleep(1)
-    shell("input keyevent KEYCODE_BACK")
-    time.sleep(3)
+
+
+def bigger():
+    """Held for a moment, a widget gets handles to pull it bigger: its text grows with it."""
+    before = wait_for("the widget's place", edges, 20)
+    for way in ("down", "right"):
+        left, top, right, bottom = edges()
+        x, y = (left + right) // 2, (top + bottom) // 2
+        # On an empty part, so that nothing is tapped.
+        shell(f"input swipe {x} {bottom - 150} {x} {bottom - 150} 1500")
+        time.sleep(1)
+        screenshot(f"resize-{way}")
+        if way == "down":
+            pull(x, bottom, x, min(bottom + 800, 2350))
+        else:
+            pull(right, y, 1425, y)
+        shell("input keyevent KEYCODE_BACK")
+        time.sleep(3)
+    after = edges()
     screenshot("bigger")
-    print("  the widget was", (left, top, right, bottom), "and is", edges(), flush=True)
+    print("  the widget was", before, "and is", after, flush=True)
+    assert after[2] - after[0] > before[2] - before[0] and after[3] - after[1] > before[3] - before[1], "the widget didn't get bigger"
+    wait_for("everything still in it", lambda: find(text="Dentist") and find(text="Add to tasks"), 20)
+    press("Dentist")
+    form_open("Change Dentist")
 
 
 install(sys.argv[1])
