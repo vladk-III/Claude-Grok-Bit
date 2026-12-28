@@ -222,7 +222,7 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
           {note ? <Text style={{ color: t.muted, lineHeight: 20 }}>{note}</Text> : null}
           {suggest.map((s) => <Chip key={s} label={s} onPress={() => void add(s)} />)}
           {problem ? <Text style={{ color: t.danger }}>{problem}</Text> : null}
-          {!ask ? <Input value={typed} onChangeText={setTyped} placeholder="Add something else" accessibilityLabel="Add something else" onSubmitEditing={() => typed.trim() && void add(typed)} returnKeyType="done" submitBehavior="submit" /> : null}
+          {!ask ? <Input value={typed} onChangeText={setTyped} placeholder="Add something else" accessibilityLabel="Add something else" onSubmitEditing={({ nativeEvent: { text } }) => text.trim() && void add(text)} returnKeyType="done" submitBehavior="submit" /> : null}
           {!ask ? <Button title="Done" onPress={onClose} /> : null}
         </ScrollView>
       )}

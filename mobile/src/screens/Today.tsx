@@ -39,8 +39,9 @@ export function Today({ app, onOpen, planning }: { app: CrewbitState; onOpen: (a
     };
   }, [look]);
 
-  const add = async () => {
-    const said = text.trim();
+  /** Takes what is in the field itself: Enter can come before `text` has the last letter. */
+  const add = async (typed: string) => {
+    const said = typed.trim();
     if (!said) return;
     setText("");
     try {
@@ -107,7 +108,7 @@ export function Today({ app, onOpen, planning }: { app: CrewbitState; onOpen: (a
         {homeWidgets ? <IconButton name="widget" label="Add Today to home screen" onPress={pin} /> : null}
       </View>
       {settings ? <DaySettings store={store} onClose={() => setSettings(false)} /> : null}
-      <Input value={text} onChangeText={setText} placeholder="Add a task: call mom tomorrow at 3pm" accessibilityLabel="Add a task" onSubmitEditing={() => void add()} returnKeyType="done" submitBehavior="submit" style={{ marginVertical: 6 }} />
+      <Input value={text} onChangeText={setText} placeholder="Add a task: call mom tomorrow at 3pm" accessibilityLabel="Add a task" onSubmitEditing={(e) => void add(e.nativeEvent.text)} returnKeyType="done" submitBehavior="submit" style={{ marginVertical: 6 }} />
       {added ? <Text style={{ color: t.muted, fontSize: 13, marginBottom: 4 }}>{added}</Text> : null}
       {now.length === 0 ? <Text style={{ color: t.muted, paddingVertical: 8 }}>Nothing due today.</Text> : null}
       {shown.map((l, i) => <Line key={l.task?.row.id ?? `e${i}`} line={l} many={many} store={store} onOpen={onOpen} />)}

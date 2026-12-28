@@ -295,7 +295,7 @@ function TalkBox({ appId, run, onClose }: { appId: string; run?: string; onClose
                 }}
                 placeholder={listening ? "Listening…" : question ? "Your answer" : "Or type it here"}
                 accessibilityLabel={question ? "Your answer" : "What to do"}
-                onSubmitEditing={() => submit(draft)}
+                onSubmitEditing={(e) => submit(e.nativeEvent.text)}
                 returnKeyType="send"
                 submitBehavior="submit"
                 style={{ flex: 1 }}
