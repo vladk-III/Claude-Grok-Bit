@@ -5,6 +5,7 @@
 import { newId } from "../ids";
 import { canFilterBy, condition, conditions, filterFor, fits, SPAN, spansFor, type FieldFilter, type Filter, type Span } from "./filter";
 import { inTurn, isLate, remindersIn, todoOf, withNext, type Reminder } from "./todo";
+import { dayLines, taskLists, TODAY, type DayEvent, type DayLine } from "./today";
 import { isAhead } from "./when";
 import { calcInputs, calcKey, calcResults, partOf, timerMs, timerRequests, timerState, type TimerStep, type TimerWidget } from "./live";
 import { coerce, fieldOf, isNumeric, localDate, widgetTitle, type AppField, type AppTable, type MiniApp, type Row, type Value, type Widget } from "./spec";
@@ -24,6 +25,10 @@ export interface WidgetApp {
   marks: [string, string];
   /** This phone writes 9 PM as 21:00. */
   h24?: boolean;
+  /** All lists of things to do in one widget; it has no tables of its own. */
+  inside?: WidgetApp[];
+  /** What the calendar has; Android puts it in just before drawing. */
+  events?: DayEvent[];
 }
 /** A change made on the home screen, waiting for the app to store it. */
 export interface WidgetOp {
@@ -56,6 +61,8 @@ export interface WidgetPlace {
   bound?: "min" | "max";
   /** What the lists show, by table; stays when the widget goes back to its start. */
   filters?: Record<string, Filter>;
+  /** In the widget with all lists: the one an entry is being changed in, and where in it. */
+  sub?: { app: string; place: WidgetPlace };
 }
 
 export interface WidgetEnv {
@@ -143,6 +150,7 @@ const LEFT_ALONE = 10 * 60_000;
 
 // ---- numbers and dates ---------------------------------------------------------------
 
+const DAYS = "Sun Mon Tue Wed Thu Fri Sat".split(" ");
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const dateOf = (s: Value | undefined) => {
@@ -234,6 +242,26 @@ export function widgetApp(app: MiniApp, data: AppData): WidgetApp {
     out.older[t.name] = { count: rows.length - ROWS, sums };
   }
   return out;
+}
+/** All lists of things to do as one widget. A month ahead, as Crewbit may stay closed for a while. */
+export function todayApp(all: WidgetApp[], events?: DayEvent[], now = Date.now()): WidgetApp {
+  const today = localDate(new Date(now));
+  const until = localDate(plus(new Date(now), 30));
+  const inside = taskLists(all).map((a) => ({
+    ...a,
+    app: { ...a.app, widgets: [] },
+    kept: {},
+    older: {},
+    buttons: undefined,
+    rows: Object.fromEntries(
+      a.app.tables.map((t) => {
+        const todo = todoOf(t);
+        const soon = (r: Row) => ((day) => !!day && day <= until && (!r[todo!.tick.name] || day >= today))(String(r[todo!.due.name] ?? "").slice(0, 10));
+        return [t.name, todo ? (a.rows[t.name] ?? []).filter(soon).slice(0, 300) : []];
+      }),
+    ),
+  }));
+  return { app: { id: TODAY, name: "Today", currency: "", tables: [], widgets: [] }, rows: {}, kept: {}, older: {}, marks: marksHere(), ...(clockHere() && { h24: true }), ...(inside.some((a) => a.talk) && { talk: true }), inside, ...(events && { events }) };
 }
 export const clockHere = () => !/[ap]\.?\s?m/i.test(new Date(2024, 0, 1, 21).toLocaleTimeString());
 function marksHere(): [string, string] {
@@ -367,6 +395,8 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   const data = withOps(given, ops);
   const forms = env.typing === "form";
   let place = placeNow(data, saved, env.now);
+  const sub = place.sub && data.inside?.find((a) => a.app.id === place.sub!.app);
+  if (sub && placeNow(withOps(sub, ops), place.sub!.place, env.now).screen !== "main") return widgetView(sub, ops, place.sub!.place, env);
   // Where an earlier version filled in one thing at a time.
   if (forms && !["main", "row", "calc"].includes(place.screen)) place = { ...START, at: place.at, table: place.table, filters: place.filters };
   const small = env.height < 190;
@@ -406,6 +436,53 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
       ],
     });
   };
+  if (data.inside) {
+    const lists = data.inside.map((a) => withOps(a, ops));
+    const all = dayLines(lists, data.events ?? [], env.now);
+    const now = new Date(env.now);
+    const first = lists[0];
+    const to = (l: { app: string; at: number }, act: string) => `in:${l.app}:${l.at}:${act}`;
+    const add = first && to({ app: first.app.id, at: first.app.tables.findIndex((t) => todoOf(t)) }, "add");
+    const dayName = (d: Date) => `${DAYS[d.getDay()]}, ${shortDate(d)}`;
+    put({ part: "head", title: dayName(now), act: "open", keys: [
+      ...(data.talk && (forms || env.width >= 200) ? [{ text: "Talk to your agent", act: "talk", icon: "mic" as const, look: "main" as const }] : []),
+      ...(add ? [{ text: "Add a task", act: forms ? `sheet:${add}` : add, icon: "add" as const, look: "main" as const }] : []),
+    ] });
+    if (!first && !all.length) {
+      put({ part: "note", text: "Add a task list in Crewbit" });
+      view.opens = true;
+      return view;
+    }
+    const count = (f: (l: DayLine) => boolean) => all.filter(f).length;
+    const late = count((l) => l.group === "late");
+    if (!small && room >= high.numbers + high.row)
+      put({ part: "numbers", items: [
+        { value: String(count((l) => l.group === "today" && !!l.task)), label: "To do" },
+        { value: String(late), label: "Overdue" },
+        ...(data.events ? [{ value: String(count((l) => l.group === "today" && !!l.event)), label: "Events" }] : []),
+      ].slice(0, env.width >= 300 ? 3 : 2) });
+    if (!all.some((l) => l.group !== "next") && room >= high.note) put({ part: "note", text: "Nothing more today" });
+    if (all.length && room >= high.row)
+      lines(
+        all.map(({ group, day, time, task, event }): Part => {
+          const date = group === "late" || group === "next" ? dayName(dateOf(day)!) : "";
+          const value = small && date ? shortDate(dateOf(day)!) : event?.allDay ? "All day" : timeText(time, data.h24);
+          if (event) return { part: "row", title: event.title, sub: small ? "" : [date, event.place].filter(Boolean).join(" · "), value, done: false };
+          const t = task!;
+          return {
+            part: "row",
+            title: t.title,
+            sub: small ? "" : [date, t.priority, lists.length > 1 && t.appName].filter(Boolean).join(" · "),
+            value,
+            done: group === "done",
+            ...(group === "late" && { late: true }),
+            act: (forms ? "sheet:" : "") + to(t, `row:${t.row.id}`),
+            tick: { on: group === "done", act: to(t, `tick:${t.row.id}`) },
+          };
+        }),
+      );
+    return view;
+  }
   const table = tableNow(data, place);
 
   if (place.screen === "row") {
@@ -639,6 +716,26 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   return view;
 }
 
+/** "in:<list>:<table>:<act>": something about one of the lists in the widget that shows them all. */
+function inList(all: WidgetApp, act: Act, now: number): { app: WidgetApp; place: WidgetPlace; act: Act } | null {
+  const m = act.match(/^in:([\w-]+):(\d+):([\s\S]+)$/);
+  const app = m && all.inside?.find((a) => a.app.id === m[1]);
+  const table = app && app.app.tables[Number(m[2])];
+  return table ? { app, place: { at: now, screen: "main", table: table.name }, act: m[3] } : null;
+}
+/** The form's answer, back to the list its table belongs to. */
+function fromForm(all: WidgetApp, act: Act, now: number): ReturnType<typeof inList> {
+  try {
+    const answer = JSON.parse(act.slice(4)) as FormAnswer;
+    const cut = answer.table.indexOf("/");
+    const app = all.inside?.find((a) => a.app.id === answer.table.slice(0, cut));
+    const table = answer.table.slice(cut + 1);
+    return app ? { app, place: { at: now, screen: "main", table }, act: `put:${JSON.stringify({ ...answer, table })}` } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What was entered in a field before, most often first, with what it weighs: lately counts for more. */
 function often(data: WidgetApp, t: AppTable, f: AppField): [string, number][] {
   const counts = new Map<string, number>();
@@ -653,6 +750,14 @@ const TIMES = ["09:00", "12:00", "18:00"];
 
 /** The form for "sheet:add", "sheet:row:<id>" or "sheet:filter"; null when the entry is gone. */
 export function widgetForm(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace | null, act: Act, now: number): FormView | null {
+  if (given.inside) {
+    const to = inList(given, act.replace(/^sheet:/, ""), now);
+    const form = to && widgetForm(to.app, ops, to.place, `sheet:${to.act}`, now);
+    if (!to || !form) return null;
+    // The answer has to find its way back to the same list.
+    const table = `${to.app.app.id}/${form.table}`;
+    return { ...form, table, ...(form.remove && { remove: { ...form.remove, act: form.remove.act.replace(`"table":${JSON.stringify(form.table)}`, () => `"table":${JSON.stringify(table)}`) } }) };
+  }
   const data = withOps(given, ops);
   const place = placeNow(data, saved, now);
   const table = tableNow(data, place);
@@ -708,6 +813,14 @@ export const widgetReminders = (given: WidgetApp, ops: WidgetOp[], from: number)
 
 /** Carries out a tap. `ops` are the changes to store, after those there already. */
 export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace | null, act: Act, now: number): { place: WidgetPlace; ops: WidgetOp[] } {
+  if (given.inside) {
+    const at = placeNow(given, saved, now);
+    const open = at.sub && given.inside.find((a) => a.app.id === at.sub!.app);
+    const to = open ? { app: open, place: at.sub!.place, act } : act.startsWith("put:") ? fromForm(given, act, now) : inList(given, act, now);
+    if (!to) return { place: { at: now, screen: "main", from: act.startsWith("from:") ? Math.max(0, Number(act.slice(5)) || 0) : at.from }, ops: [] };
+    const done = pressWidget(to.app, ops, to.place, to.act, now);
+    return { place: { at: now, screen: "main", ...(at.from && { from: at.from }), ...(done.place.screen !== "main" && { sub: { app: to.app.app.id, place: done.place } }) }, ops: done.ops };
+  }
   const data = withOps(given, ops);
   const place: WidgetPlace = { ...placeNow(data, saved, now), at: now };
   const table = tableNow(data, place);

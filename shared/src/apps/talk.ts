@@ -13,13 +13,14 @@ import { newId } from "../ids";
 import { staysHome } from "../memory";
 import type { Agent, ChatMessage, Memory, Provider, RunRequest } from "../types";
 import type { RoutineData } from "../routines";
-import { appAsk, POLITE, list, performApp, plain, readEntry, rowText, shortFor, tableText, type AppAccess, type AppAsk, type BuildDeps } from "./build";
+import { APP_IDEAS, appAsk, POLITE, readyApp, list, performApp, plain, readEntry, rowText, shortFor, tableText, type AppAccess, type AppAsk, type BuildDeps } from "./build";
 import { wantsDesign } from "./change";
 import { partOf } from "./live";
 import { clockOf, coerce, describeTable, isNumeric, localDate, type AppButton, type AppField, type AppTable, type MiniApp, type Row, type Value } from "./spec";
 import type { MiniAppStore } from "./store";
 import { clockHere, timeText } from "./widget";
 import { todoOf } from "./todo";
+import { taskLists } from "./today";
 import { dateIn, isAhead, numberIn, planIn, timeIn } from "./when";
 
 export interface TalkQuestion {
@@ -276,6 +277,28 @@ async function addSpoken(app: MiniApp, said: string, deps: TalkDeps): Promise<Ta
   }
   const now = store.dataOf(app.id).rows[t.name]?.find((r) => r.id === row.id) ?? row;
   return { text: `Added ${nameOf(t, now)}.${detail(app, t, now)}`, undo };
+}
+
+/** The list new tasks go to: the busiest one, or a task tracker made for it. */
+export async function taskList(store: MiniAppStore): Promise<MiniApp> {
+  await store.ready;
+  const there = taskLists(store.list().map((app) => ({ app, rows: store.dataOf(app.id).rows })))[0]?.app;
+  if (there) return there;
+  const made = readyApp(APP_IDEAS.find((x) => x.name === "Task tracker")!, store.list().map((a) => a.name));
+  await store.save(made);
+  return made;
+}
+/** Adds what was typed in one go, without asking anything: "call mom tomorrow at 3pm". For today when no day is named. */
+export async function addTask(store: MiniAppStore, said: string, to?: MiniApp): Promise<{ app: MiniApp; table: AppTable; row: Row; text: string } | null> {
+  const text = said.replace(/\s+/g, " ").trim().slice(0, 500);
+  if (!text) return null;
+  const app = to ?? (await taskList(store));
+  const t = app.tables.find((x) => todoOf(x));
+  const title = t && titleOf(t);
+  if (!t || !title) return null;
+  const clear = clearParts(spokenTitle(text), t, t.fields);
+  const row = await addRow(app, t, { [todoOf(t)!.due.name]: localDate(), ...clear.values, [title.name]: titleLeft(clear) || cap(text) }, store);
+  return { app, table: t, row, text: detail(app, t, row).trim() };
 }
 
 /** What someone logs without naming a day is about today; for something ahead, the day is asked. */

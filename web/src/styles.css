@@ -565,6 +565,19 @@ a.btn { text-decoration: none; text-align: center; }
 /* Cards above the message box line up with it on wide screens. */
 .layout .approval, .layout .memory-card, .layout .banner { width: calc(100% - 32px); max-width: 740px; margin-inline: auto; }
 
+/* The day over all lists */
+.today { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 28px; }
+.today h3, .today h3 + p { margin: 0; }
+.today .app-idea { margin: 12px 0; }
+.today-next { margin: 14px 0 2px; font-weight: 600; }
+.today-line { display: flex; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--border); }
+.today-line input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent-fill); }
+.today-line button { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 6px 0; font: inherit; color: var(--text); text-align: left; background: none; border: 0; cursor: pointer; }
+.today-line button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.today-line .sub { color: var(--muted); }
+.today-line.late .sub { color: var(--danger); }
+.today-line.done button > span:first-child { color: var(--muted); text-decoration: line-through; }
+
 /* Apps built by the agents */
 .app-idea { display: flex; gap: 8px; }
 .app-idea input { flex: 1; min-width: 0; font: inherit; font-size: 1rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }

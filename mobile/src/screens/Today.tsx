@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useState } from "react";
+import { Alert, AppState, Platform, Text, View } from "react-native";
+import { addTask, clockHere, timeText, TODAY, type DayEvent, type DayLine, type MiniAppStore } from "@crewbit/shared";
+import { useDay } from "@crewbit/shared/react";
+import { homeWidgets } from "../../modules/home-widgets";
+import { requestCalendar } from "../connectors";
+import { dayEvents } from "../dayEvents";
+import { IconButton, Input, Press, styles, useTheme } from "../ui";
+
+const NONE: DayEvent[] = [];
+const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+
+/** The day over all lists, with the calendar: what the Today widget shows, inside the app. */
+export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: string) => void }) {
+  const t = useTheme();
+  /** Null while the calendar isn't connected. */
+  const [events, setEvents] = useState<DayEvent[] | null | undefined>(undefined);
+  const [text, setText] = useState("");
+  const [added, setAdded] = useState("");
+  const [more, setMore] = useState(false);
+  const lines = useDay(store, events ?? NONE);
+  const look = useCallback(() => void dayEvents().then((e) => setEvents(e ?? null)).catch(() => setEvents(NONE)), []);
+  useEffect(() => {
+    look();
+    const sub = AppState.addEventListener("change", (s) => s === "active" && look());
+    return () => sub.remove();
+  }, [look]);
+
+  const add = async () => {
+    const said = text.trim();
+    if (!said) return;
+    setText("");
+    try {
+      const got = await addTask(store, said);
+      const title = got?.table.fields.find((f) => f.type === "text")?.name;
+      if (got) setAdded(`Added to ${got.app.name}: ${got.text.split("\n").join(" · ") || (title ? got.row[title] : said)}`);
+    } catch (err) {
+      setText(said);
+      setAdded(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const connect = async () => {
+    if (await requestCalendar()) return look();
+    Alert.alert("The calendar wasn't allowed", "You can change that in the phone's Settings → Apps → Crewbit → Permissions.");
+  };
+  const pin = () => {
+    if (Platform.OS !== "ios" && homeWidgets!.pin(TODAY)) return;
+    Alert.alert("Put Today on your home screen", Platform.OS === "ios" ? "Hold an empty spot on the home screen, tap Edit, then Add Widget, and search for Crewbit. Hold the new widget and tap Edit Widget to choose Today." : "Hold an empty spot on the home screen, tap Widgets, and pick Crewbit. Choose Today when it asks which app to show.");
+  };
+
+  const now = lines.filter((l) => l.group !== "next");
+  const next = lines.filter((l) => l.group === "next");
+  const shown = more ? now : now.slice(0, 8);
+  return (
+    <View style={[styles.card, { gap: 4, borderColor: t.border, backgroundColor: t.panel }]}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: t.text, fontSize: 20, fontWeight: "600" }}>Today</Text>
+          <Text style={{ color: t.muted, fontSize: 13 }}>{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</Text>
+        </View>
+        {homeWidgets ? <IconButton name="widget" label="Add Today to home screen" onPress={pin} /> : null}
+      </View>
+      <Input value={text} onChangeText={setText} placeholder="Add a task: call mom tomorrow at 3pm" accessibilityLabel="Add a task" onSubmitEditing={() => void add()} returnKeyType="done" submitBehavior="submit" style={{ marginVertical: 6 }} />
+      {added ? <Text style={{ color: t.muted, fontSize: 13, marginBottom: 4 }}>{added}</Text> : null}
+      {now.length === 0 ? <Text style={{ color: t.muted, paddingVertical: 8 }}>Nothing due today.</Text> : null}
+      {shown.map((l, i) => <Line key={l.task?.row.id ?? `e${i}`} line={l} store={store} onOpen={onOpen} />)}
+      {now.length > shown.length ? (
+        <Press onPress={() => setMore(true)} label="Show all" style={{ minHeight: 44, justifyContent: "center" }}>
+          <Text style={{ color: t.accent, fontWeight: "600" }}>Show all {now.length}</Text>
+        </Press>
+      ) : null}
+      {next.length > 0 ? <Text style={{ color: t.muted, fontSize: 13, fontWeight: "600", marginTop: 10 }}>Next days</Text> : null}
+      {next.slice(0, 5).map((l, i) => <Line key={l.task?.row.id ?? `n${i}`} line={l} store={store} onOpen={onOpen} />)}
+      {events === null && Platform.OS !== "web" ? (
+        <Press onPress={() => void connect()} label="Show my calendar here" style={{ minHeight: 44, justifyContent: "center" }}>
+          <Text style={{ color: t.accent, fontWeight: "600" }}>Show my calendar here</Text>
+        </Press>
+      ) : null}
+    </View>
+  );
+}
+
+function Line({ line: { group, day, time, task, event }, store, onOpen }: { line: DayLine; store: MiniAppStore; onOpen: (app: string) => void }) {
+  const t = useTheme();
+  const done = group === "done";
+  const title = task?.title ?? event!.title;
+  const sub = [(group === "late" || group === "next") && dayName(day), task?.priority, task ? task.appName : event!.place].filter(Boolean).join(" · ");
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", minHeight: 50 }}>
+      <Press
+        onPress={task ? () => void store.handle(task.app, { op: "update", table: task.table, row: task.row.id, values: { [task.tick]: !done }, at: Date.now() }) : undefined}
+        disabled={!task}
+        label={task ? `${done ? "Untick" : "Tick"} ${title}` : "Event"}
+        style={{ width: 40, height: 48, justifyContent: "center" }}
+      >
+        {task ? (
+          <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: done ? 0 : 2, borderColor: t.muted, backgroundColor: done ? t.accentFill : "transparent", alignItems: "center", justifyContent: "center" }}>
+            {done ? <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700", lineHeight: 18 }}>✓</Text> : null}
+          </View>
+        ) : (
+          <View style={{ width: 4, height: 30, marginLeft: 9, borderRadius: 2, backgroundColor: t.accent }} />
+        )}
+      </Press>
+      <View style={{ flex: 1 }}>
+        <Press onPress={task ? () => onOpen(task.app) : undefined} disabled={!task} label={title} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 }}>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={{ color: done ? t.muted : t.text, fontSize: 16, textDecorationLine: done ? "line-through" : "none" }}>{title}</Text>
+            {sub ? <Text numberOfLines={1} style={{ color: group === "late" ? t.danger : t.muted, fontSize: 13 }}>{sub}</Text> : null}
+          </View>
+          <Text style={{ color: t.muted, fontSize: 14 }}>{event?.allDay ? "All day" : timeText(time, clockHere())}</Text>
+        </Press>
+      </View>
+    </View>
+  );
+}

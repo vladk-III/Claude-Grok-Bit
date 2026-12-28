@@ -2,6 +2,7 @@
 // connected accounts (email, Google, other apps), and on Android texts and chat apps.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Calendar from "expo-calendar";
+import { endOf, eventsIn, startOf } from "./dayEvents";
 import * as Crypto from "expo-crypto";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
@@ -134,13 +135,12 @@ export async function calendarGranted(): Promise<boolean> {
 
 async function calendarTool(input: { start?: string; end?: string; query?: string; max?: number }): Promise<string> {
   const { from, to } = resolveRange(input.start, input.end);
-  const calendars = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
-  const events = await Calendar.listEvents(calendars, from, to);
+  const { calendars, events } = await eventsIn(from, to);
   const names = new Map(calendars.map((c) => [c.id, c.title]));
   const q = input.query?.toLowerCase();
   const rows = events
     .filter((e) => !q || [e.title, e.location, e.notes].some((x) => x?.toLowerCase().includes(q)))
-    .map((e) => ({ e, start: new Date(e.startDate), end: new Date(e.endDate) }))
+    .map((e) => ({ e, start: startOf(e), end: endOf(e) }))
     .sort((a, b) => a.start.getTime() - b.start.getTime())
     .slice(0, input.max ?? 50)
     .map(({ e, start, end }) => ({

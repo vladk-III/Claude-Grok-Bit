@@ -12,6 +12,9 @@ import java.io.IOException
 
 /** The apps for the widgets, which app each one shows, and changes made on the home screen. */
 object WidgetStore {
+  /** The widget with all lists and the calendar (shared/src/apps/today.ts). */
+  const val TODAY = "today"
+
   private fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("crewbit-widgets", Context.MODE_PRIVATE)
 
   /** Whether a screen (Android's task) was opened from a widget just now, rather than brought back. */
@@ -36,7 +39,7 @@ object WidgetStore {
       val id = app.getString("id")
       names.put(JSONObject().put("id", id).put("name", app.getString("name")))
       val data = app.getString("data")
-      if (data == data(context, id)) continue
+      if (data == stored(context, id)) continue
       val file = file(context, id)
       val out = file.startWrite()
       try {
@@ -67,8 +70,15 @@ object WidgetStore {
     emptyList()
   }
 
+  /** What a widget works with. The one for the day gets what the calendar has now. */
+  fun data(context: Context, app: String): String? {
+    val data = stored(context, app) ?: return null
+    val events = (if (app == TODAY) DayEvents.read(context) else null) ?: return data
+    return "${data.trimEnd().dropLast(1)},\"events\":$events}"
+  }
+
   @Synchronized
-  fun data(context: Context, app: String): String? = try {
+  private fun stored(context: Context, app: String): String? = try {
     String(file(context, app).readFully(), Charsets.UTF_8)
   } catch (_: IOException) {
     null

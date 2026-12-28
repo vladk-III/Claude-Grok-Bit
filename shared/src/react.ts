@@ -29,6 +29,7 @@ import { DEFAULT_PROVIDERS, PRESET_AGENTS, dropBuiltInCrews, newId, normalizeAge
 import { addToInbox, progressText, readInbox, removeFromInbox, type Routine } from "./routines";
 import { MiniAppStore, type AppData } from "./apps/store";
 import type { MiniApp } from "./apps/spec";
+import { dayLines, type DayEvent, type DayLine } from "./apps/today";
 import type { Agent, ChatMessage, Conversation, Crew, Memory, Picture, Provider, RunEvent, RunRequest } from "./types";
 
 /** localStorage on web, AsyncStorage on mobile. */
@@ -766,3 +767,16 @@ export function useCrewbit(options: {
 }
 
 export type CrewbitState = ReturnType<typeof useCrewbit>;
+
+/** The day over all lists, kept up to date while it is on screen. */
+export function useDay(store: MiniAppStore, events: DayEvent[]): DayLine[] {
+  const [lines, setLines] = useState<DayLine[]>([]);
+  useEffect(() => {
+    const show = () => setLines(dayLines(store.list().map((app) => ({ app, rows: store.dataOf(app.id).rows })), events, Date.now()));
+    show();
+    const timer = setInterval(show, 60_000);
+    const stop = store.subscribe(show);
+    return () => (clearInterval(timer), stop());
+  }, [store, events]);
+  return lines;
+}

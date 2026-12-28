@@ -1,9 +1,10 @@
 // Keeps the home-screen widgets in step with the apps, both ways.
 import { useEffect, useRef } from "react";
 import { AppState, Linking, PermissionsAndroid, Platform } from "react-native";
-import { readAppLink, remindersIn, storeOps, widgetApp, type Reminder } from "@crewbit/shared";
+import { readAppLink, remindersIn, storeOps, TODAY, todayApp, widgetApp, type DayEvent, type Reminder } from "@crewbit/shared";
 import { homeWidgets } from "../modules/home-widgets";
 import { appStore as store } from "./appStore";
+import { dayEvents } from "./dayEvents";
 import type { Nav } from "./nav";
 import { openTalk } from "./Talk";
 
@@ -16,7 +17,7 @@ export function useHomeWidgets(loaded: boolean, nav: Nav) {
     if (!loaded) return;
     const open = (url: string | null) => {
       const link = readAppLink(url);
-      if (!link || !store.list().some((a) => a.id === link.id)) return;
+      if (!link || (link.id !== TODAY && !store.list().some((a) => a.id === link.id))) return;
       go.current("apps", { kind: "app", id: link.id, add: link.add });
       if (link.talk || link.run) openTalk(link.id, link.run);
     };
@@ -52,10 +53,13 @@ export function syncHomeWidgets(): Promise<void> {
     return placing ? `Your phone asks now whether to add **${app.name}** to the home screen. You can use it right there.` : `Hold an empty spot on the home screen, tap Widgets, and pick Crewbit. It asks which app to show: choose **${app.name}**.`;
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let events: DayEvent[] | undefined;
   const show = () => {
     clearTimeout(timer);
     timer = undefined;
-    widgets.setApps(store.list().map((a) => widgetApp(a, store.dataOf(a.id))));
+    const all = store.list().map((a) => widgetApp(a, store.dataOf(a.id)));
+    // An iPhone's widget shows the first one until another is chosen; Android looks in the calendar by itself.
+    widgets.setApps(Platform.OS === "ios" ? [...all, todayApp(all, events)] : [todayApp(all), ...all]);
     remind(store.list().flatMap((a) => remindersIn(a, store.dataOf(a.id).rows, Date.now())).sort((a, b) => a.at - b.at));
   };
   let asked = false;
@@ -70,6 +74,7 @@ export function syncHomeWidgets(): Promise<void> {
     void PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => {});
   };
   const takeTaps = () => {
+    if (Platform.OS === "ios") void dayEvents().then((e) => ((events = e), show())).catch(() => {});
     work = work
       .then(async () => {
         const done = await storeOps(store, widgets.taps());

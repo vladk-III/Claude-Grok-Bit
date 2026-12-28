@@ -87,13 +87,15 @@ class HomeWidget : AppWidgetProvider() {
 
     private fun own(context: Context, action: String) = Intent(context, HomeWidget::class.java).setAction(action)
 
-    /** Not to the second, and only once the phone is awake anyway. */
+    /** Not to the second, and only once the phone is awake anyway. The one with the calendar follows it every hour. */
     private fun refreshAtMidnight(context: Context) {
       val alarms = context.getSystemService(AlarmManager::class.java)
       val midnight = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
       val intent = PendingIntent.getBroadcast(context, 0, own(context, NEW_DAY), FIXED)
-      if (AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, HomeWidget::class.java)).isEmpty()) alarms.cancel(intent)
-      else alarms.set(AlarmManager.RTC, midnight + 1000, intent)
+      val widgets = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, HomeWidget::class.java))
+      val day = widgets.any { WidgetStore.shownBy(context, it) == WidgetStore.TODAY }
+      if (widgets.isEmpty()) alarms.cancel(intent)
+      else alarms.set(AlarmManager.RTC, if (day) minOf(midnight + 1000, System.currentTimeMillis() + 3600_000) else midnight + 1000, intent)
     }
 
     private fun open(context: Context, app: String, add: Boolean): PendingIntent {

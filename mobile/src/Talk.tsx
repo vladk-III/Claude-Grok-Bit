@@ -5,7 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, BackHandler, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import { canTalk, excerpt, helperDeps, helperFor, helpsAtHome, runAppButton, talkToApp, type Agent, type MiniApp, type RoutineData, type TalkQuestion, type TalkResult } from "@crewbit/shared";
+import { canTalk, excerpt, helperDeps, helperFor, helpsAtHome, runAppButton, talkToApp, taskLists, TODAY, type Agent, type MiniApp, type RoutineData, type TalkQuestion, type TalkResult } from "@crewbit/shared";
 import { readSavedState } from "@crewbit/shared/react";
 import { backgroundAgents } from "../modules/background-agents";
 import { homeWidgets } from "../modules/home-widgets";
@@ -178,7 +178,8 @@ function TalkBox({ appId, run, onClose }: { appId: string; run?: string; onClose
       await appStore.ready;
       // What was just tapped in the widget counts too.
       await syncHomeWidgets();
-      const app = appStore.get(appId);
+      // On the widget with all lists: the busiest one.
+      const app = appStore.get(appId === TODAY ? (taskLists(appStore.list().map((a) => ({ app: a, rows: appStore.dataOf(a.id).rows })))[0]?.app.id ?? "") : appId);
       if (!app) return setStuck("This app isn't there any more.");
       const saved = await asRoutineData();
       setMini(app);
@@ -215,7 +216,7 @@ function TalkBox({ appId, run, onClose }: { appId: string; run?: string; onClose
   }, [onClose]);
 
   const choose = (a: Agent) => {
-    void appStore.setHelp(appId, { ...mini?.help, agentId: a.id });
+    void appStore.setHelp(mini!.id, { ...mini?.help, agentId: a.id });
     setAgent(a);
   };
 
