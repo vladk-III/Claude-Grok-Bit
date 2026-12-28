@@ -65,13 +65,16 @@ def bigger():
     apart = lambda: abs(find(text="Dentist")[1] - find(text="Water plants")[1])
     before = apart()
     left, top, right, bottom = wait_for("the widget's place", edges, 20)
-    # On an empty part, so that nothing is tapped.
-    shell(f"input swipe {(left + right) // 2} {bottom - 150} {(left + right) // 2} {bottom - 150} 1500")
-    time.sleep(1)
-    screenshot("resize")
-    pull(right, (top + bottom) // 2, 1425, (top + bottom) // 2)
-    shell("input keyevent KEYCODE_BACK")
-    time.sleep(3)
+    # The first time, the home screen shows a tip that takes the touch.
+    for _ in range(3):
+        # On an empty part, so that nothing is tapped.
+        shell(f"input swipe {(left + right) // 2} {bottom - 150} {(left + right) // 2} {bottom - 150} 1500")
+        time.sleep(1)
+        pull(right, (top + bottom) // 2, 1425, (top + bottom) // 2)
+        shell("input keyevent KEYCODE_BACK")
+        time.sleep(3)
+        if edges()[2] > right:
+            break
     screenshot("bigger")
     print("  the widget was", (left, top, right, bottom), "and is", edges(), "with lines", before, "then", apart(), "apart", flush=True)
     assert apart() > before * 1.2, "the text didn't grow"
