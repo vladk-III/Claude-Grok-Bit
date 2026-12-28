@@ -3,6 +3,7 @@
 import { newId } from "../ids";
 import type { KeyValueStorage } from "../react";
 import { withNext } from "./todo";
+import { DAY_PREFS, type DayEvent, type DayPrefs } from "./today";
 import { coerce, type AppField, type AppHelp, type MiniApp, type Row, type Value } from "./spec";
 
 export interface AppData {
@@ -21,6 +22,7 @@ export type AppRequest =
   | { op: "keep"; key: string; value: string | null };
 
 const LIST_KEY = "crewbit:apps";
+const DAY_KEY = "crewbit:day";
 const dataKey = (id: string) => `crewbit:app:${id}`;
 /** Android's storage can't read back much more than this in one piece. */
 const MAX_DATA = 1_500_000;
@@ -55,11 +57,28 @@ export class MiniAppStore {
     } catch {
       /* no storage: start empty */
     }
+    try {
+      const saved = JSON.parse((await this.storage.getItem(DAY_KEY)) || "{}") as Partial<DayPrefs>;
+      const merged = { ...DAY_PREFS, ...saved };
+      for (const k of ["morning", "late", "evening", "events"] as const) merged[k] = { ...DAY_PREFS[k], ...saved[k] } as never;
+      this.day = merged;
+    } catch {
+      /* as it comes */
+    }
     this.changed();
   }
   private broken = new Set<string>();
   /** Puts an app on the phone's home screen, and says what happens next. Only set in the phone app. */
   homeScreen?: (app: MiniApp) => string;
+  /** What the phone's calendar has in the coming days; undefined when Crewbit may not look. Only set in the phone app. */
+  events?: () => Promise<DayEvent[] | undefined>;
+  day: DayPrefs = DAY_PREFS;
+  async setDay(day: DayPrefs) {
+    await this.ready;
+    this.day = day;
+    this.changed();
+    await this.write(DAY_KEY, JSON.stringify(day));
+  }
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);

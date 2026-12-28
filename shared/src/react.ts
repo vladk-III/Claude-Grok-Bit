@@ -28,7 +28,9 @@ import {
 import { DEFAULT_PROVIDERS, PRESET_AGENTS, dropBuiltInCrews, newId, normalizeAgent } from "./presets";
 import { addToInbox, progressText, readInbox, removeFromInbox, type Routine } from "./routines";
 import { MiniAppStore, type AppData } from "./apps/store";
-import type { MiniApp } from "./apps/spec";
+import { dayExtras, habitsOf, type Extra } from "./apps/also";
+import { acceptDraft, clockAt, draftNow, undoDraft, type DayDraft } from "./apps/schedule";
+import { localDate, type MiniApp } from "./apps/spec";
 import { detail, nameOf, type Added } from "./apps/tasks";
 import { dayLines, type DayEvent, type DayLine } from "./apps/today";
 import type { Agent, ChatMessage, Conversation, Crew, Memory, Picture, Provider, RunEvent, RunRequest } from "./types";
@@ -780,6 +782,57 @@ export function useDay(store: MiniAppStore, events: DayEvent[]): DayLine[] {
     return () => (clearInterval(timer), stop());
   }, [store, events]);
   return lines;
+}
+
+/** Habits, shopping and unpaid jobs for the day, when the user wants them there. */
+export function useDayExtras(store: MiniAppStore): Extra[] {
+  const [list, setList] = useState<Extra[]>([]);
+  useEffect(() => {
+    const show = () => setList(store.day.more ? dayExtras(store.list().map((app) => ({ app, rows: store.dataOf(app.id).rows })), Date.now()) : []);
+    show();
+    const timer = setInterval(show, 60_000);
+    const stop = store.subscribe(show);
+    return () => (clearInterval(timer), stop());
+  }, [store]);
+  return list;
+}
+
+/** Ticks a habit off for today, or takes that back. */
+export async function tickHabit(store: MiniAppStore, x: Extra) {
+  if (x.done) return void (await store.handle(x.app, { op: "remove", table: x.table, row: x.done }));
+  const app = store.get(x.app);
+  const table = app?.tables[x.at];
+  const habit = app && table && habitsOf(app, table);
+  if (habit) await store.handle(x.app, { op: "add", table: x.table, values: { [habit.what.name]: x.title, [habit.day.name]: localDate() } });
+}
+
+/** A draft of the day, as the user is changing it and as it is in their lists. */
+export function useDraft(store: MiniAppStore, draft: DayDraft) {
+  const [, again] = useState(0);
+  const [changed, setChanged] = useState<Record<string, string | null>>({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => store.subscribe(() => again((n) => n + 1)), [store]);
+  const slots = draftNow(store, draft);
+  const accepted = slots.length > 0 && slots.some((s) => s.on);
+  const shown = slots.filter((s) => (accepted ? s.on : changed[s.row] !== null)).map((s) => ({ ...s, time: (!accepted && changed[s.row]) || s.time })).sort((a, b) => (a.time < b.time ? -1 : 1));
+  const during = (work: () => Promise<void>) => async () => {
+    setBusy(true);
+    await work().finally(() => setBusy(false));
+  };
+  return {
+    slots: shown,
+    accepted,
+    busy,
+    /** The day has gone by, so there is nothing to accept any more. */
+    over: draft.day < localDate(),
+    move: (row: string, minutes: number) => {
+      const s = shown.find((x) => x.row === row);
+      if (s) setChanged((c) => ({ ...c, [row]: clockAt(Math.min(1425, Math.max(0, Number(s.time.slice(0, 2)) * 60 + Number(s.time.slice(3, 5)) + minutes))) }));
+    },
+    leaveOut: (row: string) => setChanged((c) => ({ ...c, [row]: null })),
+    accept: during(() => acceptDraft(store, draft, shown)),
+    undo: during(() => undoDraft(store, shown)),
+  };
 }
 
 /** What agents added, as it is now; entries taken back or deleted since are left out. */

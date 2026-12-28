@@ -275,6 +275,21 @@ icon puts Today on the home screen, where you tick, add and change tasks without
   to eight things, each with who it came from and **Undo**. That agent only reads: it has no tools then, so
   nothing written in a message can make it do anything else. The report is a chat like any other, so it is uploaded if you use GitHub sync.
 
+- **A draft of your day.** Tap **Plan my day** in Today, or say *"plan my day"* or *"draft a schedule for tomorrow"*.
+  Tasks without a time, and overdue ones, go into the free time between your appointments. An agent
+  estimates how long each takes; without one, usual lengths are used. Move or leave out what you like, then
+  **Use this plan**: each task gets its time and its reminder, and **Undo** takes it back. The routine
+  adds the same draft to its report. The browser doesn't know your phone's calendar, so it plans around timed tasks only.
+- **Notifications about the day.** Tasks without a time in the morning (with **Plan my day**), overdue ones
+  (**Move to today**), calendar events 10 minutes ahead, and in the evening what is left (**Move to tomorrow**).
+  Each has its own switch and time under the settings icon in Today, where you also set when your day begins and ends.
+  On Android they come with Crewbit closed; a new calendar event can take half an hour to be noticed. An iPhone knows
+  only what was there when Crewbit last ran, two days ahead, and has no buttons on them.
+- **Habits, shopping and unpaid jobs** show in Today, its widget and the routine's report, from any app with a
+  list like that. Habits tick there, with how many days in a row.
+- **Agents write down what you mention.** *"I ran 5k this morning"*, *"I spent $12 on lunch"* or *"we're out of milk"* goes
+  into the app you have for it, with **Undo**. Without such an app, nothing is stored.
+
 If you have no list yet, the first task makes one.
 
 ## Apps your agents build

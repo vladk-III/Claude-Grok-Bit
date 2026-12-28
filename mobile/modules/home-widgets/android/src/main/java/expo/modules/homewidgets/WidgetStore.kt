@@ -127,11 +127,12 @@ object WidgetStore {
     return ops.length() > 0
   }
 
-  /** What all apps have to remind of after `from`. */
+  /** What all apps have to remind of after `from`, and whether the calendar may bring more. */
   @Synchronized
-  fun reminders(context: Context, from: Long): List<JSONObject> {
+  fun reminders(context: Context, from: Long): Pair<List<JSONObject>, Boolean> {
     val changes = changes(context)
-    return apps(context).flatMap { app -> data(context, app.getString("id"))?.let { WidgetEngine.reminders(context, it, changes, from) }.orEmpty() }
+    val all = apps(context).mapNotNull { app -> data(context, app.getString("id"))?.let { WidgetEngine.reminders(context, it, changes, from) } }
+    return all.flatMap { a -> a.optJSONArray("list")?.let { l -> List(l.length()) { l.getJSONObject(it) } }.orEmpty() } to all.any { it.optBoolean("look") }
   }
 
   @Synchronized

@@ -116,6 +116,10 @@ export interface Reminder {
   title: string;
   text: string;
   at: number;
+  /** Not worth saying any more after this. */
+  until?: number;
+  /** Instead of the usual ones: does something (`how`, see pressWidget) or opens a link. */
+  buttons?: { text: string; how?: string; open?: string }[];
 }
 /** What has to be reminded of after `from`, soonest first. */
 export function remindersIn(app: Pick<MiniApp, "id" | "name" | "tables">, rows: Record<string, Row[]>, from: number): Reminder[] {

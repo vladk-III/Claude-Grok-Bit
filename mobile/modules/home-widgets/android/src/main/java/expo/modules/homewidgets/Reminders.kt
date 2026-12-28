@@ -25,6 +25,7 @@ object Reminders {
   private const val DAY = 24 * 3600_000L
   private const val FIXED = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
   const val RING = "expo.modules.homewidgets.RING"
+  const val LOOK = "expo.modules.homewidgets.LOOK"
   const val ANSWER = "expo.modules.homewidgets.ANSWER"
 
   private fun prefs(context: Context) = context.getSharedPreferences("crewbit-reminders", Context.MODE_PRIVATE)
@@ -39,12 +40,15 @@ object Reminders {
     // An alarm that should have gone off already, for instance while the phone was off.
     val waiting = prefs(context).getLong("next", 0)
     val from = if (waiting in 1..now) maxOf(waiting - 1, now - DAY) else now
-    val all = WidgetStore.reminders(context, from)
-    all.filter { it.getLong("at") <= now }.forEach { show(context, it) }
+    val (all, look) = WidgetStore.reminders(context, from)
+    all.filter { it.getLong("at") <= now && it.optLong("until", now) >= now }.forEach { show(context, it) }
     val next = all.map { it.getLong("at") }.filter { it > now }.minOrNull()
     prefs(context).edit().putLong("next", next ?: 0).commit()
 
     val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+    // New events in the calendar don't tell Crewbit: it looks again now and then, when the phone is awake anyway.
+    val again = PendingIntent.getBroadcast(context, 1, Intent(context, ReminderReceiver::class.java).setAction(LOOK), FIXED)
+    if (look) alarms.set(AlarmManager.RTC, now + 30 * 60_000L, again) else alarms.cancel(again)
     val ring = PendingIntent.getBroadcast(context, 0, Intent(context, ReminderReceiver::class.java).setAction(RING), FIXED)
     if (next == null) alarms.cancel(ring)
     else if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, ring)
@@ -63,10 +67,8 @@ object Reminders {
         .putExtra("app", app).putExtra("row", row).putExtra("how", how),
       FIXED,
     )
-    val open = Intent(Intent.ACTION_VIEW, Uri.parse("crewbit://app/$app")).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    manager.notify(
-      TAG, id(app, row),
-      NotificationCompat.Builder(context, CHANNEL)
+    fun link(address: String): PendingIntent = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse(address)).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FIXED)
+    val note = NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.crewbit_icon_done)
         .setContentTitle(r.getString("title"))
         .setContentText(r.getString("text"))
@@ -74,12 +76,19 @@ object Reminders {
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setWhen(r.getLong("at"))
         .setAutoCancel(true)
-        .setContentIntent(PendingIntent.getActivity(context, 0, open, FIXED))
-        .addAction(0, "Done", answer("done"))
-        .addAction(0, "In an hour", answer("later"))
-        .addAction(0, "Tomorrow", answer("tomorrow"))
-        .build(),
-    )
+        .setContentIntent(link("crewbit://app/$app"))
+    if (app == WidgetStore.TODAY) {
+      // About the day as a whole: its own buttons, or none.
+      note.setStyle(NotificationCompat.BigTextStyle().bigText(r.getString("text")))
+      val buttons = r.optJSONArray("buttons")
+      for (i in 0 until (buttons?.length() ?: 0)) {
+        val b = buttons!!.getJSONObject(i)
+        note.addAction(0, b.getString("text"), if (b.has("open")) link(b.getString("open")) else answer(b.getString("how")))
+      }
+    } else {
+      note.addAction(0, "Done", answer("done")).addAction(0, "In an hour", answer("later")).addAction(0, "Tomorrow", answer("tomorrow"))
+    }
+    manager.notify(TAG, id(app, row), note.build())
   }
 
   private fun id(app: String, row: String) = "$app/$row".hashCode()

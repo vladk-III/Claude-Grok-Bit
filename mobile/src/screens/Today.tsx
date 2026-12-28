@@ -1,23 +1,30 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, AppState, Platform, Text, View } from "react-native";
-import { addTask, clockHere, timeText, TODAY, type DayEvent, type DayLine, type Added, type MiniAppStore } from "@crewbit/shared";
-import { useAdded, useDay } from "@crewbit/shared/react";
+import { addTask, clockHere, draftDay, helperDeps, helperFor, timeText, TODAY, type Added, type DayDraft, type DayEvent, type DayLine, type Extra, type MiniAppStore } from "@crewbit/shared";
+import { tickHabit, useAdded, useDay, useDayExtras, type CrewbitState } from "@crewbit/shared/react";
 import { homeWidgets } from "../../modules/home-widgets";
 import { requestCalendar } from "../connectors";
 import { dayEvents } from "../dayEvents";
+import { localRuntime, storage, streamingFetch } from "../runtime";
 import { Button, IconButton, Input, Press, styles, useTheme } from "../ui";
+import { DaySettings, DraftCard } from "./DayDraft";
 
 const NONE: DayEvent[] = [];
 const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 /** The day over all lists, with the calendar: what the Today widget shows, inside the app. */
-export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: string) => void }) {
+export function Today({ app, onOpen, planning }: { app: CrewbitState; onOpen: (app: string) => void; planning: number }) {
   const t = useTheme();
+  const store = app.appStore;
   /** Null while the calendar isn't connected. */
   const [events, setEvents] = useState<DayEvent[] | null | undefined>(undefined);
   const [text, setText] = useState("");
   const [added, setAdded] = useState("");
   const [more, setMore] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [draft, setDraft] = useState<DayDraft | null>(null);
+  const [drafting, setDrafting] = useState(false);
+  const extras = useDayExtras(store);
   const lines = useDay(store, events ?? NONE);
   const look = useCallback(() => void dayEvents().then((e) => setEvents(e ?? null)).catch(() => setEvents(NONE)), []);
   useEffect(() => {
@@ -38,6 +45,36 @@ export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: st
       setAdded(err instanceof Error ? err.message : String(err));
     }
   };
+  /** An agent on the phone says how long things take; without one, the usual times do. */
+  const plan = async () => {
+    if (drafting) return;
+    setDrafting(true);
+    setAdded("");
+    try {
+      const agent = helperFor({}, app);
+      const stop = new AbortController();
+      // A model that has to load first may take its time, but not forever.
+      const timer = setTimeout(() => stop.abort(), 60_000);
+      const deps = agent && helperDeps(agent, app, { store, fetch: streamingFetch, runOptions: { local: localRuntime, storage }, signal: stop.signal, ask: () => Promise.resolve(null) });
+      const got = await draftDay(store, {
+        events: await dayEvents().catch(() => undefined),
+        ...(deps && { ask: (rules, tasks) => deps.generate({ system: rules, messages: [{ role: "user", content: tasks + (deps.noThink ? " /no_think" : "") }], maxTokens: 600, temperature: 0.2 }).catch(() => "") }),
+      }).finally(() => clearTimeout(timer));
+      setDraft(got?.slots.length ? got : null);
+      if (!got) setAdded("Nothing to plan: every task has its time already.");
+      else if (!got.slots.length) setAdded("There's no free time left for your tasks. You can change your hours in the settings above.");
+    } catch (err) {
+      setAdded(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDrafting(false);
+    }
+  };
+  const planned = useRef(0);
+  useEffect(() => {
+    if (planning <= planned.current) return;
+    planned.current = planning;
+    void store.ready.then(plan);
+  }, [planning]);
   const connect = async () => {
     if (await requestCalendar()) return look();
     Alert.alert("The calendar wasn't allowed", "You can change that in the phone's Settings → Apps → Crewbit → Permissions.");
@@ -59,8 +96,10 @@ export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: st
           <Text style={{ color: t.text, fontSize: 20, fontWeight: "600" }}>Today</Text>
           <Text style={{ color: t.muted, fontSize: 13 }}>{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</Text>
         </View>
+        <IconButton name="settings" label="Day settings" onPress={() => setSettings(!settings)} />
         {homeWidgets ? <IconButton name="widget" label="Add Today to home screen" onPress={pin} /> : null}
       </View>
+      {settings ? <DaySettings store={store} onClose={() => setSettings(false)} /> : null}
       <Input value={text} onChangeText={setText} placeholder="Add a task: call mom tomorrow at 3pm" accessibilityLabel="Add a task" onSubmitEditing={() => void add()} returnKeyType="done" submitBehavior="submit" style={{ marginVertical: 6 }} />
       {added ? <Text style={{ color: t.muted, fontSize: 13, marginBottom: 4 }}>{added}</Text> : null}
       {now.length === 0 ? <Text style={{ color: t.muted, paddingVertical: 8 }}>Nothing due today.</Text> : null}
@@ -70,6 +109,12 @@ export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: st
           <Text style={{ color: t.accent, fontWeight: "600" }}>Show all {now.length}</Text>
         </Press>
       ) : null}
+      {extras.map((x) => <Also key={x.app + x.table + x.title} x={x} store={store} onOpen={onOpen} />)}
+      {draft ? <DraftCard key={draft.day + draft.slots.map((s) => s.row).join()} store={store} draft={draft} onClose={() => setDraft(null)} /> : lines.some((l) => l.task && (l.group === "late" || (l.group !== "done" && !l.time))) ? (
+        <View style={{ marginTop: 8 }}>
+          <Button title={drafting ? "Drafting…" : "Plan my day"} disabled={drafting} onPress={() => void plan()} />
+        </View>
+      ) : null}
       {next.length > 0 ? <Text style={{ color: t.muted, fontSize: 13, fontWeight: "600", marginTop: 10 }}>Next days</Text> : null}
       {next.slice(0, 5).map((l, i) => <Line key={l.task?.row.id ?? `n${i}`} line={l} many={many} store={store} onOpen={onOpen} />)}
       {events === null && Platform.OS !== "web" ? (
@@ -77,6 +122,32 @@ export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: st
           <Text style={{ color: t.accent, fontWeight: "600" }}>Show my calendar here</Text>
         </Press>
       ) : null}
+    </View>
+  );
+}
+
+/** A habit to tick, or how much there is to buy or still to be paid. */
+function Also({ x, store, onOpen }: { x: Extra; store: MiniAppStore; onOpen: (app: string) => void }) {
+  const t = useTheme();
+  const done = !!x.done;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", minHeight: 50 }}>
+      <Press onPress={x.kind === "habit" ? () => void tickHabit(store, x) : undefined} disabled={x.kind !== "habit"} label={x.kind === "habit" ? `${done ? "Untick" : "Tick"} ${x.title}` : x.appName} style={{ width: 40, height: 48, justifyContent: "center" }}>
+        {x.kind === "habit" ? (
+          <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: done ? 0 : 2, borderColor: t.muted, backgroundColor: done ? t.accentFill : "transparent", alignItems: "center", justifyContent: "center" }}>
+            {done ? <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700", lineHeight: 18 }}>✓</Text> : null}
+          </View>
+        ) : null}
+      </Press>
+      <View style={{ flex: 1 }}>
+        <Press onPress={() => onOpen(x.app)} label={x.title} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 }}>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={{ color: done ? t.muted : t.text, fontSize: 16 }}>{x.title}</Text>
+            {x.sub ? <Text numberOfLines={1} style={{ color: t.muted, fontSize: 13 }}>{x.sub}</Text> : null}
+          </View>
+          <Text style={{ color: t.muted, fontSize: 14 }}>{x.value}</Text>
+        </Press>
+      </View>
     </View>
   );
 }

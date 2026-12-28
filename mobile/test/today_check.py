@@ -62,6 +62,26 @@ for said in ("call mom at 11pm", "water plants"):
 wait_for("both in the app's storage", lambda: tasks() == [("Call mom", str(today), False), ("Water plants", str(today), False)], 20)
 screenshot("today-app")
 
+# A draft around the event, without a model; the times are kept once it is accepted.
+def times():
+    app = next(a for a in saved("crewbit:apps") if a["name"] == "Task tracker")
+    rows = saved(f"crewbit:app:{app['id']}")["rows"]["tasks"]
+    return {r["task"]: r.get("reminder") for r in rows}
+
+
+tap(wait_for("the button to plan the day", lambda: find(text="Plan my day"), 20))
+wait_for("a draft", lambda: find(text="Use this plan"), 30)
+screenshot("day-draft")
+assert not times()["Water plants"], "the draft changed the list before it was accepted"
+tap(find(text="Use this plan"))
+wait_for("the time in the list", lambda: times()["Water plants"], 20)
+print("  planned:", times())
+assert not "12:00" <= times()["Water plants"] < "13:00", "planned over lunch"
+tap(wait_for("undo", lambda: find(text="Undo"), 20))
+wait_for("no time again", lambda: not times()["Water plants"], 20)
+tap(find(text="Close the draft"))
+time.sleep(1)
+
 tap(wait_for("the widget button", lambda: find(text="Add Today to home screen"), 20))
 time.sleep(4)
 wait_for("the home screen asks", lambda: find(text="Cancel"), 20)
@@ -79,5 +99,23 @@ screenshot("today-ticked")
 
 launch()
 wait_for("it is ticked off in its list too", lambda: (ticked, str(today), True) in tasks(), 60)
+
+# In the evening, with Crewbit closed: what is left, and one tap moves it to tomorrow.
+close_app()
+shell(f"date {today:%m%d}1959{today:%Y}.40")
+wait_for("the evening notification", lambda: "left today" in shell("dumpsys notification --noredact"), 90)
+shell("cmd statusbar expand-notifications")
+time.sleep(3)
+screenshot("evening")
+button = find(text="Move to tomorrow")
+if not button:  # folded up
+    tap(wait_for("the notification", lambda: find(text="1 task left today"), 10))
+    button = find(text="Move to tomorrow")
+tap(button or wait_for("its button", lambda: find(text="Move to tomorrow"), 15))
+time.sleep(3)
+shell("cmd statusbar collapse")
+launch()
+tomorrow = str(today + datetime.timedelta(days=1))
+wait_for("it is on tomorrow's list", lambda: any(t[1] == tomorrow and not t[2] for t in tasks()), 60)
 shell("service call alarm 3 s16 UTC; settings put global auto_time 1")
 print("PASS")

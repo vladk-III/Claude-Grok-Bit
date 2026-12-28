@@ -22,6 +22,8 @@ import { NO_RUNTIME, type LocalRuntime } from "./local";
 import { afterEmptyThink, fitTurns, scoutTurn, sharedSourcesSince, type Generate } from "./scout";
 import { appAsk, appToolsFor, appToolTarget, performApp, runAppTool, tableText, type AppAccess } from "../apps/build";
 import type { MiniAppStore } from "../apps/store";
+import { logAll, logSaid } from "../apps/log";
+import { draftDay, draftText, planAsked, type DayDraft } from "../apps/schedule";
 import { addTask, taskSaid, type Added } from "../apps/tasks";
 import { missionAsk, missionRoles, readTime, runMission, savedMission, DEFAULT_HOURS } from "./mission";
 import { reviewTopic, unfinishedReview, writeReview, type Helper, type HelperRole, type ReviewStorage } from "./review";
@@ -611,6 +613,10 @@ async function agentTurn(
     msg.added = [...(msg.added ?? []), entry];
     emit({ type: "added", turnId, entry });
   };
+  const onDraft = (draft: DayDraft) => {
+    msg.draft = draft;
+    emit({ type: "draft", turnId, draft });
+  };
   const tools = stepwise ? [] : [...granted, ...(building?.tools ?? [])];
   const researchTools = stepwise ? granted.filter((t) => (RESEARCH_TOOL_NAMES as readonly string[]).includes(t.name)) : [];
   const context = { conversation: view.map((m) => m.text).join("\n") };
@@ -673,7 +679,7 @@ async function agentTurn(
     }
     try {
       const out = await untilStopped(
-        spec.connector === "built" && access ? runAppTool(spec.name, parsed.data, access, mayRead, onApp, onAdded) : options.tools!.run(spec.name, parsed.data, context),
+        spec.connector === "built" && access ? runAppTool(spec.name, parsed.data, access, mayRead, onApp, onAdded, onDraft) : options.tools!.run(spec.name, parsed.data, context),
         signal,
       );
       emit({ type: "tool", turnId, label, ok: true });
@@ -712,7 +718,7 @@ async function agentTurn(
       ? await stepwiseTurn(input, view, options, researchTools, personalTools, !agent.scout && sharedSourcesSince(view), context, (label, ok) =>
           emit({ type: "tool", turnId, label, ok }),
           { tools: actionTools, use: useTool },
-          access && { access, onApp, onAdded, mayRead },
+          access && { access, onApp, onAdded, onDraft, mayRead },
         )
       : provider.kind === "anthropic"
         ? await anthropicTurn(input)
@@ -747,7 +753,7 @@ async function stepwiseTurn(
   context: { conversation: string },
   onTool: (label: string, ok: boolean) => void,
   actions: { tools: ToolSpec[]; use(spec: ToolSpec, input: unknown): Promise<{ content: string; done: boolean; asked: boolean }> },
-  apps?: { access: AppAccess; onApp(id: string): void; onAdded(entry: Added): void; mayRead: boolean },
+  apps?: { access: AppAccess; onApp(id: string): void; onAdded(entry: Added): void; onDraft(draft: DayDraft): void; mayRead: boolean },
 ): Promise<TurnResult> {
   const chat = view.filter((m) => m.text.trim()).map((m) => ({ role: m.role === "user" ? ("user" as const) : ("agent" as const), text: m.text }));
   // Asked to search while search is off: have the agent say how to turn it on.
@@ -791,8 +797,37 @@ async function stepwiseTurn(
     return clip(await untilStopped(options.tools!.run(name, parsed.data, context), input.signal));
   };
 
+  const newestAsk = [...chat].reverse().find((m) => m.role === "user")?.text ?? "";
+  // "Plan my day": the model says how long things take, the app does the fitting in.
+  const planning = apps && input.agent.id !== REVIEWER ? planAsked(newestAsk) : null;
+  if (apps && planning) {
+    if (apps.access.planned) {
+      research = false;
+      input = { ...input, system: `${input.system}\n\nA draft of the user's day shows in the chat already. Don't make another. In one or two sentences, give a tip that helps with it.` };
+    } else {
+      apps.access.planned = true;
+      input.onStatus?.("Drafting your day");
+      const { store } = apps.access;
+      const draft = await draftDay(store, {
+        ...(planning !== "any" && { day: planning }),
+        events: await store.events?.().catch(() => undefined),
+        // An online model may only read what the user lets it.
+        ...(apps.mayRead && {
+          ask: async (rules, tasks) => {
+            const r = await generate({ system: rules, messages: [{ role: "user", content: tasks + (/qwen3/i.test(input.agent.model) ? " /no_think" : "") }], maxTokens: Math.min(600, answerTokens), temperature: 0.2 });
+            usage = { inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
+            return r.text;
+          },
+        }),
+      });
+      if (draft?.slots.length) apps.onDraft(draft);
+      input.onText(draft ? draftText(draft) : "There's nothing to plan: every task has its time, or your list is empty. Tell me what you want to get done and I'll add it.");
+      return { stopReason: "end_turn", ...usage };
+    }
+  }
+
   // "Remind me to call mom tomorrow at 3": straight onto the list, no model needed.
-  const task = apps && input.agent.id !== REVIEWER ? taskSaid([...chat].reverse().find((m) => m.role === "user")?.text ?? "") : null;
+  const task = apps && input.agent.id !== REVIEWER ? taskSaid(newestAsk) : null;
   if (apps && task) {
     const first = !apps.access.tasked;
     apps.access.tasked = true;
@@ -812,6 +847,19 @@ async function stepwiseTurn(
     if (!(got instanceof Error)) {
       if (task.sure) research = false;
       input = { ...input, system: `${input.system}\n\nWhat the user has to do is on their task list now; they see that. Don't repeat it. In one or two sentences, offer something that helps with it.` };
+    }
+  }
+
+  // "I ran 5k this morning", "we're out of milk": into the app it belongs to.
+  if (apps && !task && !planning && input.agent.id !== REVIEWER && !appRequest(view, apps.access, apps.mayRead)) {
+    const { store } = apps.access;
+    const logs = logSaid(newestAsk, store.list().map((app) => ({ app, rows: store.dataOf(app.id).rows })));
+    if (logs.length > 0) {
+      const first = !apps.access.logged;
+      apps.access.logged = true;
+      if (first) for (const entry of await logAll(store, logs)) apps.onAdded(entry);
+      research = false;
+      input = { ...input, system: `${input.system}\n\nWhat the user just told you is written down in their app now; they see that. Don't repeat it. Reply in one or two friendly sentences.` };
     }
   }
 
@@ -1006,7 +1054,7 @@ async function stepwiseTurn(
   }
 
   // The user's own data comes first (something to do isn't a question about it): "did Mom text me?" isn't a web search.
-  const plan = options.tools && !action && !task ? personalPlan(chat) ?? (aboutPicture ? null : await askForSource(chat, personalTools, generate, input)) : null;
+  const plan = options.tools && !action && !task && !planning && !apps?.access.logged ? personalPlan(chat) ?? (aboutPicture ? null : await askForSource(chat, personalTools, generate, input)) : null;
   if (plan) {
     const can = (s: PersonalSource) => personalTools.some((t) => SOURCE_CONNECTORS[s].includes(t.connector));
     const reachable = plan.sources.filter(can);

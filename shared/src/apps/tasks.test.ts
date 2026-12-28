@@ -137,3 +137,36 @@ test("the day's plan: new messages become tasks, old ones are left alone", async
   const none = await planDay([blankAgent("b")], deps, ask, undefined, NOW);
   assert.match(none.text, /connect them in Settings/);
 });
+
+test("\"plan my day\" drafts it in the chat, with the model's estimates and nothing changed yet", async () => {
+  const store = new MiniAppStore(memory());
+  await (await import("./tasks")).addTask(store, "write the report");
+  let said = "";
+  const local2 = { async generate(o: { onText(t: string): void }) { said = JSON.stringify(o); o.onText("TASK 1 | 90 | any"); return { inputTokens: 1, outputTokens: 1 }; } } as unknown as LocalRuntime;
+  const run = async (text: string) => {
+    let messages: ChatMessage[] = [{ id: "u", role: "user", text, createdAt: 0 }];
+    const agent = { ...blankAgent("a"), name: "A", provider: "local", model: "m", webSearch: false };
+    await runCrew({ agents: [agent], providers: [local], crew: { agentIds: ["a"], mode: "relay", rounds: 1 }, history: messages }, (e) => (messages = applyRunEvent(messages, e)), new AbortController().signal, async () => { throw new Error("no network"); }, { apps: store, local: local2 });
+    return messages[1];
+  };
+  const m = await run("Plan my day");
+  assert.match(said, /TASK <number>/);
+  assert.equal(m.draft?.slots.length, 1);
+  assert.equal(m.draft?.slots[0].minutes, 90);
+  assert.match(m.text, /draft for (today|tomorrow)/);
+  assert.equal(all(store)[0].reminder ?? null, null);
+});
+
+test("something said in passing is written down with Undo, and the model still answers", async () => {
+  const { readyApp, APP_IDEAS } = await import("./build");
+  const store = new MiniAppStore(memory());
+  await store.save(readyApp(APP_IDEAS.find((x) => x.name === "Workout log")!));
+  let messages: ChatMessage[] = [{ id: "u", role: "user", text: "I ran 5k this morning", createdAt: 0 }];
+  let calls = 0;
+  const runtime = { async generate(o: { onText(t: string): void }) { calls++; o.onText("Nice run!"); return { inputTokens: 1, outputTokens: 1 }; } } as unknown as LocalRuntime;
+  const agents = ["a", "b"].map((id) => ({ ...blankAgent(id), name: id, provider: "local", model: "m", webSearch: true }));
+  await runCrew({ agents, providers: [local], crew: { agentIds: ["a", "b"], mode: "relay", rounds: 1 }, history: messages }, (e) => (messages = applyRunEvent(messages, e)), new AbortController().signal, async () => { throw new Error("no network"); }, { apps: store, local: runtime });
+  assert.equal(messages.flatMap((m) => m.added ?? []).length, 1);
+  assert.equal(calls, 2);
+  assert.match(messages[1].text, /Nice run/);
+});

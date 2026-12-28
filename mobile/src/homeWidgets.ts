@@ -1,7 +1,7 @@
 // Keeps the home-screen widgets in step with the apps, both ways.
 import { useEffect, useRef } from "react";
 import { AppState, Linking, PermissionsAndroid, Platform } from "react-native";
-import { readAppLink, remindersIn, storeOps, TODAY, todayApp, widgetApp, type DayEvent, type Reminder } from "@crewbit/shared";
+import { dayNotices, readAppLink, remindersIn, clockHere, storeOps, TODAY, todayApp, widgetApp, type DayEvent, type Reminder } from "@crewbit/shared";
 import { homeWidgets } from "../modules/home-widgets";
 import { appStore as store } from "./appStore";
 import { dayEvents } from "./dayEvents";
@@ -18,7 +18,7 @@ export function useHomeWidgets(loaded: boolean, nav: Nav) {
     const open = (url: string | null) => {
       const link = readAppLink(url);
       if (!link || (link.id !== TODAY && !store.list().some((a) => a.id === link.id))) return;
-      go.current("apps", { kind: "app", id: link.id, add: link.add });
+      go.current("apps", { kind: "app", id: link.id, add: link.add, plan: link.plan });
       if (link.talk || link.run) openTalk(link.id, link.run);
     };
     void store.ready.then(() => Linking.getInitialURL()).then(open);
@@ -34,6 +34,7 @@ export function useHomeWidgets(loaded: boolean, nav: Nav) {
 // One at a time, or a tap could be stored twice.
 let work: Promise<void> = store.ready;
 let syncing = false;
+store.events = dayEvents;
 
 /** Starts keeping widgets and apps in step, once for all windows. Resolves when what was tapped so far is stored. */
 export function syncHomeWidgets(): Promise<void> {
@@ -59,8 +60,11 @@ export function syncHomeWidgets(): Promise<void> {
     timer = undefined;
     const all = store.list().map((a) => widgetApp(a, store.dataOf(a.id)));
     // An iPhone's widget shows the first one until another is chosen; Android looks in the calendar by itself.
-    widgets.setApps(Platform.OS === "ios" ? [...all, todayApp(all, events)] : [todayApp(all), ...all]);
-    remind(store.list().flatMap((a) => remindersIn(a, store.dataOf(a.id).rows, Date.now())).sort((a, b) => a.at - b.at));
+    widgets.setApps(Platform.OS === "ios" ? [...all, todayApp(all, events, Date.now(), store.day)] : [todayApp(all, undefined, Date.now(), store.day), ...all]);
+    const tasks = store.list().flatMap((a) => remindersIn(a, store.dataOf(a.id).rows, Date.now()));
+    // An iPhone can't look again before it says something, so only what is soon.
+    const day = dayNotices(all, events ?? [], store.day, Date.now(), Platform.OS === "ios" ? 2 : 7, clockHere());
+    remind([...tasks, ...day].sort((a, b) => a.at - b.at));
   };
   let asked = false;
   let reminding = "";

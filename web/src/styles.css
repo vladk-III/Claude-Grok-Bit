@@ -581,6 +581,23 @@ a.btn { text-decoration: none; text-align: center; }
 .today-line.late .sub { color: var(--danger); }
 .today-line.done button > span:first-child { color: var(--muted); text-decoration: line-through; }
 
+.today { position: relative; }
+.today-gear { position: absolute; top: 10px; right: 10px; }
+.today-line .no-tick { width: 20px; }
+.plan-day { margin-top: 12px; }
+.step { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font: inherit; font-size: 1.25rem; color: var(--text); background: none; border: 0; border-radius: 10px; cursor: pointer; }
+.step:hover { background: var(--accent-soft); }
+.step.muted { color: var(--muted); }
+.day-settings { margin-top: 12px; }
+.day-settings label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.day-settings input[type="time"] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; }
+.day-settings input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent-fill); }
+.day-draft { margin-top: 12px; padding: 10px 14px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+.day-draft-head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
+.day-slot { display: flex; align-items: center; min-height: 52px; border-top: 1px solid var(--border); }
+.day-slot > div { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 6px 0; }
+.day-draft > .btn { margin-top: 10px; }
+
 /* Apps built by the agents */
 .app-idea { display: flex; gap: 8px; }
 .app-idea input { flex: 1; min-width: 0; font: inherit; font-size: 1rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }

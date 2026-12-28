@@ -231,10 +231,10 @@ export async function runRoutine(routine: Routine, data: RoutineData, deps: Rout
     const reader = members.find((a) => a.connectors?.some((c) => ["gmail", "texts", "messages"].includes(c))) ?? members[0];
     day = await planDay(
       members,
-      planning,
-      async (rules) => {
+      { ...planning, mayRead: home || !!reader.connectors?.includes("built") },
+      async (rules, request = "List what I have to do.") => {
         const agent: Agent = { ...reader, webSearch: false, scout: false, connectors: [], systemPrompt: rules };
-        const out = await ask([agent], { agentIds: [agent.id], mode: "relay", rounds: 1, noQuestions: true }, "List what I have to do.", "Planning your day");
+        const out = await ask([agent], { agentIds: [agent.id], mode: "relay", rounds: 1, noQuestions: true }, request, "Planning your day");
         const last = out[out.length - 1];
         if (!last?.text && last?.error) throw new Error(last.error);
         return last?.text ?? "";
@@ -290,6 +290,7 @@ export async function runRoutine(routine: Routine, data: RoutineData, deps: Rout
         agentName: writer.name,
         model: writer.model,
         ...(day?.added.length && { added: day.added }),
+        ...(day?.draft && { draft: day.draft }),
         text: [...(day ? [day.text] : []), ...(summary ? [`## Key points\n${summary}`] : []), ...sections].join("\n\n"),
         createdAt: now,
       },

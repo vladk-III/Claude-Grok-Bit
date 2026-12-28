@@ -5,7 +5,9 @@
 import { newId } from "../ids";
 import { canFilterBy, condition, conditions, filterFor, fits, SPAN, spansFor, type FieldFilter, type Filter, type Span } from "./filter";
 import { inTurn, isLate, remindersIn, todoOf, withNext, type Reminder } from "./todo";
-import { dayLines, taskLists, TODAY, type DayEvent, type DayLine } from "./today";
+import { dayExtras, extraRows, habitsOf, hasExtras } from "./also";
+import { dayNotices, moveOpen } from "./notices";
+import { dayLines, taskLists, TODAY, type DayEvent, type DayLine, type DayPrefs } from "./today";
 import { isAhead } from "./when";
 import { calcInputs, calcKey, calcResults, partOf, timerMs, timerRequests, timerState, type TimerStep, type TimerWidget } from "./live";
 import { coerce, fieldOf, isNumeric, localDate, widgetTitle, type AppField, type AppTable, type MiniApp, type Row, type Value, type Widget } from "./spec";
@@ -29,6 +31,8 @@ export interface WidgetApp {
   inside?: WidgetApp[];
   /** What the calendar has; Android puts it in just before drawing. */
   events?: DayEvent[];
+  /** What the day shows and what the phone says about it. */
+  day?: DayPrefs;
 }
 /** A change made on the home screen, waiting for the app to store it. */
 export interface WidgetOp {
@@ -244,10 +248,12 @@ export function widgetApp(app: MiniApp, data: AppData): WidgetApp {
   return out;
 }
 /** All lists of things to do as one widget. A month ahead, as Crewbit may stay closed for a while. */
-export function todayApp(all: WidgetApp[], events?: DayEvent[], now = Date.now()): WidgetApp {
+export function todayApp(all: WidgetApp[], events?: DayEvent[], now = Date.now(), day?: DayPrefs): WidgetApp {
   const today = localDate(new Date(now));
   const until = localDate(plus(new Date(now), 30));
-  const inside = taskLists(all).map((a) => ({
+  const lists = taskLists(all);
+  const others = day?.more ? all.filter((a) => !lists.includes(a) && hasExtras(a.app)) : [];
+  const inside = [...lists, ...others].map((a) => ({
     ...a,
     app: { ...a.app, widgets: [] },
     kept: {},
@@ -257,11 +263,11 @@ export function todayApp(all: WidgetApp[], events?: DayEvent[], now = Date.now()
       a.app.tables.map((t) => {
         const todo = todoOf(t);
         const soon = (r: Row) => ((day) => !!day && day <= until && (!r[todo!.tick.name] || day >= today))(String(r[todo!.due.name] ?? "").slice(0, 10));
-        return [t.name, todo ? (a.rows[t.name] ?? []).filter(soon).slice(0, 300) : []];
+        return [t.name, todo ? (a.rows[t.name] ?? []).filter(soon).slice(0, 300) : day?.more ? extraRows(a.app, t, a.rows[t.name] ?? [], now) : []];
       }),
     ),
   }));
-  return { app: { id: TODAY, name: "Today", currency: "", tables: [], widgets: [] }, rows: {}, kept: {}, older: {}, marks: marksHere(), ...(clockHere() && { h24: true }), ...(inside.some((a) => a.talk) && { talk: true }), inside, ...(events && { events }) };
+  return { app: { id: TODAY, name: "Today", currency: "", tables: [], widgets: [] }, rows: {}, kept: {}, older: {}, marks: marksHere(), ...(clockHere() && { h24: true }), ...(lists.some((a) => a.talk) && { talk: true }), inside, ...(day && { day }), ...(events && { events }) };
 }
 export const clockHere = () => !/[ap]\.?\s?m/i.test(new Date(2024, 0, 1, 21).toLocaleTimeString());
 function marksHere(): [string, string] {
@@ -290,11 +296,11 @@ export async function storeOps(store: MiniAppStore, ops: (WidgetOp | OldTap)[]):
 }
 
 /** crewbit://app/<id>, the address a widget opens; ?add=1 for a new entry, ?talk=1 to speak, ?run=<button> for a task. */
-export function readAppLink(url: string | null | undefined): { id: string; add: boolean; talk?: boolean; run?: string } | null {
+export function readAppLink(url: string | null | undefined): { id: string; add: boolean; talk?: boolean; run?: string; plan?: boolean } | null {
   const m = url?.match(/^crewbit:\/\/app\/([\w-]+)\/?(?:\?(.*))?$/);
   if (!m) return null;
   const run = m[2]?.match(/(?:^|&)run=([\w-]+)/)?.[1];
-  return { id: m[1], add: /(^|&)add=1/.test(m[2] ?? ""), ...(/(^|&)talk=1/.test(m[2] ?? "") && { talk: true }), ...(run && { run }) };
+  return { id: m[1], add: /(^|&)add=1/.test(m[2] ?? ""), ...(/(^|&)talk=1/.test(m[2] ?? "") && { talk: true }), ...(run && { run }), ...(/(^|&)plan=1/.test(m[2] ?? "") && { plan: true }) };
 }
 
 // ---- the widget's side -----------------------------------------------------------------
@@ -440,7 +446,9 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
     const lists = data.inside.map((a) => withOps(a, ops));
     const all = dayLines(lists, data.events ?? [], env.now);
     const now = new Date(env.now);
-    const first = lists[0];
+    const tasks = lists.filter((l) => l.app.tables.some((t) => todoOf(t)));
+    const first = tasks[0];
+    const extras = data.day?.more ? dayExtras(lists, env.now, (n, c) => formatNumber(n, data.marks, !Number.isInteger(n), c)) : [];
     const to = (l: { app: string; at: number }, act: string) => `in:${l.app}:${l.at}:${act}`;
     const add = first && to({ app: first.app.id, at: first.app.tables.findIndex((t) => todoOf(t)) }, "add");
     const dayName = (d: Date) => `${DAYS[d.getDay()]}, ${shortDate(d)}`;
@@ -448,7 +456,7 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
       ...(data.talk && (forms || env.width >= 200) ? [{ text: "Talk to your agent", act: "talk", icon: "mic" as const, look: "main" as const }] : []),
       ...(add ? [{ text: "Add a task", act: forms ? `sheet:${add}` : add, icon: "add" as const, look: "main" as const }] : []),
     ] });
-    if (!first && !all.length) {
+    if (!first && !all.length && !extras.length) {
       put({ part: "note", text: "Add a task list in Crewbit" });
       view.opens = true;
       return view;
@@ -462,9 +470,8 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
         ...(data.events ? [{ value: String(count((l) => l.group === "today" && !!l.event)), label: "Events" }] : []),
       ].slice(0, env.width >= 300 ? 3 : 2) });
     if (!all.some((l) => l.group !== "next") && room >= high.note) put({ part: "note", text: "Nothing more today" });
-    if (all.length && room >= high.row)
-      lines(
-        all.map(({ group, day, time, task, event }): Part => {
+    const soon = all.findIndex((l) => l.group === "next");
+    const day = all.map(({ group, day, time, task, event }): Part => {
           const date = group === "late" || group === "next" ? dayName(dateOf(day)!) : "";
           const value = small && date ? shortDate(dateOf(day)!) : event?.allDay ? "All day" : timeText(time, data.h24);
           if (event) return { part: "row", title: event.title, sub: small ? "" : [date, event.place].filter(Boolean).join(" · "), value, done: false };
@@ -472,15 +479,25 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
           return {
             part: "row",
             title: t.title,
-            sub: small ? "" : [date, t.priority, lists.length > 1 && t.appName].filter(Boolean).join(" · "),
+            sub: small ? "" : [date, t.priority, tasks.length > 1 && t.appName].filter(Boolean).join(" · "),
             value,
             done: group === "done",
             ...(group === "late" && { late: true }),
             act: (forms ? "sheet:" : "") + to(t, `row:${t.row.id}`),
             tick: { on: group === "done", act: to(t, `tick:${t.row.id}`) },
           };
-        }),
-      );
+        });
+    const also = extras.map((x): Part => ({
+      part: "row",
+      title: x.title,
+      sub: small ? "" : x.sub,
+      value: x.value,
+      done: !!x.done,
+      ...(x.kind === "habit" && { act: to(x, `habit:${x.title}`), tick: { on: !!x.done, act: to(x, `habit:${x.title}`) } }),
+    }));
+    // What else there is today comes before the next days.
+    day.splice(soon < 0 ? day.length : soon, 0, ...also);
+    if (day.length && room >= high.row) lines(day);
     return view;
   }
   const table = tableNow(data, place);
@@ -809,10 +826,22 @@ export function widgetForm(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
 }
 
 /** What this app has to remind of from then on. */
-export const widgetReminders = (given: WidgetApp, ops: WidgetOp[], from: number): Reminder[] => remindersIn(given.app, withOps(given, ops).rows, from);
+export const widgetReminders = (given: WidgetApp, ops: WidgetOp[], from: number): Reminder[] =>
+  given.inside ? (given.day ? dayNotices(given.inside.map((a) => withOps(a, ops)), given.events ?? [], given.day, from, 7, given.h24) : []) : remindersIn(given.app, withOps(given, ops).rows, from);
+/** Whether the calendar has to be looked at now and then for what comes up. */
+export const watchesCalendar = (given: WidgetApp) => !!given.inside && !!given.events && !!given.day?.events.on;
+
+const keyFor = (now: number, n: number) => `${String(now).padStart(15, "0")}-${String(n).padStart(5, "0")}${newId("op").slice(-6)}`;
 
 /** Carries out a tap. `ops` are the changes to store, after those there already. */
 export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace | null, act: Act, now: number): { place: WidgetPlace; ops: WidgetOp[] } {
+  // From a notification about the day: "remind:tomorrow:evening".
+  const move = given.inside && act.match(/^remind:(today|tomorrow):/);
+  if (move)
+    return {
+      place: placeNow(given, saved, now),
+      ops: moveOpen(given.inside!.map((a) => withOps(a, ops)), move[1] as "today" | "tomorrow", now).map(({ app, ...req }, i) => ({ key: keyFor(now, ops.length + i), app, req: { op: "update", ...req, at: now } })),
+    };
   if (given.inside) {
     const at = placeNow(given, saved, now);
     const open = at.sub && given.inside.find((a) => a.app.id === at.sub!.app);
@@ -825,7 +854,7 @@ export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlac
   const place: WidgetPlace = { ...placeNow(data, saved, now), at: now };
   const table = tableNow(data, place);
   const out: WidgetOp[] = [];
-  const store = (req: AppRequest) => out.push({ key: `${String(now).padStart(15, "0")}-${String(ops.length + out.length).padStart(5, "0")}${newId("op").slice(-6)}`, app: data.app.id, req: req.op === "update" ? { ...req, at: now } : req });
+  const store = (req: AppRequest) => out.push({ key: keyFor(now, ops.length + out.length), app: data.app.id, req: req.op === "update" ? { ...req, at: now } : req });
   const go = (next: Partial<WidgetPlace> = {}) => ({ place: { at: now, screen: "main" as const, ...(place.table && { table: place.table }), ...(place.filters && { filters: place.filters }), ...next }, ops: out });
   const stay = (next: Partial<WidgetPlace> = {}) => ({ place: { ...place, ...next }, ops: out });
   const colon = act.indexOf(":");
@@ -873,6 +902,16 @@ export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlac
   }
   if (!table) return edit();
   if (what === "put") return put();
+  // Done today, or not after all.
+  if (what === "habit") {
+    const habit = habitsOf(data.app, table);
+    if (!habit?.what.options!.includes(arg)) return stay();
+    const today = localDate(new Date(now));
+    const there = data.rows[table.name].filter((r) => r[habit.what.name] === arg && String(r[habit.day.name] ?? "").slice(0, 10) === today);
+    if (there.length) for (const r of there) store({ op: "remove", table: table.name, row: r.id });
+    else store({ op: "add", table: table.name, values: whole(table, { [habit.what.name]: arg, [habit.day.name]: today }), id: newId("row"), at: now });
+    return go();
+  }
 
   /** Puts a condition on a field in place of the one there, and goes back to the others unless told otherwise. */
   const only = (name: string, x: FieldFilter | null, next: Partial<WidgetPlace> = { screen: "filter" }) => {

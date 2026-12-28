@@ -159,7 +159,7 @@ export async function runNow(routine: Routine, data: RoutineData, dueAt: number)
     const report = await runRoutine(routine, data, {
       fetch: streamingFetch,
       runOptions: { tools, local: localRuntime, storage },
-      ...(routine.plan && { plan: { apps: appStore, events: await dayEvents().catch(() => undefined), tools, since: Math.max(before ?? 0, startedAt - (before ? 7 : 1) * 864e5) } }),
+      ...(routine.plan && { plan: { apps: appStore, events: await dayEvents().catch(() => undefined), tools, readyAt: dueAt, since: Math.max(before ?? 0, startedAt - (before ? 7 : 1) * 864e5) } }),
       signal: controller.signal,
       onStatus: task.status,
     });

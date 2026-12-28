@@ -35,6 +35,29 @@ export interface DayLine {
   task?: DayTask;
   event?: DayEvent;
 }
+/** How the user wants their day: its hours, and what the phone says by itself. */
+export interface DayPrefs {
+  /** When a planned day begins and ends. */
+  from: string;
+  to: string;
+  morning: { on: boolean; at: string };
+  late: { on: boolean; at: string };
+  evening: { on: boolean; at: string };
+  events: { on: boolean; minutes: number };
+  /** Habits, shopping and unpaid jobs in the day. */
+  more: boolean;
+}
+export const DAY_PREFS: DayPrefs = {
+  from: "08:00",
+  to: "20:00",
+  morning: { on: true, at: "08:00" },
+  late: { on: true, at: "10:00" },
+  evening: { on: true, at: "20:00" },
+  events: { on: true, minutes: 10 },
+  more: true,
+};
+
+
 type Lists = { app: Pick<MiniApp, "id" | "name" | "tables">; rows: Record<string, Row[]> };
 
 const clock = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;

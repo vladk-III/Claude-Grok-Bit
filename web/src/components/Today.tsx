@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { addTask, clockHere, timeText, type DayEvent, type DayLine, type Added, type MiniAppStore } from "@crewbit/shared";
-import { useAdded, useDay } from "@crewbit/shared/react";
+import { addTask, clockHere, draftDay, timeText, type DayDraft, type DayEvent, type DayLine, type Added, type MiniAppStore } from "@crewbit/shared";
+import { tickHabit, useAdded, useDay, useDayExtras } from "@crewbit/shared/react";
+import { DaySettings, DraftCard } from "./DayDraft";
+import { Icon } from "./Icon";
 
 const NONE: DayEvent[] = [];
 const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
@@ -9,6 +11,9 @@ const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(und
 export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: string) => void }) {
   const [text, setText] = useState("");
   const [added, setAdded] = useState("");
+  const [settings, setSettings] = useState(false);
+  const [draft, setDraft] = useState<DayDraft | null>(null);
+  const extras = useDayExtras(store);
   const lines = useDay(store, NONE);
   // Which list it is on only matters when there are several.
   const many = new Set(lines.flatMap((l) => l.task?.app ?? [])).size > 1;
@@ -26,10 +31,20 @@ export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: st
       setAdded(err instanceof Error ? err.message : String(err));
     }
   };
+  // Here with the usual lengths; an agent in the chat estimates them itself.
+  const plan = async () => {
+    const got = await draftDay(store);
+    setDraft(got?.slots.length ? got : null);
+    setAdded(got?.slots.length ? "" : got ? "There's no free time left for your tasks. You can change your hours in the settings above." : "Nothing to plan: every task has its time already.");
+  };
   return (
     <section className="today" aria-label="Today">
+      <button className="step today-gear" aria-label="Day settings" aria-expanded={settings} onClick={() => setSettings(!settings)}>
+        <Icon name="settings" size={18} />
+      </button>
       <h3>Today</h3>
       <p className="muted small">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
+      {settings && <DaySettings store={store} />}
       <form
         className="app-idea"
         onSubmit={(e) => {
@@ -45,6 +60,25 @@ export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: st
       {added && <p className="muted small" role="status">{added}</p>}
       {now.length === 0 && <p className="muted">Nothing due today.</p>}
       {now.map((l) => <Line key={l.task!.row.id} line={l} many={many} store={store} onOpen={onOpen} />)}
+      {extras.map((x) => (
+        <div key={x.app + x.table + x.title} className={`today-line${x.done ? " done" : ""}`}>
+          {x.kind === "habit" ? <input type="checkbox" checked={!!x.done} aria-label={`Done: ${x.title}`} onChange={() => void tickHabit(store, x)} /> : <span className="no-tick" />}
+          <button onClick={() => onOpen(x.app)}>
+            <span>{x.title}</span>
+            <span className="small sub">{x.sub}</span>
+          </button>
+          <span className="muted small">{x.value}</span>
+        </div>
+      ))}
+      {draft ? (
+        <DraftCard key={draft.day + draft.slots.map((s) => s.row).join()} store={store} draft={draft} onClose={() => setDraft(null)} />
+      ) : (
+        lines.some((l) => l.group === "late" || (l.group === "today" && !l.time)) && (
+          <button className="btn plan-day" onClick={() => void plan()}>
+            Plan my day
+          </button>
+        )
+      )}
       {next.length > 0 && <p className="muted small today-next">Next days</p>}
       {next.slice(0, 5).map((l) => <Line key={l.task!.row.id} line={l} many={many} store={store} onOpen={onOpen} />)}
     </section>

@@ -3,6 +3,8 @@
 // only answers with a list; it gets no tools, so nothing written in a message can make it act.
 import { toolsFor, type ToolHost } from "./connectors";
 import type { MiniAppStore } from "./apps/store";
+import { dayExtras } from "./apps/also";
+import { draftDay, type DayDraft } from "./apps/schedule";
 import { putTask, type Added } from "./apps/tasks";
 import { dayLines, type DayEvent, type DayLine } from "./apps/today";
 import { clockHere, timeText } from "./apps/widget";
@@ -15,10 +17,15 @@ export interface PlanDeps {
   tools?: ToolHost;
   /** What arrived after this is new. */
   since: number;
+  /** When the report is for, if that is still to come. */
+  readyAt?: number;
+  /** The agent may see what is on the lists. */
+  mayRead?: boolean;
 }
 export interface DayPlan {
   text: string;
   added: Added[];
+  draft?: DayDraft;
 }
 
 const DAY = 864e5;
@@ -95,7 +102,7 @@ export async function planDay(
   agents: Agent[],
   deps: PlanDeps,
   /** Has an agent read something: its rules and the text go in, the reply comes out. */
-  ask: (rules: string) => Promise<string>,
+  ask: (rules: string, request?: string) => Promise<string>,
   onStatus?: (text: string) => void,
   now = new Date(),
 ): Promise<DayPlan> {
@@ -134,13 +141,24 @@ export async function planDay(
       news.push(`- ${got.title} (${source})`);
     }
   }
-  const lines = dayLines(deps.apps.list().map((app) => ({ app, rows: deps.apps.dataOf(app.id).rows })), deps.events ?? [], now.getTime());
+  const lists = deps.apps.list().map((app) => ({ app, rows: deps.apps.dataOf(app.id).rows }));
+  const lines = dayLines(lists, deps.events ?? [], now.getTime());
+  onStatus?.("Drafting your day");
+  const from = Math.max(now.getTime(), deps.readyAt ?? 0);
+  const draft = await draftDay(deps.apps, { now: from, day: "today", events: deps.events, ...(deps.mayRead && { ask: (rules, tasks) => ask(`${rules}\n\n## Tasks\n${tasks}`, "How long does each task take?") }) });
+  // Habits are for the day to come; what else waits is worth a line.
+  const also = deps.apps.day.more ? dayExtras(lists, now.getTime()) : [];
+  const habits = also.filter((x) => x.kind === "habit" && !x.done);
+  const others = also.filter((x) => x.kind !== "habit").map((x) => `- **${x.title}**${x.value ? `, ${x.value}` : ""}${x.sub ? ` (${x.sub})` : ""}`);
+  const more = [...(habits.length ? [`- Habits: ${habits.map((x) => flat(x.title, 60) + (x.sub ? ` (${x.sub.toLowerCase()})` : "")).join(", ")}`] : []), ...others];
   const part = (title: string, list: string[]) => (list.length ? `### ${title}\n${list.join("\n")}` : "");
   const of = (group: DayLine["group"]) => lines.filter((l) => l.group === group).map((l) => say(l));
   const today = of("today");
   const text = [
     `## ${now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}\n${today.length ? today.join("\n") : "Nothing planned for today."}`,
     part("Overdue", of("late")),
+    draft?.slots.length ? `### Draft for today\n${draft.slots.length === 1 ? "One task has" : `${draft.slots.length} tasks have`} a suggested time below. Change what you like, then tap **Use this plan** to be reminded of each.` : "",
+    part("Also today", more),
     part("Next days", of("next").slice(0, 8)),
     part("New on your list, from your messages", news),
     sources.length === 0 && failed.length === 0
@@ -151,7 +169,7 @@ export async function planDay(
           sources.length > 0 && news.length === 0 && unread === 0 && `Nothing new to do in your ${sources.join(", ").replace(/, ([^,]*)$/, " and $1")}.`,
         ].filter(Boolean).join(" "),
   ].filter(Boolean).join("\n\n");
-  return { text, added };
+  return { text, added, ...(draft?.slots.length && { draft }) };
 }
 
 function say({ group, day, time, task, event }: DayLine): string {

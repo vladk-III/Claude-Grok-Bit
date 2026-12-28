@@ -28,8 +28,13 @@ const apps = [
   app("app_d", [{ name: "tasks", fields: [field("task", "text"), field("due", "date"), field("reminder", "time"), field("repeat", "choice", ["Daily", "Weekly", "Monthly"]), field("done", "yesno")] }], [{ kind: "total", table: "tasks", how: "count", when: "late" }, { kind: "list", table: "tasks" }],
     { tasks: Array.from({ length: 40 }, (_, i) => ({ id: `row_t${i}`, at: now - i, task: `Tâche ${i}`, due: `2026-0${3 + (i % 2)}-${10 + (i % 20)}`, reminder: i % 3 ? null : "09:30", repeat: ["Daily", "Weekly", "Monthly", null][i % 4], done: i % 5 === 0 })) }),
 ];
+const extras = [
+  app("app_e", [{ name: "log", fields: [field("habit", "choice", ["Lesen 📖", "Sport"]), field("date", "date")] }], [], { log: [{ id: "row_h1", at: now, habit: "Sport", date: "2026-03-27" }, { id: "row_h2", at: now, habit: "Sport", date: "2026-03-26" }] }),
+  app("app_f", [{ name: "jobs", fields: [field("client", "text"), field("price", "money"), field("date", "date"), field("paid", "yesno")] }], [], { jobs: [{ id: "row_j1", at: now, client: "Zoë", price: 1250.5, date: "2026-03-01", paid: false }] }),
+];
+const day = { from: "08:00", to: "20:00", morning: { on: true, at: "08:00" }, late: { on: true, at: "10:00" }, evening: { on: true, at: "20:00" }, events: { on: true, minutes: 10 }, more: true };
 // The day: the lists with things due, as todayApp gathers them, and a calendar.
-apps.push(JSON.stringify({ app: { id: "today", name: "Today", tables: [], widgets: [] }, rows: {}, kept: {}, older: {}, talk: true, buttons: [], marks: [".", ","], inside: [3].map((i) => JSON.parse(apps[i])), events: [{ title: "Frühstück 🥐", start: now + 36e5 * 12, end: now + 36e5 * 13, place: "Café" }, { title: "Feiertag", start: now - 23 * 36e5, end: now + 36e5, allDay: true }] }));
+apps.push(JSON.stringify({ app: { id: "today", name: "Today", tables: [], widgets: [] }, rows: {}, kept: {}, older: {}, talk: true, buttons: [], marks: [".", ","], day, inside: [apps[3], ...extras].map((a) => JSON.parse(a)), events: [{ title: "Frühstück 🥐", start: now + 36e5 * 12, end: now + 36e5 * 13, place: "Café" }, { title: "Feiertag", start: now - 23 * 36e5, end: now + 36e5, allDay: true }] }));
 const lines = [];
 const expected = [];
 const same = (text) => text.replace(/op_\w+|row_[a-z0-9]{9,}|(?<=\d{15}-\d{5})\w{6}/g, "#");

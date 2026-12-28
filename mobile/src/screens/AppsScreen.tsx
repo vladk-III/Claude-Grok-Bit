@@ -18,9 +18,12 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   // Counts requests to add an entry, so a second tap on a widget's + works too.
   const [adding, setAdding] = useState(0);
   const [idea, setIdea] = useState("");
+  /** Counts requests to draft the day, from a notification. */
+  const [planning, setPlanning] = useState(0);
   useEffect(() => {
     if (nav.intent?.kind === "app") {
       setOpenId(nav.intent.id);
+      if (nav.intent.plan) setPlanning((n) => n + 1);
       setAdding((n) => (nav.intent?.kind === "app" && nav.intent.add ? n + 1 : 0));
       nav.clearIntent();
     }
@@ -46,7 +49,7 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
-      <Today store={app.appStore} onOpen={setOpenId} />
+      <Today app={app} onOpen={setOpenId} planning={planning} />
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "600", marginTop: 10 }}>Apps</Text>
       <Text style={{ color: t.muted, lineHeight: 20 }}>Describe an app and your agents build it, with a place to store its data. Both stay on this device.</Text>
       <Input value={idea} onChangeText={setIdea} placeholder="An app that…" accessibilityLabel="What should the app do?" onSubmitEditing={buildIdea} returnKeyType="go" />
