@@ -121,8 +121,9 @@ shell("cmd statusbar expand-notifications")
 time.sleep(3)
 screenshot("evening")
 button = find(text="Move to tomorrow")
-if not button:  # folded up
-    tap(wait_for("the notification", lambda: find(text="1 task left today"), 10))
+if not button:  # folded up, as there is another one: the clock was moved on, so that one is still there
+    tap(wait_for("the arrow to unfold it", lambda: find(text="Expand"), 10))
+    time.sleep(2)
     button = find(text="Move to tomorrow")
 tap(button or wait_for("its button", lambda: find(text="Move to tomorrow"), 15))
 time.sleep(3)

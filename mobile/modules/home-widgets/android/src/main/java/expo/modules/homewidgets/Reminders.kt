@@ -84,6 +84,8 @@ object Reminders {
         .setContentIntent(link("crewbit://app/$app"))
     if (app == WidgetStore.TODAY) {
       // About the day as a whole: its own buttons, or none.
+      // Goes by itself once it is no use any more: a meeting that has begun, a morning that is over.
+      if (r.has("until")) note.setTimeoutAfter(r.getLong("until") + 15 * 60_000L - System.currentTimeMillis())
       note.setStyle(NotificationCompat.BigTextStyle().bigText(r.getString("text")))
       val buttons = r.optJSONArray("buttons")
       for (i in 0 until (buttons?.length() ?: 0)) {

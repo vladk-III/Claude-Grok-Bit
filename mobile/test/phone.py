@@ -34,6 +34,9 @@ def screenshot(name):
 
 def fail(problem):
     print("FAIL:", problem)
+    print("now", shell("date; uptime; pidof " + PKG + "; dumpsys package " + PKG + " | grep -E 'stopped=|lastUpdate'; dumpsys deviceidle get deep").strip())
+    alarms = shell("dumpsys alarm")
+    print("alarms:", len(alarms), "characters,", alarms.count(PKG), "times Crewbit")
     print(shell("dumpsys activity services " + PKG)[-2500:])
     print(shell("dumpsys alarm | grep -A6 -i " + PKG)[-2500:])
     print(shell("logcat -d -t 5000 | grep -iE 'crewbit|ReactNativeJS|AndroidRuntime|HeadlessJs|ForegroundService|Cluster|llama'")[-5000:])
