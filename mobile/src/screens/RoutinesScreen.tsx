@@ -6,7 +6,7 @@ import { llama } from "../../modules/llama-cluster";
 import { askForNotifications, runNow, runsInBackground, useTasks } from "../background";
 import type { Nav } from "../nav";
 import { storage } from "../runtime";
-import { RoutineWizard, TimeAndDays } from "../wizard/RoutineWizard";
+import { PlanSwitch, RoutineWizard, TimeAndDays } from "../wizard/RoutineWizard";
 import { Button, Chip, CreateCard, Field, Input, Row, useTheme } from "../ui";
 
 const when = (at: Date | number) => new Date(at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
@@ -32,9 +32,9 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
     <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Routines</Text>
       <Text style={{ color: t.muted }}>
-        Your agents look things up on their own and have one report ready at the time you pick.
+        Your agents plan your day or look things up on their own, and have one report ready at the time you pick.
       </Text>
-      <CreateCard title="New routine" subtitle="Like a morning report on the news and stocks you follow" onPress={() => setCreating(true)} />
+      <CreateCard title="New routine" subtitle="Like a plan for your day, or a morning report on the news" onPress={() => setCreating(true)} />
       {!runsInBackground && app.routines.length > 0 && (
         <Text style={{ color: t.muted, fontSize: 13 }}>This device can't start apps by itself, so routines run when you open Crewbit.</Text>
       )}
@@ -68,7 +68,7 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
               {next ? ` · next ${when(next)}` : ""}
             </Text>
             <Text style={{ color: t.muted, fontSize: 13 }} numberOfLines={2}>
-              {r.topics.join("  ·  ")}
+              {[...(r.plan ? ["Plan my day"] : []), ...r.topics].join("  ·  ")}
             </Text>
             {task ? (
               <Text style={{ color: t.accent, fontSize: 13 }}>{task.status}</Text>
@@ -110,7 +110,7 @@ function RoutineEditor({ app, initial, onDone }: { app: CrewbitState; initial: R
 
   const save = () => {
     const list = parseTopics(topics);
-    if (list.length === 0) return Alert.alert("What should it look up?", "Add at least one topic.");
+    if (list.length === 0 && !r.plan) return Alert.alert("What should it look up?", "Add at least one topic.");
     if (r.days.length === 0) return Alert.alert("Pick at least one day.");
     if (!app.crews.some((c) => c.id === r.crewId)) return Alert.alert("Pick who looks it up.");
     app.saveRoutine({ ...r, name: r.name.trim() || "Report", topics: list, updatedAt: Date.now() });
@@ -124,6 +124,7 @@ function RoutineEditor({ app, initial, onDone }: { app: CrewbitState; initial: R
       <Field label="Name">
         <Input value={r.name} onChangeText={(name) => setR({ ...r, name })} />
       </Field>
+      <PlanSwitch on={!!r.plan} onChange={(plan) => setR({ ...r, plan })} />
       <Field label="What to look up, one per line">
         <Input
           value={topics}

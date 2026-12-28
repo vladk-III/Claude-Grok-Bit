@@ -16,6 +16,7 @@ import { REVIEW_START, connectorOffer, connectorsFor, outlineOf, providerNeedsKe
 import { MAX_ATTACHED, type CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";
 import { requestCalendar, requestTexts } from "../connectors";
+import { AddedRows } from "./Today";
 import { Markdown } from "../Markdown";
 import type { Nav } from "../nav";
 import { newPictures, pendingPictures } from "../pictures";
@@ -489,7 +490,8 @@ function Bubble({
         ) : streaming && !message.error ? (
           <Progress key={message.status} t={t} text={message.status ?? "thinking"} />
         ) : null}
-        {madeApp ? (
+        {message.added ? <AddedRows store={app.appStore} added={message.added} onOpen={onOpenApp} /> : null}
+        {madeApp && !message.added ? (
           <Press onPress={() => onOpenApp(madeApp.id)} label={`Open ${madeApp.name}`} style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8, borderColor: t.border, backgroundColor: t.panel }]}>
             <Glyph icon={madeApp.icon} color={t.text} size={24} />
             <Text style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 16 }}>{madeApp.name}</Text>

@@ -22,6 +22,7 @@ import { NO_RUNTIME, type LocalRuntime } from "./local";
 import { afterEmptyThink, fitTurns, scoutTurn, sharedSourcesSince, type Generate } from "./scout";
 import { appAsk, appToolsFor, appToolTarget, performApp, runAppTool, tableText, type AppAccess } from "../apps/build";
 import type { MiniAppStore } from "../apps/store";
+import { addTask, taskSaid, type Added } from "../apps/tasks";
 import { missionAsk, missionRoles, readTime, runMission, savedMission, DEFAULT_HOURS } from "./mission";
 import { reviewTopic, unfinishedReview, writeReview, type Helper, type HelperRole, type ReviewStorage } from "./review";
 import { CLEARED_NOTE, Results } from "./trim";
@@ -606,6 +607,10 @@ async function agentTurn(
     msg.appId = appId;
     emit({ type: "app", turnId, appId });
   };
+  const onAdded = (entry: Added) => {
+    msg.added = [...(msg.added ?? []), entry];
+    emit({ type: "added", turnId, entry });
+  };
   const tools = stepwise ? [] : [...granted, ...(building?.tools ?? [])];
   const researchTools = stepwise ? granted.filter((t) => (RESEARCH_TOOL_NAMES as readonly string[]).includes(t.name)) : [];
   const context = { conversation: view.map((m) => m.text).join("\n") };
@@ -668,7 +673,7 @@ async function agentTurn(
     }
     try {
       const out = await untilStopped(
-        spec.connector === "built" && access ? runAppTool(spec.name, parsed.data, access, mayRead, onApp) : options.tools!.run(spec.name, parsed.data, context),
+        spec.connector === "built" && access ? runAppTool(spec.name, parsed.data, access, mayRead, onApp, onAdded) : options.tools!.run(spec.name, parsed.data, context),
         signal,
       );
       emit({ type: "tool", turnId, label, ok: true });
@@ -707,7 +712,7 @@ async function agentTurn(
       ? await stepwiseTurn(input, view, options, researchTools, personalTools, !agent.scout && sharedSourcesSince(view), context, (label, ok) =>
           emit({ type: "tool", turnId, label, ok }),
           { tools: actionTools, use: useTool },
-          access && { access, onApp, mayRead },
+          access && { access, onApp, onAdded, mayRead },
         )
       : provider.kind === "anthropic"
         ? await anthropicTurn(input)
@@ -742,7 +747,7 @@ async function stepwiseTurn(
   context: { conversation: string },
   onTool: (label: string, ok: boolean) => void,
   actions: { tools: ToolSpec[]; use(spec: ToolSpec, input: unknown): Promise<{ content: string; done: boolean; asked: boolean }> },
-  apps?: { access: AppAccess; onApp(id: string): void; mayRead: boolean },
+  apps?: { access: AppAccess; onApp(id: string): void; onAdded(entry: Added): void; mayRead: boolean },
 ): Promise<TurnResult> {
   const chat = view.filter((m) => m.text.trim()).map((m) => ({ role: m.role === "user" ? ("user" as const) : ("agent" as const), text: m.text }));
   // Asked to search while search is off: have the agent say how to turn it on.
@@ -785,6 +790,30 @@ async function stepwiseTurn(
     if (!parsed?.success) throw new Error(`Bad input for ${name}`);
     return clip(await untilStopped(options.tools!.run(name, parsed.data, context), input.signal));
   };
+
+  // "Remind me to call mom tomorrow at 3": straight onto the list, no model needed.
+  const task = apps && input.agent.id !== REVIEWER ? taskSaid([...chat].reverse().find((m) => m.role === "user")?.text ?? "") : null;
+  if (apps && task) {
+    const first = !apps.access.tasked;
+    apps.access.tasked = true;
+    const got = first ? await addTask(apps.access.store, task.text, true).catch((err: Error) => err) : null;
+    if (got instanceof Error && task.sure) {
+      input.onText(`I couldn't add that to your tasks. ${got.message}`);
+      return { stopReason: "end_turn", ...usage };
+    }
+    if (got && !(got instanceof Error)) {
+      if (!got.already) apps.onAdded({ app: got.app, table: got.table, row: got.row });
+      apps.onApp(got.app);
+      if (task.sure) {
+        input.onText(`${got.already ? "That's on your list already" : `Added to **${got.appName}**`}: **${got.title}**${got.already && got.detail ? `\n\n${got.detail.replace(/^/gm, "- ")}` : ""}`);
+        return { stopReason: "end_turn", ...usage };
+      }
+    }
+    if (!(got instanceof Error)) {
+      if (task.sure) research = false;
+      input = { ...input, system: `${input.system}\n\nWhat the user has to do is on their task list now; they see that. Don't repeat it. In one or two sentences, offer something that helps with it.` };
+    }
+  }
 
   // "Build me a spending tracker", "log 12 euros for lunch": the app builder does it with the model.
   if (apps && input.agent.id !== REVIEWER) {
@@ -976,8 +1005,8 @@ async function stepwiseTurn(
     };
   }
 
-  // The user's own data comes first: "did Mom text me?" isn't a web search.
-  const plan = options.tools && !action ? personalPlan(chat) ?? (aboutPicture ? null : await askForSource(chat, personalTools, generate, input)) : null;
+  // The user's own data comes first (something to do isn't a question about it): "did Mom text me?" isn't a web search.
+  const plan = options.tools && !action && !task ? personalPlan(chat) ?? (aboutPicture ? null : await askForSource(chat, personalTools, generate, input)) : null;
   if (plan) {
     const can = (s: PersonalSource) => personalTools.some((t) => SOURCE_CONNECTORS[s].includes(t.connector));
     const reachable = plan.sources.filter(can);

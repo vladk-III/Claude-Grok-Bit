@@ -8,6 +8,7 @@ import { DEFAULT_HOURS, LONGEST_MISSION } from "./engine/mission";
 import { withoutSources } from "./engine/intent";
 import { newId } from "./presets";
 import { staysHome } from "./memory";
+import { planDay, type DayPlan, type PlanDeps } from "./plan";
 import type { Agent, ChatMessage, Conversation, Crew, Memory, Provider, RunEvent, RunRequest } from "./types";
 
 export interface Routine {
@@ -15,6 +16,8 @@ export interface Routine {
   name: string;
   /** Each is looked up on its own, then all are combined. */
   topics: string[];
+  /** Starts with the user's day: tasks, calendar, and what is to do from new messages. */
+  plan?: boolean;
   crewId: string;
   /** When the report should be ready: minutes after midnight, local time. */
   minutes: number;
@@ -33,6 +36,8 @@ export interface RoutineRun {
   finishedAt?: number;
   attempts: number;
   conversationId?: string;
+  /** New messages up to here have been gone through for tasks. */
+  readTo?: number;
   /** How long the last complete run took. */
   durationMs?: number;
   error?: string;
@@ -128,6 +133,8 @@ export interface RoutineDeps {
   runOptions?: RunOptions;
   signal: AbortSignal;
   onStatus?(text: string): void;
+  /** What planning the day works with; only used when the routine does that. */
+  plan?: PlanDeps;
   /** Wait before trying failed topics again; the phone may just have woken up. */
   retryDelayMs?: number;
 }
@@ -164,7 +171,8 @@ export async function runRoutine(routine: Routine, data: RoutineData, deps: Rout
   const home = staysHome(everyone, data.providers, data.runMode === "server" ? data.server.url : undefined);
   const memories = home || data.memoryPrefs?.online ? data.memories : undefined;
   const topics = routine.topics.map((t) => t.trim()).filter(Boolean);
-  if (topics.length === 0) throw new Error("This routine has nothing to look up. Edit it and add a topic.");
+  const planning = routine.plan && deps.plan;
+  if (topics.length === 0 && !planning) throw new Error("This routine has nothing to look up. Edit it and add a topic.");
 
   const ask = async (agents: Agent[], runCrewAs: RunRequest["crew"], text: string, status: string): Promise<ChatMessage[]> => {
     const user: ChatMessage = { id: newId("msg"), role: "user", text, createdAt: Date.now() };
@@ -217,6 +225,24 @@ export async function runRoutine(routine: Routine, data: RoutineData, deps: Rout
     }
   };
 
+  let day: DayPlan | undefined;
+  if (planning) {
+    // The reader is one of those who may see messages. It gets no tools and nothing else to do.
+    const reader = members.find((a) => a.connectors?.some((c) => ["gmail", "texts", "messages"].includes(c))) ?? members[0];
+    day = await planDay(
+      members,
+      planning,
+      async (rules) => {
+        const agent: Agent = { ...reader, webSearch: false, scout: false, connectors: [], systemPrompt: rules };
+        const out = await ask([agent], { agentIds: [agent.id], mode: "relay", rounds: 1, noQuestions: true }, "List what I have to do.", "Planning your day");
+        const last = out[out.length - 1];
+        if (!last?.text && last?.error) throw new Error(last.error);
+        return last?.text ?? "";
+      },
+      deps.onStatus,
+    );
+  }
+
   const results: Awaited<ReturnType<typeof lookUp>>[] = [];
   for (const [i, topic] of topics.entries()) results.push(await lookUp(topic, i));
   if (results.some((r) => !r.complete)) {
@@ -228,7 +254,7 @@ export async function runRoutine(routine: Routine, data: RoutineData, deps: Rout
       if (again.text) results[i] = again;
     }
   }
-  if (results.every((r) => !r.text)) throw new Error(results.map((r) => r.error).find(Boolean) ?? "Nothing could be looked up.");
+  if (!day && results.every((r) => !r.text)) throw new Error(results.map((r) => r.error).find(Boolean) ?? "Nothing could be looked up.");
 
   // The model writes the key points; the findings and their links are added as they are.
   const found = topics.map((topic, i) => ({ topic, text: dropCitations(withoutSources(results[i].text)) })).filter((f) => f.text);
@@ -256,14 +282,15 @@ export async function runRoutine(routine: Routine, data: RoutineData, deps: Rout
     title: `${routine.name} · ${new Date(now).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`,
     crewId: crew.id,
     messages: [
-      { id: newId("msg"), role: "user", text: `${routine.name}:\n${topics.map((t) => `- ${t}`).join("\n")}`, createdAt: now },
+      { id: newId("msg"), role: "user", text: `${routine.name}:\n${[...(day ? ["Plan my day"] : []), ...topics].map((t) => `- ${t}`).join("\n")}`, createdAt: now },
       {
         id: newId("turn"),
         role: "agent",
         agentId: writer.id,
         agentName: writer.name,
         model: writer.model,
-        text: [...(summary ? [`## Key points\n${summary}`] : []), ...sections].join("\n\n"),
+        ...(day?.added.length && { added: day.added }),
+        text: [...(day ? [day.text] : []), ...(summary ? [`## Key points\n${summary}`] : []), ...sections].join("\n\n"),
         createdAt: now,
       },
     ],

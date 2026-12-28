@@ -28,6 +28,8 @@ const apps = [
   app("app_d", [{ name: "tasks", fields: [field("task", "text"), field("due", "date"), field("reminder", "time"), field("repeat", "choice", ["Daily", "Weekly", "Monthly"]), field("done", "yesno")] }], [{ kind: "total", table: "tasks", how: "count", when: "late" }, { kind: "list", table: "tasks" }],
     { tasks: Array.from({ length: 40 }, (_, i) => ({ id: `row_t${i}`, at: now - i, task: `Tâche ${i}`, due: `2026-0${3 + (i % 2)}-${10 + (i % 20)}`, reminder: i % 3 ? null : "09:30", repeat: ["Daily", "Weekly", "Monthly", null][i % 4], done: i % 5 === 0 })) }),
 ];
+// The day: the lists with things due, as todayApp gathers them, and a calendar.
+apps.push(JSON.stringify({ app: { id: "today", name: "Today", tables: [], widgets: [] }, rows: {}, kept: {}, older: {}, talk: true, buttons: [], marks: [".", ","], inside: [3].map((i) => JSON.parse(apps[i])), events: [{ title: "Frühstück 🥐", start: now + 36e5 * 12, end: now + 36e5 * 13, place: "Café" }, { title: "Feiertag", start: now - 23 * 36e5, end: now + 36e5, allDay: true }] }));
 const lines = [];
 const expected = [];
 const same = (text) => text.replace(/op_\w+|row_[a-z0-9]{9,}|(?<=\d{15}-\d{5})\w{6}/g, "#");

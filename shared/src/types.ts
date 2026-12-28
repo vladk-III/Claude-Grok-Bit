@@ -1,5 +1,7 @@
 // Types shared by the engine, the server, the web app and the mobile app.
 
+import type { Added } from "./apps/tasks";
+
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 /**
@@ -110,6 +112,8 @@ export interface ChatMessage {
   status?: string;
   /** An app it built or changed, to open from the chat. */
   appId?: string;
+  /** Entries it added to the user's apps, to take back from the chat. */
+  added?: Added[];
   /** It asked the user something it needs before the work starts (helper chains). */
   asks?: boolean;
   error?: string;
@@ -168,6 +172,7 @@ export type RunEvent =
   | { type: "search"; turnId: string; query: string }
   | { type: "tool"; turnId: string; label: string; ok: boolean }
   | { type: "app"; turnId: string; appId: string }
+  | { type: "added"; turnId: string; entry: Added }
   | { type: "asks"; turnId: string }
   /** What the pictures in a user message show; turnId is that message's id. */
   | { type: "seen"; turnId: string; text: string }

@@ -2,7 +2,7 @@
 // connected accounts (email, Google, other apps), and on Android texts and chat apps.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Calendar from "expo-calendar";
-import { endOf, eventsIn, startOf } from "./dayEvents";
+import { addEvent, calendarGranted, endOf, eventsIn, startOf } from "./dayEvents";
 import * as Crypto from "expo-crypto";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
@@ -124,13 +124,6 @@ async function filesTool(name: string, input: Record<string, unknown>): Promise<
 
 export async function requestCalendar(): Promise<boolean> {
   return (await Calendar.requestCalendarPermissions()).granted;
-}
-export async function calendarGranted(): Promise<boolean> {
-  try {
-    return (await Calendar.getCalendarPermissions()).granted;
-  } catch {
-    return false;
-  }
 }
 
 async function calendarTool(input: { start?: string; end?: string; query?: string; max?: number }): Promise<string> {
@@ -314,11 +307,13 @@ function personalHost(state: NativeConnectorState): ToolHost {
       if (state.chats) ready.add("messages");
       return [...ready];
     },
+    supports: (name) => (name === "calendar_add" ? state.calendar : (accountTools.supports?.(name) ?? true)),
     async run(name, input) {
       const i = input as never;
       if (name.startsWith("files_")) return filesTool(name, i);
       // The phone's own calendars already include the Google ones.
       if (name === "calendar_events" && state.calendar) return calendarTool(i);
+      if (name === "calendar_add") return addEvent(i);
       if (name === "texts_search") return textsTool(i);
       if (name === "messages_search") return messagesTool(i);
       return accountTools.run(name, input);

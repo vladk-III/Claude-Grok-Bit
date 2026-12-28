@@ -1,0 +1,85 @@
+"""The day over all lists, with the phone's calendar: in the app, and on the home screen with
+Crewbit closed. A task typed in one go, one ticked in the widget, and an event from the
+calendar that is there without the app running. No AI model is involved."""
+import datetime
+import sys
+import time
+
+from phone import *
+
+CALENDARS = "content://com.android.calendar/calendars"
+SYNC = "?caller_is_syncadapter=true\\&account_name=test\\&account_type=LOCAL"
+
+
+def tasks():
+    app = next((a for a in saved("crewbit:apps") or [] if a["name"] == "Task tracker"), None)
+    rows = ((saved(f"crewbit:app:{app['id']}") or {}).get("rows") or {}).get("tasks") if app else None
+    return sorted((r["task"], r["due"], bool(r.get("completed") or r.get("done"))) for r in rows or [])
+
+
+def calendar():
+    """A calendar of its own; returns its id."""
+    print(shell(f"content insert --uri {CALENDARS}{SYNC} --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:test --bind calendar_displayName:s:Test "
+                "--bind calendar_access_level:i:700 --bind ownerAccount:s:test --bind visible:i:1 --bind sync_events:i:1").strip())
+    found = re.search(r"_id=(\d+)", shell(f"content query --uri {CALENDARS} --projection _id"))
+    return found.group(1) if found else fail("no calendar on the emulator")
+
+
+def event(cal, title, start, end, all_day=False):
+    # Nothing with a space: it goes through the phone's shell.
+    print(shell(f"content insert --uri content://com.android.calendar/events --bind calendar_id:i:{cal} --bind title:s:{title} --bind dtstart:l:{start} --bind dtend:l:{end} "
+                f"--bind allDay:i:{int(all_day)} --bind eventTimezone:s:{'UTC' if all_day else 'America/New_York'}").strip())
+
+
+install(sys.argv[1])
+clean_home()
+close_app()
+save({"crewbit:apps": []})
+# West of Greenwich, where an all-day event read wrongly shows a day early.
+shell("settings put global auto_time 0; settings put global auto_time_zone 0; service call alarm 3 s16 America/New_York")
+today = datetime.date.fromisoformat(shell("date +%F").strip())
+shell(f"date {today:%m%d}1000{today:%Y}.00")
+noon = int(shell("date +%s").strip()) * 1000 + 2 * 3600_000
+print("  phone:", shell("date").strip())
+midnight = int(datetime.datetime(today.year, today.month, today.day, tzinfo=datetime.timezone.utc).timestamp() * 1000)
+cal = calendar()
+event(cal, "Lunch", noon, noon + 3600_000)
+event(cal, "Holiday", midnight, midnight + 86_400_000, True)
+
+launch()
+tap(wait_for("the apps button", lambda: find(text="Your apps"), 60))
+wait_for("the day, empty", lambda: find(text="Nothing due today."), 30)
+assert not find(text="Lunch"), "the calendar shows without having been allowed"
+tap(wait_for("the offer to show the calendar", lambda: find(text="Show my calendar here"), 10))
+tap(wait_for("Android asks", lambda: find(text="Allow"), 20))
+wait_for("the event", lambda: find(text="Lunch"), 30)
+assert find(text="Holiday"), "the all-day event isn't on its day"
+for said in ("call mom at 11pm", "water plants"):
+    tap(find(**{"class": "android.widget.EditText"}))
+    time.sleep(1)
+    shell("input text '" + said.replace(" ", "%s") + "'; input keyevent 66")
+    time.sleep(2)
+wait_for("both in the app's storage", lambda: tasks() == [("Call mom", str(today), False), ("Water plants", str(today), False)], 20)
+shell("input keyevent KEYCODE_BACK")
+time.sleep(1)
+screenshot("today-app")
+
+tap(wait_for("the widget button", lambda: find(text="Add Today to home screen"), 20))
+time.sleep(4)
+wait_for("the home screen asks", lambda: find(text="Cancel"), 20)
+tap(find(text="Add to home screen") or find(text="Add automatically") or find(text="Add") or fail("no button to place the widget"))
+time.sleep(3)
+shell("input keyevent KEYCODE_HOME")
+wait_for("the widget with the day", lambda: find(text="Tick Water plants") or find(text="Tick Call mom"), 30)
+screenshot("today-widget")
+close_app()
+ticked = "Call mom" if find(text="Tick Call mom") else "Water plants"
+tap(find(text=f"Tick {ticked}"))
+wait_for("it is ticked off", lambda: not find(text=f"Tick {ticked}"), 20)
+still_home()
+screenshot("today-ticked")
+
+launch()
+wait_for("it is ticked off in its list too", lambda: (ticked, str(today), True) in tasks(), 60)
+shell("service call alarm 3 s16 UTC; settings put global auto_time 1")
+print("PASS")

@@ -45,7 +45,7 @@ export const CONNECTORS: ConnectorInfo[] = [
     id: "calendar",
     name: "Calendar",
     icon: "📅",
-    description: "Read your events: the phone's calendars in the app, Google Calendar in the web app.",
+    description: "Read your events: the phone's calendars in the app, Google Calendar in the web app. On the phone, agents can add events too, after your OK.",
     platforms: ["web", "android", "ios"],
   },
   {
@@ -165,6 +165,20 @@ export const TOOL_SPECS = [
       max: z.number().int().min(1).max(100).optional().describe("Maximum events to return (default 50)"),
     }),
     label: (i) => `Checked calendar${i.query ? ` for "${i.query}"` : ""}`,
+  }),
+  spec({
+    name: "calendar_add",
+    connector: "calendar",
+    description: "Add an event to the user's calendar: something at a set time, like a meeting or an appointment. The user sees it and has to approve it, so don't ask separately. For things to do, use task_add if you have it.",
+    schema: z.object({
+      title: z.string().min(1).max(200),
+      start: z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/).describe("Local time as YYYY-MM-DDTHH:MM, or only YYYY-MM-DD for the whole day"),
+      end: z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/).optional().describe("Default: one hour later, or that one day"),
+      place: z.string().max(200).optional(),
+      notes: z.string().max(2000).optional(),
+    }),
+    label: (i) => `Added "${i.title}" to the calendar`,
+    confirm: (i) => ({ title: "Add this to your calendar?", detail: [i.title, eventTime(i.start, i.end), i.place, i.notes].filter(Boolean).join("\n") }),
   }),
   spec({
     name: "email_search",
@@ -490,6 +504,15 @@ export function resolveRange(start?: string, end?: string, now = new Date()): { 
   const to = end ? parse(end, true) : new Date(from.getTime() + 7 * 24 * 3600 * 1000);
   if (to < from) throw new Error("end is before start");
   return { from, to };
+}
+
+/** When an event is, for people: "Fri, Jan 2, 1:00 PM – 2:00 PM". */
+export function eventTime(start: string, end?: string): string {
+  const day = (s: string) => new Date(`${s.slice(0, 10)}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  const time = (s: string) => new Date(s).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (start.length <= 10) return `${day(start)}${end && end.slice(0, 10) > start ? ` – ${day(end)}` : ""}, all day`;
+  const until = end && end.length > 10 ? ` – ${end.slice(0, 10) === start.slice(0, 10) ? "" : `${day(end)}, `}${time(end)}` : "";
+  return `${day(start)}, ${time(start)}${until}`;
 }
 
 /** Local date-time without seconds, e.g. "Sat 2026-12-20 15:00", for tool results. */

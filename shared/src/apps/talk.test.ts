@@ -3,7 +3,8 @@ import { test } from "node:test";
 import type { GenerateRequest } from "../engine/scout";
 import { makeApp, localDate, type AppButton, type MiniApp } from "./spec";
 import { MiniAppStore } from "./store";
-import { helperFor, readEntries, runAppButton, spokenTitle, talkToApp, type TalkQuestion } from "./talk";
+import { helperFor, readEntries, runAppButton, talkToApp, type TalkQuestion } from "./talk";
+import { spokenTitle } from "./tasks";
 import { dateIn, numberIn } from "./when";
 
 const SAT = new Date(2026, 11, 26, 15, 0); // a Saturday

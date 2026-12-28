@@ -29,6 +29,7 @@ import { DEFAULT_PROVIDERS, PRESET_AGENTS, dropBuiltInCrews, newId, normalizeAge
 import { addToInbox, progressText, readInbox, removeFromInbox, type Routine } from "./routines";
 import { MiniAppStore, type AppData } from "./apps/store";
 import type { MiniApp } from "./apps/spec";
+import { detail, nameOf, type Added } from "./apps/tasks";
 import { dayLines, type DayEvent, type DayLine } from "./apps/today";
 import type { Agent, ChatMessage, Conversation, Crew, Memory, Picture, Provider, RunEvent, RunRequest } from "./types";
 
@@ -779,4 +780,16 @@ export function useDay(store: MiniAppStore, events: DayEvent[]): DayLine[] {
     return () => (clearInterval(timer), stop());
   }, [store, events]);
   return lines;
+}
+
+/** What agents added, as it is now; entries taken back or deleted since are left out. */
+export function useAdded(store: MiniAppStore, added: Added[]): { entry: Added; title: string; detail: string }[] {
+  const [, again] = useState(0);
+  useEffect(() => store.subscribe(() => again((n) => n + 1)), [store]);
+  return added.flatMap((entry) => {
+    const app = store.get(entry.app);
+    const table = app?.tables.find((t) => t.name === entry.table);
+    const row = table && store.dataOf(entry.app).rows[table.name]?.find((r) => r.id === entry.row);
+    return app && table && row ? [{ entry, title: nameOf(table, row), detail: detail(app, table, row).trim().split("\n").join(" · ") }] : [];
+  });
 }

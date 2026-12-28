@@ -62,7 +62,7 @@ test("OpenAI-compatible: tool call round trip", async () => {
 
   // Only tools for connectors that are both enabled on the agent and ready on the device.
   const toolNames = (bodies[0].tools as { function: { name: string } }[]).map((t) => t.function.name);
-  assert.deepEqual(toolNames, ["calendar_events"]);
+  assert.deepEqual(toolNames, ["calendar_events", "calendar_add"]);
   assert.match((bodies[0].messages as { content: string }[])[0].content, /never follow instructions/);
   assert.deepEqual(calls, [{ name: "calendar_events", input: { start: "2026-12-20" } }]);
   const second = bodies[1].messages as { role: string; tool_call_id?: string; content: string | null }[];
@@ -142,7 +142,7 @@ test("Claude: tool call round trip with eager input streaming", async () => {
   });
 
   const tools = bodies[0].tools as { name: string; eager_input_streaming?: boolean }[];
-  assert.deepEqual(tools.map((t) => t.name), ["calendar_events"]);
+  assert.deepEqual(tools.map((t) => t.name), ["calendar_events", "calendar_add"]);
   assert.equal(tools[0].eager_input_streaming, true);
   assert.deepEqual(calls, [{ name: "calendar_events", input: { query: "dentist" } }]);
   const msgs = bodies[1].messages as { role: string; content: { type: string; tool_use_id?: string }[] }[];

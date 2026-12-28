@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { addTask, clockHere, timeText, type DayEvent, type DayLine, type MiniAppStore } from "@crewbit/shared";
-import { useDay } from "@crewbit/shared/react";
+import { addTask, clockHere, timeText, type DayEvent, type DayLine, type Added, type MiniAppStore } from "@crewbit/shared";
+import { useAdded, useDay } from "@crewbit/shared/react";
 
 const NONE: DayEvent[] = [];
 const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
@@ -10,6 +10,8 @@ export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: st
   const [text, setText] = useState("");
   const [added, setAdded] = useState("");
   const lines = useDay(store, NONE);
+  // Which list it is on only matters when there are several.
+  const many = new Set(lines.flatMap((l) => l.task?.app ?? [])).size > 1;
   const now = lines.filter((l) => l.group !== "next");
   const next = lines.filter((l) => l.group === "next");
   const add = async () => {
@@ -18,7 +20,7 @@ export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: st
     setText("");
     try {
       const got = await addTask(store, said);
-      if (got) setAdded(`Added to ${got.app.name}: ${got.text.split("\n").join(" · ")}`);
+      if (got) setAdded(`Added “${got.title}” to ${got.appName}${got.detail ? `. ${got.detail.split("\n").join(" · ")}` : ""}`);
     } catch (err) {
       setText(said);
       setAdded(err instanceof Error ? err.message : String(err));
@@ -42,17 +44,17 @@ export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: st
       </form>
       {added && <p className="muted small" role="status">{added}</p>}
       {now.length === 0 && <p className="muted">Nothing due today.</p>}
-      {now.map((l) => <Line key={l.task!.row.id} line={l} store={store} onOpen={onOpen} />)}
+      {now.map((l) => <Line key={l.task!.row.id} line={l} many={many} store={store} onOpen={onOpen} />)}
       {next.length > 0 && <p className="muted small today-next">Next days</p>}
-      {next.slice(0, 5).map((l) => <Line key={l.task!.row.id} line={l} store={store} onOpen={onOpen} />)}
+      {next.slice(0, 5).map((l) => <Line key={l.task!.row.id} line={l} many={many} store={store} onOpen={onOpen} />)}
     </section>
   );
 }
 
-function Line({ line: { group, day, time, task }, store, onOpen }: { line: DayLine; store: MiniAppStore; onOpen: (app: string) => void }) {
+function Line({ line: { group, day, time, task }, many, store, onOpen }: { line: DayLine; many: boolean; store: MiniAppStore; onOpen: (app: string) => void }) {
   if (!task) return null;
   const done = group === "done";
-  const sub = [(group === "late" || group === "next") && dayName(day), task.priority, task.appName].filter(Boolean).join(" · ");
+  const sub = [(group === "late" || group === "next") && dayName(day), task.priority, many && task.appName].filter(Boolean).join(" · ");
   return (
     <div className={`today-line${done ? " done" : ""}${group === "late" ? " late" : ""}`}>
       <input type="checkbox" checked={done} aria-label={`Done: ${task.title}`} onChange={() => void store.handle(task.app, { op: "update", table: task.table, row: task.row.id, values: { [task.tick]: !done }, at: Date.now() })} />
@@ -61,6 +63,27 @@ function Line({ line: { group, day, time, task }, store, onOpen }: { line: DayLi
         <span className="small sub">{sub}</span>
       </button>
       <span className="muted small">{timeText(time, clockHere())}</span>
+    </div>
+  );
+}
+
+/** Under a message: what the agent put in the user's apps by itself, each with Undo. */
+export function AddedRows({ store, added, onOpen }: { store: MiniAppStore; added: Added[]; onOpen?: (app: string) => void }) {
+  const rows = useAdded(store, added);
+  if (rows.length === 0) return null;
+  return (
+    <div className="added-rows">
+      {rows.map(({ entry, title, detail }) => (
+        <div key={entry.row} className="today-line">
+          <button onClick={() => onOpen?.(entry.app)}>
+            <span>{title}</span>
+            <span className="small sub">{["Added by the agent", detail].filter(Boolean).join(" · ")}</span>
+          </button>
+          <button className="btn small-btn undo" aria-label={`Undo: ${title}`} onClick={() => void store.handle(entry.app, { op: "remove", table: entry.table, row: entry.row })}>
+            Undo
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

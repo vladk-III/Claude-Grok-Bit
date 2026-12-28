@@ -13,14 +13,14 @@ import { newId } from "../ids";
 import { staysHome } from "../memory";
 import type { Agent, ChatMessage, Memory, Provider, RunRequest } from "../types";
 import type { RoutineData } from "../routines";
-import { APP_IDEAS, appAsk, POLITE, readyApp, list, performApp, plain, readEntry, rowText, shortFor, tableText, type AppAccess, type AppAsk, type BuildDeps } from "./build";
+import { appAsk, POLITE, list, performApp, plain, readEntry, rowText, shortFor, tableText, type AppAccess, type AppAsk, type BuildDeps } from "./build";
 import { wantsDesign } from "./change";
 import { partOf } from "./live";
 import { clockOf, coerce, describeTable, isNumeric, localDate, type AppButton, type AppField, type AppTable, type MiniApp, type Row, type Value } from "./spec";
 import type { MiniAppStore } from "./store";
 import { clockHere, timeText } from "./widget";
 import { todoOf } from "./todo";
-import { taskLists } from "./today";
+import { addRow, cap, clearParts, detail, escaped, nameOf, sayValue, spokenTitle, tidy, titleLeft, titleOf } from "./tasks";
 import { dateIn, isAhead, numberIn, planIn, timeIn } from "./when";
 
 export interface TalkQuestion {
@@ -52,12 +52,8 @@ export const ENOUGH = "That's all";
 const CHANGE_APP = "Change the app";
 const MOST_QUESTIONS = 5;
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wordsOf = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const tickOf = (t: AppTable) => t.fields.find((f) => f.type === "yesno");
-const titleOf = (t: AppTable) => t.fields.find((f) => f.type === "text") ?? t.fields.find((f) => f.type === "long");
-const nameOf = (t: AppTable, r: Record<string, unknown>) => String(r[(titleOf(t) ?? t.fields.find((f) => r[f.name] != null && f.type !== "yesno") ?? t.fields[0]).name] ?? "").trim() || "it";
 
 const QUESTION = /\?\s*$|^(what|when|how|which|who|where)\b|^(is|are) (there|my|any|it|the)\b|^(do|did|have|has|should|can|will) (i|we)\b|^(show me|tell me|read me|list (me|my|all))\b/i;
 
@@ -152,69 +148,6 @@ function asEdit(said: string): string {
 
 // ---- adding ------------------------------------------------------------------------------
 
-const NOUN = "(?:task|item|entry|to-?do|reminder|note|thing|one|errand)s?";
-const STARTS = [
-  /^(?:please|hey|hi|ok(?:ay)?|so|um+|uh+|well)[,\s]+/i,
-  /^(?:can|could|would) you (?:please )?/i,
-  /^i(?:'d like| would like| want| need| have|'ve got| got| gotta)(?: you)? to /i,
-  /^i(?:'ll| will| must| should) (?:need to |have to )?/i,
-  /^(?:remind me|don'?t (?:let me )?forget|remember) (?:to|about) /i,
-  /^i (?:just )?(?:spent|paid)(?: (?:on|for))? (?:an? |the )?/i,
-  new RegExp(`^(?:add|create|make|new|put|log|record|save|enter|set|write)(?: down)?(?: me)?(?: an?| the| another| one| some)?(?: new)? ${NOUN}\\b(?:[:,]| (?:called|named|to|for|that says|saying|about))?\\s*`, "i"),
-  /^(?:add|create|new|log|write down|note down)(?: in)?[:\s]+/i,
-];
-/** "add milk to my shopping list" is about milk. */
-export function spokenTitle(said: string): string {
-  let text = said.replace(/\s*\b(?:to|on|onto|in|into) (?:my|the|our|this) (?:[\p{L}-]+ ){0,3}(?:list|app|tracker|log|tasks|to-?dos?|board|planner)\W*$/iu, "");
-  // Only with the list named: "put the kettle on" is something to do.
-  if (text !== said) text = text.replace(/^(?:put|enter|save|record|note) /i, "");
-  for (let before = ""; before !== text; ) {
-    before = text;
-    for (const re of STARTS) text = text.replace(re, "");
-  }
-  return tidy(text);
-}
-/** `cut`: words were taken out, so what led up to them goes too. */
-const tidy = (s: string, cut = false) => {
-  const t = s.replace(/\s+/g, " ").replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, "");
-  return cap(cut ? t.replace(/(?:,?\s+(?:and|by|on|for|at|due|it's|is|with))+$/i, "").trim() : t);
-};
-const titleLeft = (c: { values: object; rest: string }) => {
-  const cut = Object.keys(c.values).length > 0;
-  return tidy(cut ? spokenTitle(c.rest).replace(/^(?:on|for) (?:an? |the )?/i, "") : c.rest, cut);
-};
-
-/** What the words say outright: days, options named with their field, amounts of money. */
-function clearParts(said: string, t: AppTable, missing: AppField[]): { values: Record<string, Value>; rest: string } {
-  const values: Record<string, Value> = {};
-  let rest = said;
-  const plan = planIn(said, t);
-  // All of it or none: a time without its day would come up on the wrong one.
-  if (Object.keys(plan.values).length > 0 && Object.keys(plan.values).some((k) => missing.some((f) => f.name === k))) {
-    for (const f of missing) if (plan.values[f.name]) values[f.name] = plan.values[f.name];
-    rest = plan.rest;
-  }
-  for (const f of missing) {
-    if (values[f.name] !== undefined) continue;
-    if (f.type === "date" && !Object.keys(values).some((k) => t.fields.find((x) => x.name === k)?.type === "date")) {
-      const hit = dateIn(rest, isAhead(t, f));
-      if (hit) (values[f.name] = hit.date), (rest = hit.rest);
-    } else if (f.type === "choice") {
-      for (const o of [...f.options!].sort((a, b) => b.length - a.length)) {
-        const re = new RegExp(`(?:^|[\\s,]+)(?:(?:with|in|under|and|as|it's|a|the)\\s+)*(?:${escaped(f.name)}(?: is|:)?\\s+${escaped(o)}|${escaped(o)}\\s+${escaped(f.name)}|,\\s*${escaped(o)}(?=\\s*(?:,|$)))(?=$|[\\s,.!?])`, "iu");
-        if (!re.test(rest)) continue;
-        values[f.name] = o;
-        rest = rest.replace(re, " ");
-        break;
-      }
-    } else if (f.type === "money") {
-      const m = rest.match(/(?:^|\s)(?:for |at |costs? |about )?(?:[$€£¥₹]\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s?(?:[$€£¥₹]|dollars?|bucks|euros?|pounds?)|(\d+\.\d{2}))(?=$|[\s,.!?])/i);
-      if (m) (values[f.name] = numberIn(m[0])), (rest = rest.replace(m[0], " "));
-    }
-  }
-  return { values, rest: rest.replace(/\s+/g, " ").trim() };
-}
-
 async function addSpoken(app: MiniApp, said: string, deps: TalkDeps): Promise<TalkResult> {
   const { store } = deps;
   const lower = said.toLowerCase();
@@ -279,31 +212,8 @@ async function addSpoken(app: MiniApp, said: string, deps: TalkDeps): Promise<Ta
   return { text: `Added ${nameOf(t, now)}.${detail(app, t, now)}`, undo };
 }
 
-/** The list new tasks go to: the busiest one, or a task tracker made for it. */
-export async function taskList(store: MiniAppStore): Promise<MiniApp> {
-  await store.ready;
-  const there = taskLists(store.list().map((app) => ({ app, rows: store.dataOf(app.id).rows })))[0]?.app;
-  if (there) return there;
-  const made = readyApp(APP_IDEAS.find((x) => x.name === "Task tracker")!, store.list().map((a) => a.name));
-  await store.save(made);
-  return made;
-}
-/** Adds what was typed in one go, without asking anything: "call mom tomorrow at 3pm". For today when no day is named. */
-export async function addTask(store: MiniAppStore, said: string, to?: MiniApp): Promise<{ app: MiniApp; table: AppTable; row: Row; text: string } | null> {
-  const text = said.replace(/\s+/g, " ").trim().slice(0, 500);
-  if (!text) return null;
-  const app = to ?? (await taskList(store));
-  const t = app.tables.find((x) => todoOf(x));
-  const title = t && titleOf(t);
-  if (!t || !title) return null;
-  const clear = clearParts(spokenTitle(text), t, t.fields);
-  const row = await addRow(app, t, { [todoOf(t)!.due.name]: localDate(), ...clear.values, [title.name]: titleLeft(clear) || cap(text) }, store);
-  return { app, table: t, row, text: detail(app, t, row).trim() };
-}
-
 /** What someone logs without naming a day is about today; for something ahead, the day is asked. */
 const todayFor = (t: AppTable): Record<string, Value> => Object.fromEntries(t.fields.filter((f) => f.type === "date" && !isAhead(t, f)).map((f) => [f.name, localDate()]));
-const addRow = async (app: MiniApp, t: AppTable, values: Record<string, unknown>, store: MiniAppStore) => (await store.handle(app.id, { op: "add", table: t.name, values }))!;
 /** Lists show the newest first, so the last one goes in first: that keeps their order. */
 async function addRows(app: MiniApp, t: AppTable, all: Record<string, Value>[], store: MiniAppStore): Promise<Row[]> {
   const rows: Row[] = [];
@@ -315,20 +225,6 @@ const undoOf = (app: MiniApp, t: AppTable, rows: Row[], store: MiniAppStore) => 
   // One may have been deleted by hand meanwhile.
   for (const r of rows) await store.handle(app.id, { op: "remove", table: t.name, row: r.id }).catch(() => {});
 };
-function detail(app: MiniApp, t: AppTable, r: Row): string {
-  const rest = t.fields.filter((f) => f !== titleOf(t) && f.type !== "yesno" && r[f.name] !== null && r[f.name] !== undefined && r[f.name] !== "");
-  return rest.length ? `\n${rest.map((f) => `${cap(f.name)}: ${sayValue(app, f, r[f.name])}`).join("\n")}` : "";
-}
-function sayValue(app: MiniApp, f: AppField, v: Value): string {
-  if (f.type === "money") return `${app.currency ?? ""}${Number.isInteger(v) ? v : Number(v).toFixed(2)}`;
-  if (f.type === "time") return timeText(v, clockHere());
-  const m = f.type === "date" && String(v).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return String(v);
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const days = Math.round((d.getTime() - new Date(new Date().setHours(0, 0, 0, 0)).getTime()) / 86_400_000);
-  return days === 0 ? "today" : days === 1 ? "tomorrow" : days === -1 ? "yesterday" : `${"Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split(" ")[d.getDay()]}, ${"January February March April May June July August September October November December".split(" ")[d.getMonth()]} ${d.getDate()}`;
-}
-
 /** "Milk, eggs and bread" are three things. "Mac and cheese" may be one: that's asked. */
 async function severalIn(name: string, deps: TalkDeps): Promise<string[]> {
   if (!/,|\band\b|&/i.test(name)) return [];

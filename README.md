@@ -255,6 +255,28 @@ delete the data repository and connect a new one.
   services. Leave them off for agents that shouldn't.
 - The Android app is left out of Google's phone backup, so a new phone starts empty.
 
+## Your day
+
+**Apps** opens with **Today**: everything due from all your lists, what's overdue, and the next days.
+Type *"call mom tomorrow at 3pm"* or *"water plants every Monday"* and the day, time and repeat are read off
+your words. On the phone, **Show my calendar here** adds the events of your phone's calendars, and the widget
+icon puts Today on the home screen, where you tick, add and change tasks without opening Crewbit.
+
+- **Reminders and repeats.** A task with a time reminds you then, with **Done**, **In an hour** and
+  **Tomorrow** on the notification. A repeating task comes back when you tick it off. On Android this works with
+  Crewbit closed. An iPhone gets its reminders when Crewbit runs, without those buttons.
+- **Agents add tasks by themselves.** Say *"remind me to…"*, or mention that you have to do something on a
+  certain day, and it goes on your list. Each one shows under the message with **Undo**. On-device agents do this
+  without using the model, so it is instant.
+- **Appointments.** *"Put lunch with Sam on my calendar on Friday from 1 to 2pm"* adds an event to the phone's
+  calendar after your OK, if the agent may use the calendar.
+- **Plan my day.** A routine can start with your tasks and calendar. If an agent of its crew may read your email
+  or messages, it goes through what came in since the last report and puts what you have to do on your list, up
+  to eight things, each with who it came from and **Undo**. That agent only reads: it has no tools then, so
+  nothing written in a message can make it do anything else. The report is a chat like any other, so it is uploaded if you use GitHub sync.
+
+If you have no list yet, the first task makes one.
+
 ## Apps your agents build
 
 Ask for something like *"Build me a spending tracker with a monthly total"*, or open **Apps**
@@ -331,7 +353,7 @@ Where phones set limits:
 
 Agents don't only build apps, they work them: *"tick off milk"*, *"change lunch to 15"*, *"delete the
 last entry"*, *"start the timer"*, *"what's the tip on 80?"*. The app and its widget show the change.
-Deleting entries always waits for your OK. This works with small on-device models as well; there
+They add what you tell them without asking, with **Undo** under the message; deleting always waits for your OK. This works with small on-device models as well; there
 Crewbit finds the entry itself, and asks which one you mean if several fit.
 
 Agents on your own devices can use the data in your apps. An online agent can build apps, but
@@ -355,7 +377,7 @@ switch it on. The built-in **Sidekick** agent has them all on.
 | Text messages | Android app | Tap **Connect**, allow texts and contacts | find SMS by person, words and date |
 | WhatsApp, Messenger, Signal, Telegram, Google Messages chats… | Android app | Switch on notification access | find messages that arrived since you connected |
 | Email | Android app | Your address and an [app password](https://support.google.com/accounts/answer/185833) (Gmail, Yahoo, iCloud, Fastmail, most others) | search, read, and send after your OK |
-| Calendar | apps: the phone's calendars; web: Google | Tap **Connect** | list events |
+| Calendar | apps: the phone's calendars; web: Google | Tap **Connect** | list events; on the phone, add events after your OK |
 | Files | everywhere | Add documents (PDFs in the web app) | list, search and read |
 | Google: Gmail, Calendar, Drive, Docs, Sheets | everywhere | **Sign in with Google**, once this copy of Crewbit is [registered with Google](docs/google-sign-in.md); until then a private key of your own (below) | search and read; send email, create and edit Docs after your OK |
 | Other apps: Slack, Outlook, Notion, GitHub… | everywhere, cloud models only | [Composio](https://composio.dev) (free plan), Notion, GitHub, Zapier (phone app only) or any MCP address | whatever that service offers; changes after your OK |

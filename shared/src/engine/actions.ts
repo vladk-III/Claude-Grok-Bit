@@ -1,7 +1,8 @@
 // "Email Sam that I'm running late", "put that in a new Google Doc": for models that
 // can't call tools, the app works out what is asked, the model only writes the text,
 // and nothing is sent or changed before the user has seen exactly that and said yes.
-import type { ToolSpec } from "../connectors";
+import { eventTime, type ToolSpec } from "../connectors";
+import { eventSaid, type NewEvent } from "../apps/tasks";
 import { clipMiddle, keywords } from "./compact";
 import type { ChatLine } from "./intent";
 import { isPerson } from "./personal";
@@ -10,6 +11,7 @@ export type Action =
   | { kind: "email"; to: string; reply: boolean; sure: boolean }
   /** Change or send the draft shown before. */
   | { kind: "redraft"; to: string; subject: string; body: string; asIs: boolean; sure: boolean }
+  | { kind: "event"; event: NewEvent | "when"; sure: boolean }
   | { kind: "doc-create"; title?: string; sure: boolean }
   | { kind: "doc-append"; doc: string; text: string; sure: boolean }
   | { kind: "doc-replace"; doc: string; find: string; replace: string; sure: boolean };
@@ -40,6 +42,8 @@ export function actionIn(chat: ChatLine[]): Action | null {
   const message = last.text.trim().replace(POLITE, "");
   const before = chat.slice(0, chat.lastIndexOf(last));
 
+  const event = eventSaid(last.text);
+  if (event) return { kind: "event", event, sure: true };
   // Capitals tell where a name ends, so only the sentence's first letter is lowered.
   const lowered = message.replace(/^\p{Lu}(?=[\p{Ll}-])/u, (c) => c.toLowerCase());
   for (const [re, reply] of EMAIL_FORMS) {
@@ -75,10 +79,11 @@ export function actionIn(chat: ChatLine[]): Action | null {
 }
 
 /** The connector an action needs. */
-export const actionConnector = (a: Action) => (a.kind === "email" || a.kind === "redraft" ? ("gmail" as const) : ("drive" as const));
+export const actionConnector = (a: Action) => (a.kind === "event" ? ("calendar" as const) : a.kind === "email" || a.kind === "redraft" ? ("gmail" as const) : ("drive" as const));
 export const ACTION_TOOL: Record<Action["kind"], string> = {
   email: "email_send",
   redraft: "email_send",
+  event: "calendar_add",
   "doc-create": "docs_create",
   "doc-append": "docs_append",
   "doc-replace": "docs_replace",
@@ -116,6 +121,14 @@ export async function perform(action: Action, deps: ActionDeps): Promise<string>
   const lastAnswer = chat.filter((m) => m.role === "agent").pop()?.text.trim() ?? "";
   const refersBack = /\b(this|that|it|above|your (answer|reply|summary|list|table)|the (answer|summary|list|table|recipe|plan))\b/i.test(message) && lastAnswer !== "";
   const material = refersBack ? `\n\nWhat "this" or "that" refers to:\n${clipMiddle(lastAnswer, Math.floor(deps.room * 0.5))}` : "";
+
+  if (action.kind === "event") {
+    if (action.event === "when") return "On which day? Say it in one go, for example “Put lunch with Sam on my calendar on Friday at 1pm”.";
+    const { title, start, end } = action.event;
+    const r = await deps.act("calendar_add", action.event);
+    const what = `**${title}**, ${eventTime(start, end)}`;
+    return r.done ? `It's on your calendar: ${what}.` : r.asked ? `OK, I didn't add ${what}.` : r.content;
+  }
 
   if (action.kind === "email" || action.kind === "redraft") {
     let to: string | undefined;

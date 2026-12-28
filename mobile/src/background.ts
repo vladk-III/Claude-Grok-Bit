@@ -21,6 +21,8 @@ import {
 import { readSavedState, type RunWatcher } from "@crewbit/shared/react";
 import { backgroundAgents } from "../modules/background-agents";
 import { createNativeToolHost, readConnectorState } from "./connectors";
+import { appStore } from "./appStore";
+import { dayEvents } from "./dayEvents";
 import { localRuntime, storage, streamingFetch } from "./runtime";
 
 /** True where agents carry on with the phone locked and routines start by themselves. */
@@ -140,6 +142,9 @@ export async function runNow(routine: Routine, data: RoutineData, dueAt: number)
   const task = begin(routine.name, () => controller.abort(), routine.id);
   const startedAt = Date.now();
   try {
+    // What came in since the last report that was finished.
+    const last = (await readRuns(storage))[routine.id];
+    const before = last?.conversationId ? last.readTo : undefined;
     await patchRun(storage, routine.id, (r) => ({
       ...r,
       dueAt,
@@ -148,15 +153,17 @@ export async function runNow(routine: Routine, data: RoutineData, dueAt: number)
       error: undefined,
       attempts: r?.dueAt === dueAt ? r.attempts + 1 : 1,
     }));
+    const tools = createNativeToolHost(await readConnectorState());
     const report = await runRoutine(routine, data, {
       fetch: streamingFetch,
-      runOptions: { tools: createNativeToolHost(await readConnectorState()), local: localRuntime, storage },
+      runOptions: { tools, local: localRuntime, storage },
+      ...(routine.plan && { plan: { apps: appStore, events: await dayEvents().catch(() => undefined), tools, since: Math.max(before ?? 0, startedAt - (before ? 7 : 1) * 864e5) } }),
       signal: controller.signal,
       onStatus: task.status,
     });
     await addToInbox(storage, report);
     const finishedAt = Date.now();
-    await patchRun(storage, routine.id, (r) => ({ ...r!, finishedAt, durationMs: finishedAt - startedAt, conversationId: report.id }));
+    await patchRun(storage, routine.id, (r) => ({ ...r!, finishedAt, durationMs: finishedAt - startedAt, conversationId: report.id, ...(routine.plan && { readTo: startedAt }) }));
     onReport?.();
     // Early reports wait for their time, so nobody is woken before it.
     if (AppState.currentState !== "active" || dueAt > finishedAt) {

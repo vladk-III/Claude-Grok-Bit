@@ -1,6 +1,6 @@
 // Guided "new routine" flow: what → when → who → phone → review.
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Switch, Text, View } from "react-native";
 import {
   EVERY_DAY,
   ROUTINE_STEPS,
@@ -60,6 +60,20 @@ export function TimeAndDays({ r, onChange }: { r: Routine; onChange: (r: Routine
   );
 }
 
+/** Has the report start with the user's own day. */
+export function PlanSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, marginBottom: 12, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: t.text, fontSize: 16, fontWeight: "600" }}>Plan my day</Text>
+        <Text style={{ color: t.muted, fontSize: 13 }}>Your tasks and calendar, and things to do found in new email and messages, put on your list. You can undo each one.</Text>
+      </View>
+      <Switch value={on} onValueChange={onChange} trackColor={{ true: t.accentFill }} accessibilityLabel="Plan my day" />
+    </View>
+  );
+}
+
 export function RoutineWizard({ app, onDone }: { app: CrewbitState; onDone: () => void }) {
   const t = useTheme();
   const [r, setR] = useState<Routine>(() => newRoutine(""));
@@ -93,6 +107,8 @@ export function RoutineWizard({ app, onDone }: { app: CrewbitState; onDone: () =
       case "topics":
         return (
           <>
+            <PlanSwitch on={!!r.plan} onChange={(plan) => setR({ ...r, plan })} />
+            <Text style={{ color: t.muted, fontSize: 13 }}>What to look up as well, or instead:</Text>
             <Input value={text} onChangeText={setTopics} multiline placeholder={"One per line, for example:\nLatest AI news\nWeather in my city today"} />
             <Text style={{ color: t.muted, fontSize: 13 }}>Tap to add:</Text>
             <Row>
@@ -168,6 +184,7 @@ export function RoutineWizard({ app, onDone }: { app: CrewbitState; onDone: () =
                 {describeDays(r.days)}, ready by {clockTime(r.minutes)}
               </IconText>
               <IconText icon="👥" style={{ color: t.text }}>{crew?.name}</IconText>
+              {r.plan ? <IconText icon="✅" style={{ color: t.text }}>Plan my day</IconText> : null}
               {r.topics.map((x, i) => (
                 <IconText key={i} icon="🔎" style={{ color: t.text }}>
                   {x}

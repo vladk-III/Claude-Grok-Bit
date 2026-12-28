@@ -3,6 +3,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { outlineOf, type Agent, type ChatMessage, type MiniApp } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
+import { AddedRows } from "./Today";
 import { Icon, tint, Glyph } from "./Icon";
 import { PictureView } from "./Pictures";
 
@@ -92,7 +93,8 @@ export function MessageBubble({
           streaming && !message.error && <div className="muted small">{message.status ?? "thinking"}…</div>
         )}
         {message.error && <div className="msg-error"><Glyph icon="⚠️" /> {message.error}</div>}
-        {madeApp && (
+        {message.added && <AddedRows store={app.appStore} added={message.added} onOpen={onOpenApp} />}
+        {madeApp && !message.added && (
           <button className="app-card" onClick={() => onOpenApp?.(madeApp.id)}>
             <span className="app-icon"><Glyph icon={madeApp.icon} /></span>
             <strong>{madeApp.name}</strong>

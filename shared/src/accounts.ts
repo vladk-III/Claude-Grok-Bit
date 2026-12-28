@@ -79,6 +79,8 @@ export function accountsHost(accounts: Accounts, fetchImpl: FetchLike, connect?:
       return ready;
     },
     supports(tool) {
+      // Google sign-in here only allows reading the calendar.
+      if (tool === "calendar_add") return false;
       if (tool.startsWith("docs_")) return googleCan(accounts.get().google, "docs");
       if (tool !== "email_send") return true;
       const mail = byMail();

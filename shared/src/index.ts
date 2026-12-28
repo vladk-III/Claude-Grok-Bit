@@ -34,4 +34,6 @@ export { dayLines, taskLists, TODAY, type DayEvent, type DayLine, type DayTask }
 export { canTalk, clockHere, readAppLink, storeOps, timeText, todayApp, widgetApp, type WidgetApp, type WidgetOp } from "./apps/widget";
 export { answerPage, appPage, type PageColors, type PageReply } from "./apps/page";
 export { APP_IDEAS, buildRequest, readyApp } from "./apps/build";
-export { buttonIdeas, helperDeps, helperFor, addTask, helpsAtHome, runAppButton, taskList, SKIP, talkToApp, type TalkDeps, type TalkQuestion, type TalkResult } from "./apps/talk";
+export { buttonIdeas, helperDeps, helperFor, helpsAtHome, runAppButton, SKIP, talkToApp, type TalkDeps, type TalkQuestion, type TalkResult } from "./apps/talk";
+export { addTask, eventSaid, putTask, taskList, taskSaid, type Added, type NewTask, type TaskAdded } from "./apps/tasks";
+export { planDay, readTasks, type PlanDeps } from "./plan";

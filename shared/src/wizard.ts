@@ -291,7 +291,7 @@ export function parseTopics(text: string): string[] {
 export function routineStepIssue(step: string, r: Routine, crews: Crew[]): string | null {
   switch (step) {
     case "topics":
-      if (r.topics.length === 0) return "Add at least one topic to continue.";
+      if (r.topics.length === 0 && !r.plan) return "Add at least one topic to continue.";
       if (r.topics.some((x) => x.endsWith("…"))) return "Fill in the part marked … to continue.";
       return null;
     case "time":

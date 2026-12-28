@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { APP_IDEAS, readyApp } from "./build";
 import { makeApp, type Row } from "./spec";
 import { MiniAppStore } from "./store";
-import { addTask } from "./talk";
+import { addTask, type TaskAdded } from "./tasks";
 import { dayLines, taskLists } from "./today";
 import { pressWidget, storeOps, todayApp, widgetApp, widgetForm, widgetView, type WidgetEnv, type WidgetOp, type WidgetPlace } from "./widget";
 
@@ -113,10 +113,11 @@ test("typed in one go", async () => {
   const m = new Map<string, string>();
   const store = new MiniAppStore({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) });
   const got = await addTask(store, "remind me to call mom at 3pm every monday");
-  assert.equal(got!.app.name, "Task tracker");
-  assert.deepEqual([got!.row.task, got!.row.reminder, got!.row.repeat], ["Call mom", "15:00", "Weekly"]);
+  assert.equal(got!.appName, "Task tracker");
+  const row = (x: TaskAdded | null) => store.dataOf(x!.app).rows[x!.table].find((r) => r.id === x!.row)!;
+  assert.deepEqual([row(got).task, row(got).reminder, row(got).repeat], ["Call mom", "15:00", "Weekly"]);
   const plain = await addTask(store, "buy milk");
-  assert.equal(plain!.row.task, "Buy milk");
-  assert.ok(plain!.row.due);
+  assert.equal(row(plain).task, "Buy milk");
+  assert.ok(row(plain).due);
   assert.equal(await addTask(store, "  "), null);
 });

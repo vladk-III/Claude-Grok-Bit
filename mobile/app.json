@@ -28,9 +28,6 @@
         "android.permission.READ_CONTACTS",
         "android.permission.READ_CALENDAR"
       ],
-      "blockedPermissions": [
-        "android.permission.WRITE_CALENDAR"
-      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0b0d12"
@@ -43,7 +40,7 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "Agents you allow can read your calendar to answer questions about your schedule."
+          "calendarPermission": "Crewbit shows your day, and agents you allow can answer questions about your schedule and add events you approve."
         }
       ],
       [
