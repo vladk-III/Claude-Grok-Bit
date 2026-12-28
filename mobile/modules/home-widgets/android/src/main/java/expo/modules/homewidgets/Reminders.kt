@@ -40,13 +40,18 @@ object Reminders {
     // An alarm that should have gone off already, for instance while the phone was off.
     val waiting = prefs(context).getLong("next", 0)
     val from = if (waiting in 1..now) maxOf(waiting - 1, now - DAY) else now
-    val (all, look) = WidgetStore.reminders(context, from)
+    // Back an hour: an event may be added when the time to announce it has already passed.
+    val (found, look) = WidgetStore.reminders(context, minOf(from, now - 3600_000L))
+    fun isEvent(r: JSONObject) = r.getString("app") == WidgetStore.TODAY && r.getString("row").startsWith("event_")
+    val known = prefs(context).getStringSet("events", null)
+    val all = found.filter { it.getLong("at") > from || (isEvent(it) && known != null && it.getString("row") !in known) }
     all.filter { it.getLong("at") <= now && it.optLong("until", now) >= now }.forEach { show(context, it) }
     val next = all.map { it.getLong("at") }.filter { it > now }.minOrNull()
-    prefs(context).edit().putLong("next", next ?: 0).commit()
+    prefs(context).edit().putLong("next", next ?: 0).putStringSet("events", found.filter(::isEvent).map { it.getString("row") }.toSet()).commit()
+    CalendarWatch.start(context)
 
     val alarms = context.getSystemService(AlarmManager::class.java) ?: return
-    // New events in the calendar don't tell Crewbit: it looks again now and then, when the phone is awake anyway.
+    // Android tells of every change in the calendar (CalendarWatch); this is only in case it ever doesn't.
     val again = PendingIntent.getBroadcast(context, 1, Intent(context, ReminderReceiver::class.java).setAction(LOOK), FIXED)
     if (look) alarms.set(AlarmManager.RTC, now + 30 * 60_000L, again) else alarms.cancel(again)
     val ring = PendingIntent.getBroadcast(context, 0, Intent(context, ReminderReceiver::class.java).setAction(RING), FIXED)

@@ -7,6 +7,7 @@ import { requestCalendar } from "../connectors";
 import { dayEvents } from "../dayEvents";
 import { localRuntime, storage, streamingFetch } from "../runtime";
 import { Button, IconButton, Input, Press, styles, useTheme } from "../ui";
+import { canReadPictures, pickScreenshot } from "../Screen";
 import { DaySettings, DraftCard } from "./DayDraft";
 
 const NONE: DayEvent[] = [];
@@ -30,7 +31,12 @@ export function Today({ app, onOpen, planning }: { app: CrewbitState; onOpen: (a
   useEffect(() => {
     look();
     const sub = AppState.addEventListener("change", (s) => s === "active" && look());
-    return () => sub.remove();
+    // Also while Crewbit is open: Android tells when the calendar changes.
+    const changed = homeWidgets?.onTap(look);
+    return () => {
+      sub.remove();
+      changed?.remove();
+    };
   }, [look]);
 
   const add = async () => {
@@ -96,6 +102,7 @@ export function Today({ app, onOpen, planning }: { app: CrewbitState; onOpen: (a
           <Text style={{ color: t.text, fontSize: 20, fontWeight: "600" }}>Today</Text>
           <Text style={{ color: t.muted, fontSize: 13 }}>{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</Text>
         </View>
+        {canReadPictures ? <IconButton name="picture" label="Add from a screenshot" onPress={() => void pickScreenshot().catch((err) => setAdded(err instanceof Error ? err.message : String(err)))} /> : null}
         <IconButton name="settings" label="Day settings" onPress={() => setSettings(!settings)} />
         {homeWidgets ? <IconButton name="widget" label="Add Today to home screen" onPress={pin} /> : null}
       </View>

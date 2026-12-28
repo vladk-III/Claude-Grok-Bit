@@ -26,6 +26,19 @@
         <action android:name="android.intent.action.TIMEZONE_CHANGED" />
       </intent-filter>
     </receiver>
+    <!-- The calendar changed: told by the calendar itself, and by a job in case that doesn't come through. -->
+    <receiver
+      android:name=".CalendarReceiver"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.PROVIDER_CHANGED" />
+        <data android:scheme="content" android:host="com.android.calendar" />
+      </intent-filter>
+    </receiver>
+    <service
+      android:name=".CalendarJob"
+      android:exported="true"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
     <!-- Opened by the home screen to pick which app a widget shows. -->
     <activity
       android:name=".PickAppActivity"
@@ -55,5 +68,22 @@
       android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize"
       android:windowSoftInputMode="adjustResize"
       android:theme="@style/CrewbitTalk" />
+    <!-- In the phone's share list, for screenshots and text. -->
+    <activity
+      android:name=".ScreenActivity"
+      android:exported="true"
+      android:label="@string/crewbit_share_name"
+      android:excludeFromRecents="true"
+      android:taskAffinity=""
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize"
+      android:windowSoftInputMode="adjustResize"
+      android:theme="@style/CrewbitTalk">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
+    </activity>
   </application>
 </manifest>

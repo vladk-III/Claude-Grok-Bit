@@ -35,9 +35,11 @@ export { canTalk, clockHere, readAppLink, storeOps, timeText, todayApp, widgetAp
 export { answerPage, appPage, type PageColors, type PageReply } from "./apps/page";
 export { APP_IDEAS, buildRequest, readyApp } from "./apps/build";
 export { buttonIdeas, helperDeps, helperFor, helpsAtHome, runAppButton, SKIP, talkToApp, type TalkDeps, type TalkQuestion, type TalkResult } from "./apps/talk";
+export type { NewEvent } from "./apps/tasks";
 export { addTask, eventSaid, putTask, taskList, taskSaid, type Added, type NewTask, type TaskAdded } from "./apps/tasks";
 export { dayExtras, type Extra } from "./apps/also";
 export { dayNotices, moveOpen, openTasks } from "./apps/notices";
 export { acceptDraft, clockAt, draftDay, draftNow, draftText, planAsked, undoDraft, type DayDraft, type DraftSlot } from "./apps/schedule";
 export { logSaid } from "./apps/log";
+export { readScreen, type ScreenFound } from "./screen";
 export { planDay, readTasks, type PlanDeps } from "./plan";

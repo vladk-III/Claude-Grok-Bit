@@ -97,6 +97,19 @@ wait_for("it is ticked off", lambda: not find(text=f"Tick {ticked}"), 20)
 still_home()
 screenshot("today-ticked")
 
+# Events added now, with Crewbit closed: in the widget at once, and one that begins in five
+# minutes is announced although its ten minutes are partly gone.
+assert not shell(f"pidof {PKG}").strip() or not find(text="Dentist")
+for title, ahead in (("Dentist", 6 * 3600), ("Standup", 300)):
+    begin = int(shell("date +%s").strip()) + ahead
+    before = time.time()
+    event(cal, title, begin * 1000, (begin + 1800) * 1000)
+    wait_for(f"{title} in the widget", lambda: find(text=title), 45)
+    print(f"  {title}: shown {time.time() - before:.0f}s after it was added", flush=True)
+wait_for("the event is announced", lambda: "Standup" in shell("dumpsys notification --noredact"), 20)
+screenshot("calendar-change")
+print("  waiting for changes:", "CalendarJob" in shell("dumpsys jobscheduler " + PKG))
+
 launch()
 wait_for("it is ticked off in its list too", lambda: (ticked, str(today), True) in tasks(), 60)
 

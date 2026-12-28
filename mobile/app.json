@@ -84,7 +84,8 @@
       ],
       "./plugins/with-llama-packaging",
       "./plugins/with-widget-engine",
-      "./plugins/with-ios-widget"
+      "./plugins/with-ios-widget",
+      "./plugins/with-quiet-reader"
     ],
     "icon": "./assets/icon.png"
   }

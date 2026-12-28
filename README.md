@@ -283,8 +283,14 @@ icon puts Today on the home screen, where you tick, add and change tasks without
 - **Notifications about the day.** Tasks without a time in the morning (with **Plan my day**), overdue ones
   (**Move to today**), calendar events 10 minutes ahead, and in the evening what is left (**Move to tomorrow**).
   Each has its own switch and time under the settings icon in Today, where you also set when your day begins and ends.
-  On Android they come with Crewbit closed; a new calendar event can take half an hour to be noticed. An iPhone knows
+  On Android they come with Crewbit closed, and Android wakes Crewbit as soon as your calendar changes. An iPhone knows
   only what was there when Crewbit last ran, two days ahead, and has no buttons on them.
+- **From a screenshot.** On Android, take one, tap **Share** and pick **Add to Crewbit**: a box opens over the app you're in.
+  The text is read on the phone, an agent picks out what matters, and it goes on your task list or into the
+  app it fits, such as a receipt into spending or a recipe into shopping. Each entry has **Undo**; appointments go into
+  your calendar once you tap **Add to calendar**. Shared text works too. The picture button in Today does the
+  same for a screenshot you took earlier, on an iPhone as well. The picture never leaves the phone. If none of your agents
+  runs on it, Crewbit asks before the text goes to an online one.
 - **Habits, shopping and unpaid jobs** show in Today, its widget and the routine's report, from any app with a
   list like that. Habits tick there, with how many days in a row.
 - **Agents write down what you mention.** *"I ran 5k this morning"*, *"I spent $12 on lunch"* or *"we're out of milk"* goes

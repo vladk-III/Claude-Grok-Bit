@@ -19,6 +19,7 @@ import { accounts, createNativeToolHost, readConnectorState, type NativeConnecto
 import { appStore } from "./src/appStore";
 import { useHomeWidgets } from "./src/homeWidgets";
 import { useKeyboardInset } from "./src/keyboard";
+import { closeScreen, ScreenOverlay, useScreen } from "./src/Screen";
 import { closeTalk, TalkOverlay, useTalk } from "./src/Talk";
 import { Appear, Icon, useTheme } from "./src/ui";
 
@@ -148,6 +149,7 @@ function Main() {
 
   useHomeWidgets(app.loaded, nav);
   const talk = useTalk();
+  const screen = useScreen();
 
   if (!app.loaded) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
 
@@ -203,6 +205,7 @@ function Main() {
         )}
       </View>
     </SafeAreaView>
+    {screen && <ScreenOverlay key={screen.uri} shared={screen} onClose={closeScreen} />}
     {talk && <TalkOverlay key={talk.n} app={talk.app} run={talk.run} onClose={closeTalk} />}
     </View>
   );

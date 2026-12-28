@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.readpicture'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.readpicture"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  // Comes with its model, so pictures are read on the phone and nothing has to be downloaded first.
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}
