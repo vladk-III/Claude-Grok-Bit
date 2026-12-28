@@ -154,6 +154,8 @@ export async function runNow(routine: Routine, data: RoutineData, dueAt: number)
       attempts: r?.dueAt === dueAt ? r.attempts + 1 : 1,
     }));
     const tools = createNativeToolHost(await readConnectorState());
+    // What was ticked in a widget counts, and the widgets and reminders get what is added. Loaded here, as it needs this file too.
+    if (routine.plan) await (await import("./homeWidgets")).syncHomeWidgets().catch(() => {});
     const report = await runRoutine(routine, data, {
       fetch: streamingFetch,
       runOptions: { tools, local: localRuntime, storage },
@@ -165,6 +167,8 @@ export async function runNow(routine: Routine, data: RoutineData, dueAt: number)
     const finishedAt = Date.now();
     await patchRun(storage, routine.id, (r) => ({ ...r!, finishedAt, durationMs: finishedAt - startedAt, conversationId: report.id, ...(routine.plan && { readTo: startedAt }) }));
     onReport?.();
+    // The widgets follow a moment after the last change; Android may end the app once this is over.
+    if (routine.plan) await new Promise((done) => setTimeout(done, 1000));
     // Early reports wait for their time, so nobody is woken before it.
     if (AppState.currentState !== "active" || dueAt > finishedAt) {
       backgroundAgents?.notifyAt(dueAt, `${routine.name} is ready`, excerpt(report.messages[1].text), report.id);
