@@ -342,7 +342,7 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   if (forms && !["main", "row", "calc"].includes(place.screen)) place = { ...START, at: place.at, table: place.table, filters: place.filters };
   const small = env.height < 190;
   // iPhones have their own setting for the size of text, and their widgets are never this big.
-  const large = forms && env.width >= 300 && env.height >= 360;
+  const large = forms && env.width >= 300 && env.height >= 310;
   const size = small ? "small" : large ? "large" : "normal";
   const high = HEIGHT[size];
   const view: WidgetView = { small, large, parts: [], opens: false };

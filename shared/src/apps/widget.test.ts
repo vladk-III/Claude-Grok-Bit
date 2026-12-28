@@ -213,7 +213,7 @@ test("tapping anything, anywhere, at any size: it fits, never breaks, and stores
     return `put:${JSON.stringify({ kind: f.kind, table: f.table, row: f.row, values: Object.fromEntries(f.fields.map((x) => [x.name, some(x)])) })}`;
   };
   for (const app of [tasks, two]) {
-    for (const [width, height, typing] of [[134, 134, "keys"], [314, 134, "keys"], [314, 330, "keys"], [160, 110, "form"], [250, 200, "form"], [380, 420, "form"]] as const) {
+    for (const [width, height, typing] of [[134, 134, "keys"], [314, 134, "keys"], [314, 330, "keys"], [160, 110, "form"], [250, 200, "form"], [320, 312, "form"], [380, 420, "form"]] as const) {
       const store = new MiniAppStore(memory());
       await store.save(app);
       const w = widget(app, app === tasks ? { rows: { tasks: rows }, kept: {} } : undefined, env({ width, height, typing }));

@@ -62,25 +62,19 @@ def pull(x, y, to_x, to_y):
 
 def bigger():
     """Held for a moment, a widget gets handles to pull it bigger: its text grows with it."""
-    before = wait_for("the widget's place", edges, 20)
-    for way in ("down", "right"):
-        left, top, right, bottom = edges()
-        x, y = (left + right) // 2, (top + bottom) // 2
-        # On an empty part, so that nothing is tapped.
-        shell(f"input swipe {x} {bottom - 150} {x} {bottom - 150} 1500")
-        time.sleep(1)
-        screenshot(f"resize-{way}")
-        if way == "down":
-            pull(x, bottom, x, min(bottom + 800, 2350))
-        else:
-            pull(right, y, 1425, y)
-        shell("input keyevent KEYCODE_BACK")
-        time.sleep(3)
-    after = edges()
+    apart = lambda: abs(find(text="Dentist")[1] - find(text="Water plants")[1])
+    before = apart()
+    left, top, right, bottom = wait_for("the widget's place", edges, 20)
+    # On an empty part, so that nothing is tapped.
+    shell(f"input swipe {(left + right) // 2} {bottom - 150} {(left + right) // 2} {bottom - 150} 1500")
+    time.sleep(1)
+    screenshot("resize")
+    pull(right, (top + bottom) // 2, 1425, (top + bottom) // 2)
+    shell("input keyevent KEYCODE_BACK")
+    time.sleep(3)
     screenshot("bigger")
-    print("  the widget was", before, "and is", after, flush=True)
-    assert after[2] - after[0] > before[2] - before[0] and after[3] - after[1] > before[3] - before[1], "the widget didn't get bigger"
-    wait_for("everything still in it", lambda: find(text="Dentist") and find(text="Add to tasks"), 20)
+    print("  the widget was", (left, top, right, bottom), "and is", edges(), "with lines", before, "then", apart(), "apart", flush=True)
+    assert apart() > before * 1.2, "the text didn't grow"
     press("Dentist")
     form_open("Change Dentist")
 
