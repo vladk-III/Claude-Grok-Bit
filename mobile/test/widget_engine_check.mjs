@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const file = fileURLToPath(new URL("../modules/home-widgets/android/src/main/assets/crewbit-widget.js", import.meta.url));
 createRequire(import.meta.url)("../plugins/with-widget-engine.js").writeEngine();
 (0, eval)(readFileSync(file, "utf8"));
-const { crewbitView, crewbitPress } = globalThis;
+const { crewbitView, crewbitPress, crewbitForm } = globalThis;
 
 let seed = 11;
 Math.random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -30,7 +30,7 @@ const lines = [];
 const expected = [];
 const same = (text) => text.replace(/op_\w+|row_[a-z0-9]{9,}|(?<=\d{15}-\d{5})\w{6}/g, "#");
 for (const text of apps) {
-  for (const [width, height, typing] of [[314, 134, "keys"], [300, 330, "keys"], [240, 220, "box"]]) {
+  for (const [width, height, typing] of [[314, 134, "keys"], [300, 330, "keys"], [240, 220, "form"], [340, 590, "form"]]) {
     let place = "";
     const ops = [];
     for (let i = 0; i < 60; i++) {
@@ -39,7 +39,15 @@ for (const text of apps) {
       lines.push(["crewbitView", text, JSON.stringify(ops), place, JSON.stringify({ now: at, width, height, typing })]);
       expected.push(view);
       const acts = [...view.matchAll(/"(?:act|back)":"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).filter((a) => !/^(open|talk|run:)/.test(a));
-      const act = pick(acts).replace(/^type$/, "typed:Größe 🎂");
+      let act = pick(acts);
+      if (act.startsWith("sheet:")) {
+        const form = crewbitForm(text, JSON.stringify(ops), place, act, String(at));
+        lines.push(["crewbitForm", text, JSON.stringify(ops), place, act, String(at)]);
+        expected.push(form);
+        const f = JSON.parse(form);
+        const some = (x) => (x.kind === "check" ? pick([true, false]) : x.kind === "pick" ? [pick(x.options).id] : x.kind === "range" ? ["1", pick(["", "90.5"])] : x.kind === "number" ? "12.5" : x.kind === "date" ? x.value ?? "" : pick(["", "Größe 🎂"]));
+        act = pick([f.remove?.act, "", ""]) || `put:${JSON.stringify({ kind: f.kind, table: f.table, row: f.row, values: Object.fromEntries(f.fields.map((x) => [x.name, some(x)])) })}`;
+      }
       const out = crewbitPress(text, JSON.stringify(ops), place, act, String(at));
       lines.push(["crewbitPress", text, JSON.stringify(ops), place, act, String(at)]);
       expected.push(out);

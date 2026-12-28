@@ -1,6 +1,6 @@
 // The way into widget.ts from Kotlin and Swift, which only pass text. Bundled into the
 // phone app by mobile/plugins/with-widget-engine.js.
-import { pressWidget, widgetView, type WidgetApp, type WidgetEnv, type WidgetOp, type WidgetPlace } from "./widget";
+import { pressWidget, widgetForm, widgetView, type WidgetApp, type WidgetEnv, type WidgetOp, type WidgetPlace } from "./widget";
 
 const apps = new Map<string, WidgetApp>();
 const lastText = new Map<string, string>();
@@ -20,6 +20,8 @@ const list = (text: string) => (JSON.parse(text || "[]") as WidgetOp[]).filter((
 
 Object.assign(globalThis, {
   crewbitView: (app: string, ops: string, at: string, env: string) => JSON.stringify(widgetView(read(app), list(ops), place(at), JSON.parse(env) as WidgetEnv)),
+  /** Nothing in it when there is no such entry. */
+  crewbitForm: (app: string, ops: string, at: string, act: string, now: string) => JSON.stringify(widgetForm(read(app), list(ops), place(at), act, Number(now)) ?? {}),
   /** {place, ops}, each as text to store as it is. */
   crewbitPress: (app: string, ops: string, at: string, act: string, now: string) => {
     const out = pressWidget(read(app), list(ops), place(at), act, Number(now));

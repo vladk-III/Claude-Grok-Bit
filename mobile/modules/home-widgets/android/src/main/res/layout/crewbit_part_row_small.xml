@@ -24,7 +24,7 @@
       android:ellipsize="end"
       android:maxLines="1"
       android:textColor="@color/crewbit_widget_text"
-      android:textSize="13sp" />
+      android:textSize="15sp" />
     <TextView
       android:id="@+id/crewbit_row_sub"
       android:layout_width="match_parent"
@@ -43,5 +43,5 @@
     android:ellipsize="end"
     android:maxLines="1"
     android:textColor="@color/crewbit_widget_text"
-    android:textSize="13sp" />
+    android:textSize="15sp" />
 </LinearLayout>

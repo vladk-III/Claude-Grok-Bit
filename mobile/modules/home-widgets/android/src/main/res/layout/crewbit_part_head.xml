@@ -21,7 +21,7 @@
     android:gravity="center_vertical"
     android:maxLines="1"
     android:textColor="@color/crewbit_widget_text"
-    android:textSize="16sp"
+    android:textSize="17sp"
     android:textStyle="bold" />
   <LinearLayout
     android:id="@+id/crewbit_head_keys"

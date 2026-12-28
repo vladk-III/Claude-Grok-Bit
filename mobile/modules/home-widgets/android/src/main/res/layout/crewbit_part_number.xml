@@ -10,7 +10,7 @@
       android:ellipsize="end"
       android:maxLines="1"
       android:textColor="@color/crewbit_widget_text"
-      android:textSize="21sp"
+      android:textSize="22sp"
       android:includeFontPadding="false"
       android:textStyle="bold" />
   <TextView
@@ -20,5 +20,5 @@
       android:ellipsize="end"
       android:maxLines="1"
       android:textColor="@color/crewbit_widget_muted"
-      android:textSize="12sp" />
+      android:textSize="13sp" />
 </LinearLayout>

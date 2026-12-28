@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -143,8 +144,10 @@ class HomeWidget : AppWidgetProvider() {
     /** Draws the parts the widget's program asks for (WidgetView in shared/src/apps/widget.ts). */
     private class Drawing(val context: Context, val widget: Int, val app: String, val view: JSONObject) {
       private val small = view.getBoolean("small")
+      private val large = view.getBoolean("large")
 
       private fun layout(id: Int) = RemoteViews(context.packageName, id)
+      private fun sized(normal: Int, small: Int, large: Int) = layout(if (this.small) small else if (this.large) large else normal)
       private fun dp(n: Int) = (n * context.resources.displayMetrics.density).toInt()
       private fun list(o: JSONObject, name: String): List<JSONObject> = o.optJSONArray(name)?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
 
@@ -158,17 +161,17 @@ class HomeWidget : AppWidgetProvider() {
 
       private fun part(p: JSONObject): RemoteViews = when (p.getString("part")) {
         "head" -> head(p)
-        "numbers" -> layout(if (small) R.layout.crewbit_part_numbers_small else R.layout.crewbit_part_numbers).also { line ->
+        "numbers" -> sized(R.layout.crewbit_part_numbers, R.layout.crewbit_part_numbers_small, R.layout.crewbit_part_numbers_large).also { line ->
           for (n in list(p, "items")) {
-            val cell = layout(if (small) R.layout.crewbit_part_number_small else R.layout.crewbit_part_number)
+            val cell = sized(R.layout.crewbit_part_number, R.layout.crewbit_part_number_small, R.layout.crewbit_part_number_large)
             cell.setTextViewText(R.id.crewbit_value, n.getString("value"))
             cell.setTextViewText(R.id.crewbit_label, n.getString("label"))
             line.addView(R.id.crewbit_line, cell)
           }
         }
         "row" -> row(p)
-        "keys" -> layout(if (small) R.layout.crewbit_part_line_small else R.layout.crewbit_part_line).also { line -> list(p, "keys").forEach { line.addView(R.id.crewbit_line, key(it)) } }
-        "clock" -> layout(if (small) R.layout.crewbit_part_clock_small else R.layout.crewbit_part_clock).also { c ->
+        "keys" -> sized(R.layout.crewbit_part_line, R.layout.crewbit_part_line_small, R.layout.crewbit_part_line_large).also { line -> list(p, "keys").forEach { line.addView(R.id.crewbit_line, key(it)) } }
+        "clock" -> sized(R.layout.crewbit_part_clock, R.layout.crewbit_part_clock_small, R.layout.crewbit_part_clock_large).also { c ->
           if (p.has("since")) {
             c.setChronometer(R.id.crewbit_clock, SystemClock.elapsedRealtime() - (System.currentTimeMillis() - p.getLong("since")), null, true)
           } else {
@@ -178,12 +181,12 @@ class HomeWidget : AppWidgetProvider() {
           c.setTextViewText(R.id.crewbit_label, p.getString("label"))
           list(p, "keys").forEach { c.addView(R.id.crewbit_line, key(it)) }
         }
-        "big" -> layout(if (small) R.layout.crewbit_part_big_small else R.layout.crewbit_part_big).also { it.setTextViewText(R.id.crewbit_text, p.getString("text")) }
-        else -> layout(if (small) R.layout.crewbit_part_note_small else R.layout.crewbit_part_note).also { it.setTextViewText(R.id.crewbit_text, p.optString("text")) }
+        "big" -> sized(R.layout.crewbit_part_big, R.layout.crewbit_part_big_small, R.layout.crewbit_part_big_large).also { it.setTextViewText(R.id.crewbit_text, p.getString("text")) }
+        else -> sized(R.layout.crewbit_part_note, R.layout.crewbit_part_note_small, R.layout.crewbit_part_note_large).also { it.setTextViewText(R.id.crewbit_text, p.optString("text")) }
       }
 
       private fun head(p: JSONObject): RemoteViews {
-        val head = layout(if (small) R.layout.crewbit_part_head_small else R.layout.crewbit_part_head)
+        val head = sized(R.layout.crewbit_part_head, R.layout.crewbit_part_head_small, R.layout.crewbit_part_head_large)
         head.setTextViewText(R.id.crewbit_title, p.getString("title"))
         if (p.has("act")) tap(head, R.id.crewbit_title, p.getString("act"))
         if (p.has("back")) {
@@ -201,7 +204,7 @@ class HomeWidget : AppWidgetProvider() {
       }
 
       private fun row(p: JSONObject): RemoteViews {
-        val row = layout(if (small) R.layout.crewbit_part_row_small else R.layout.crewbit_part_row)
+        val row = sized(R.layout.crewbit_part_row, R.layout.crewbit_part_row_small, R.layout.crewbit_part_row_large)
         val title = p.getString("title")
         val done = p.getBoolean("done")
         row.setTextViewText(R.id.crewbit_row_title, title)
@@ -237,6 +240,7 @@ class HomeWidget : AppWidgetProvider() {
             },
           )
           key.setTextViewText(R.id.crewbit_key, text)
+          if (large) key.setTextViewTextSize(R.id.crewbit_key, TypedValue.COMPLEX_UNIT_SP, 18f)
         }
         tap(key, R.id.crewbit_key, k.getString("act"))
         return key
@@ -269,16 +273,13 @@ class HomeWidget : AppWidgetProvider() {
               .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             PendingIntent.getActivity(context, 0, talk, FIXED)
           }
-          act == "type" -> {
-            val ask = view.optJSONObject("ask") ?: return
-            val type = Intent(context, TypeActivity::class.java)
+          act.startsWith("sheet:") -> {
+            val form = Intent(context, FormActivity::class.java)
               .setData(address)
               .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget)
-              .putExtra("title", ask.getString("title"))
-              .putExtra("value", ask.getString("value"))
-              .putExtra("long", ask.getBoolean("long"))
+              .putExtra("act", act)
               .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            PendingIntent.getActivity(context, 0, type, FIXED)
+            PendingIntent.getActivity(context, 0, form, FIXED)
           }
           else -> PendingIntent.getBroadcast(context, 0, own(context, PRESS).setData(address).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget).putExtra("act", act), FIXED)
         }

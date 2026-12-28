@@ -91,6 +91,13 @@ object WidgetStore {
     JSONArray()
   }
 
+  /** What to draw for a tap that opens a form (FormView in shared/src/apps/widget.ts). */
+  @Synchronized
+  fun form(context: Context, widget: Int, act: String): JSONObject? {
+    val app = shownBy(context, widget) ?: return null
+    return WidgetEngine.form(context, data(context, app) ?: return null, changes(context), place(context, widget), act)
+  }
+
   /** Carries out a tap. True when there is something new for the app to store. */
   @Synchronized
   fun press(context: Context, widget: Int, act: String): Boolean {

@@ -183,3 +183,28 @@ def pin():
         fail("no button to place the widget")
     tap(button)
     time.sleep(3)
+
+
+def fill(box, text):
+    """Types into a box of the form over the home screen, found by its name."""
+    tap(wait_for(f"the box {box}", lambda: find(**{"content-desc": box, "class": "android.widget.EditText"}), 20))
+    time.sleep(1)
+    shell("input keycombination 113 29; input keyevent 67")
+    shell("input text " + text.replace(" ", "%s"))
+    time.sleep(1)
+
+
+def form_open(title):
+    wait_for(f"the form “{title}”", lambda: find(text=title) and find(text="Cancel"), 30)
+    time.sleep(1)
+
+
+def reach(name):
+    """Something on the form, also when it's further down or the keyboard is over it."""
+    for _ in range(4):
+        at = find(text=name)
+        if at:
+            return at
+        shell("input swipe 700 900 700 500 300")
+        time.sleep(1)
+    return wait_for(f"“{name}” on the form", lambda: find(text=name), 10)

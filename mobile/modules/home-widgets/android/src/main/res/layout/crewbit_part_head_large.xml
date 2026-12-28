@@ -1,0 +1,30 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="56dp"
+  android:gravity="center_vertical"
+  android:paddingEnd="4dp">
+  <ImageView
+    android:id="@+id/crewbit_back"
+    android:layout_width="48dp"
+    android:layout_height="match_parent"
+    android:contentDescription="@string/crewbit_widget_back"
+    android:padding="11dp"
+    android:src="@drawable/crewbit_icon_back"
+    android:tint="@color/crewbit_widget_muted"
+    android:visibility="gone" />
+  <TextView
+    android:id="@+id/crewbit_title"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:ellipsize="end"
+    android:gravity="center_vertical"
+    android:maxLines="1"
+    android:textColor="@color/crewbit_widget_text"
+    android:textSize="20sp"
+    android:textStyle="bold" />
+  <LinearLayout
+    android:id="@+id/crewbit_head_keys"
+    android:layout_width="wrap_content"
+    android:layout_height="match_parent" />
+</LinearLayout>

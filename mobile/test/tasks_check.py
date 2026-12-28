@@ -1,8 +1,10 @@
 """The ready-made task tracker: added with one tap, put on the home screen, and used there
-with Crewbit closed: an entry with all its fields, filters, and a change to the widget
+with Crewbit closed: entries on a form with all fields, filters, and a change to the widget
 itself by asking for it. No AI model is involved."""
+import re
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 from phone import *
 
@@ -20,42 +22,51 @@ def tasks():
     return ((saved(f"crewbit:app:{tracker()['id']}") or {}).get("rows") or {}).get("tasks") or []
 
 
-def press(*names):
-    """Taps one after the other in the widget, paging down to what isn't in view."""
-    for name in names:
-        for _ in range(6):
-            time.sleep(1)
-            at = find(text=name)
-            if at:
-                break
-            down = find(text="Further down the list")
-            if down:
-                tap(down)
-        tap(at or wait_for(f"“{name}” in the widget", lambda: find(text=name), 15))
-
-
-def type_in(field, text):
-    press(field)
-    press("Type…")
-    wait_for("a box to type in", lambda: find(**{"class": "android.widget.EditText"}), 20)
-    time.sleep(1)
-    shell("input text " + text.replace(" ", "%s"))
-    time.sleep(1)
-    still_home()
-    tap(wait_for("OK", lambda: find(text="OK"), 10))
+def press(name):
+    tap(wait_for(f"“{name}” in the widget", lambda: find(text=name), 20))
 
 
 def add(task, priority, minutes):
     press("Add to tasks")
-    wait_for("the form", lambda: find(text="Priority") and find(text="Task"), 20)
-    type_in("Task", task)
-    press("Priority", priority, "Time", *minutes)
-    screenshot("time")
-    press("OK")
-    wait_for("the form again", lambda: find(text="Save"), 20)
+    form_open("Add to tasks")
+    screenshot("form-new")
+    fill("Task", task)
+    fill("Time", minutes)
+    # Out of the way of the rest.
+    shell("input keyevent KEYCODE_BACK")
+    time.sleep(1)
+    tap(reach(priority))
+    time.sleep(1)
     screenshot("form")
-    press("Save")
-    wait_for(f"{task} in the list", lambda: find(text=task), 20)
+    still_home()
+    tap(reach("Save"))
+    wait_for(f"{task} in the list", lambda: find(text=task) and not find(text="Cancel"), 20)
+
+
+def edges():
+    """Where the widget is: left, top, right, bottom."""
+    shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+    for n in ET.fromstring(shell("cat /sdcard/ui.xml")).iter("node"):
+        if "AppWidgetHostView" in n.get("class") and any(x.get("text") == "Task tracker" for x in n.iter("node")):
+            return tuple(map(int, re.findall(r"\d+", n.get("bounds"))))
+    return None
+
+
+def bigger():
+    """Held for a moment, a widget gets handles to pull it bigger."""
+    left, top, right, bottom = wait_for("the widget's place", edges, 20)
+    x, y = (left + right) // 2, (top + bottom) // 2
+    shell(f"input swipe {x} {y} {x} {y} 1500")
+    time.sleep(2)
+    screenshot("resize")
+    shell(f"input swipe {right} {y} {right + 420} {y} 1200")
+    time.sleep(1)
+    shell(f"input swipe {x} {bottom} {x} {bottom + 900} 1200")
+    time.sleep(1)
+    shell("input keyevent KEYCODE_BACK")
+    time.sleep(3)
+    screenshot("bigger")
+    print("  the widget was", (left, top, right, bottom), "and is", edges(), flush=True)
 
 
 install(sys.argv[1])
@@ -87,13 +98,27 @@ screenshot("list")
 still_home()
 
 press("Filter tasks")
-wait_for("the filter", lambda: find(text="Any"), 20)
+form_open("Filter tasks")
+tap(reach("High"))
+time.sleep(1)
 screenshot("filter")
-press("Priority", "High", "Show")
-wait_for("only what fits", lambda: find(text="Dentist") and not find(text="Water plants"), 20)
+tap(find(text="Show"))
+wait_for("only what fits", lambda: find(text="Dentist") and not find(text="Water plants") and not find(text="Cancel"), 20)
 screenshot("filtered")
 press("Clear")
 wait_for("all of them again", lambda: find(text="Dentist") and find(text="Water plants"), 20)
+still_home()
+
+# Several things changed at once, with a day picked and one taken away.
+press("Water plants")
+form_open("Change Water plants")
+screenshot("change")
+tap(reach("Tomorrow"))
+time.sleep(1)
+tap(reach("Medium"))
+time.sleep(1)
+tap(reach("Save"))
+wait_for("the list again", lambda: find(text="Water plants") and not find(text="Cancel"), 20)
 still_home()
 
 # The widget itself is changed from its own box.
@@ -116,8 +141,12 @@ assert [f["name"] for f in tracker()["tables"][0]["fields"]] == ["task", "due", 
 assert sorted((r["task"], r["priority"], r["time"]) for r in tasks()) == [("Dentist", "High", 20), ("Water plants", "Low", 5)], tasks()
 tap(wait_for("Done", lambda: find(text="Done"), 10))
 wait_for("the widget", lambda: find(text="Dentist"), 30)
-press("Dentist", "Shop")
-wait_for("the new field in the widget", lambda: find(text="Type…"), 20)
+press("Dentist")
+form_open("Change Dentist")
+reach("Shop")
 screenshot("new-field")
 still_home()
+shell("input keyevent KEYCODE_BACK")
+wait_for("the widget again", lambda: not find(text="Cancel") and find(text="Dentist"), 20)
+bigger()
 print("PASS")

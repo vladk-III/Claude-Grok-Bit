@@ -4,7 +4,7 @@ checks that the app stores all of it, once, and that "today" starts again."""
 import sys
 import time
 
-from phone import PKG, clean_home, close_app, find, install, launch, pin, save, saved, screenshot, shell, still_home, tap, wait_for
+from phone import PKG, clean_home, close_app, fill, find, form_open, install, launch, pin, save, saved, screenshot, shell, still_home, tap, wait_for
 
 NOW = int(time.time() * 1000)
 APP = {
@@ -59,39 +59,32 @@ press("Tick Bread", "Untick Bread")
 still_home()
 screenshot("ticked")
 
-# Adding: the text with the phone's keyboard, over the home screen; the rest in the widget.
-press("Add to items", "Type…")
-tap(find(text="Type…"))
-wait_for("a box to type in", lambda: find(**{"class": "android.widget.EditText"}), 20)
-time.sleep(1)
-shell("input text Milk")
-time.sleep(1)
-still_home()
+# Adding: a form over the home screen, with the phone's keyboard.
+press("Add to items", None)
+form_open("Add to items")
+tap(find(text="Save"))
+wait_for("nothing to save yet", lambda: find(text="Fill in something first."), 10)
+fill("Item", "Milk")
+fill("Price ($)", "2.4")
 screenshot("type")
-tap(wait_for("OK", lambda: find(text="OK"), 10))
-wait_for("the price is asked next", lambda: find(text="Price"), 20)
-for key in "2.4":
-    tap(wait_for(f"the key {key}", lambda: find(text=key), 10))
-    time.sleep(1)
-wait_for("the price typed", lambda: find(text="2.4") or find(text="Price: 2.4"), 20)
-screenshot("keys")
-press("Save", "$9.90" if find(text="$7.50") else None)
-wait_for("the new entry in the list", lambda: find(text="Milk"), 20)
+still_home()
+tap(find(text="Save"))
+wait_for("the new entry in the list", lambda: find(text="Milk") and find(text="$9.90"), 20)
 still_home()
 screenshot("added")
 
 # Changing one, and deleting another.
-press("Apples", "Delete")
+press("Apples", None)
+form_open("Change Apples")
 screenshot("entry")
-press("Price", "Save")
-tap(wait_for("the key 6", lambda: find(text="6"), 10))
-time.sleep(1)
-press("Save", "$6.00")
-press("Back", "Untick Bread")
-press("Bread", "Delete")
-press("Delete", "Keep")
-press("Delete", "Tick Apples")
-assert not find(text="Bread"), "Bread is still there"
+fill("Price ($)", "6")
+tap(find(text="Save"))
+wait_for("the new price", lambda: find(text="$6.00") and not find(text="Cancel"), 20)
+press("Bread", None)
+form_open("Change Bread")
+tap(find(text="Delete"))
+tap(wait_for("it asks first", lambda: find(text="Really delete?"), 10))
+wait_for("the list without it", lambda: find(text="Apples") and not find(text="Bread"), 20)
 # Nothing happens where there's nothing to press.
 tap(find(text="Price today") or find(text="Shopping"))
 time.sleep(2)

@@ -22,14 +22,15 @@
         <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
       </intent-filter>
     </activity>
-    <!-- A box to type in for a widget, over the home screen. Not part of the app's own screens. -->
+    <!-- Where an entry or the filter is filled in, over the home screen. Not part of the app's own screens. -->
     <activity
-      android:name=".TypeActivity"
+      android:name=".FormActivity"
       android:exported="false"
       android:excludeFromRecents="true"
       android:taskAffinity=""
-      android:windowSoftInputMode="stateAlwaysVisible|adjustResize"
-      android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize"
+      android:windowSoftInputMode="adjustResize"
+      android:theme="@style/CrewbitForm" />
     <!-- Where agents listen and ask, over the home screen. -->
     <activity
       android:name=".TalkActivity"

@@ -285,15 +285,15 @@ needed to add one, and your agents can change it like any other.
 With the installed app, an app your agents built can sit on the home screen as a widget, and you
 use it **right there**. Tapping it doesn't open Crewbit:
 
-- **+** opens a form with all the fields (in a small widget, or with one or two fields, they come one at a
-  time): numbers on a keypad in the widget, choices and dates as buttons, and texts you often use one
-  tap away.
-- The **filter button** shows only what you want to see: text that contains a word, dates that are overdue,
+- **+** opens a form with everything at once, over the home screen: text boxes with your own keyboard,
+  choices and days as buttons, and one **Save**. Texts you often use are one tap away.
+- The **filter button** opens a form too, and shows only what you want to see: text that contains a word, dates that are overdue,
   today or this week, one or more choices, done or not, numbers from and to. Conditions combine, the
   count and sums follow, and the filter stays until you tap **Clear**. In a widget too low or narrow for the
   button, make it bigger.
-- Tap an entry to change any part of it or delete it, tap the box to tick it off, and page through
-  long lists.
+- Tap an entry to get the same form, to change several things at once or delete it. Tap the box to tick
+  it off, and page through long lists.
+- The bigger you make the widget, the bigger its text.
 - Timers start, pause and save; calculators take new numbers and show the result.
 
 **Talk to an agent.** Tap the microphone and say what you want: *"remind me to call the dentist"*,
@@ -319,9 +319,9 @@ widget yourself and hold it to choose the app.
 
 Where phones set limits:
 
-- **Typing.** Android opens a small box with your own keyboard over the home screen. iPhone widgets
-  can't have a keyboard, so the medium and large sizes draw letter keys; the small size opens the app
-  for new text.
+- **Forms.** iPhone widgets can't have a keyboard or a form over the home screen, so there the fields are
+  filled in one after the other inside the widget. The medium and large sizes draw letter keys; the
+  small size opens the app for new text.
 - **Pages agents wrote themselves** (games, sites) can't run in a widget. If the app has tables, the
   widget lists those; otherwise a tap opens the app.
 - The web app can't have widgets. When AltStore or a similar tool asks about *app extensions*, keep

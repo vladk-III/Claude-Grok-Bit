@@ -32,7 +32,11 @@ object WidgetEngine {
   }
 
   fun view(context: Context, app: String, changes: JSONArray, place: String, width: Int, height: Int): JSONObject? =
-    run(context, "crewbitView", app, changes.toString(), place, JSONObject().put("now", System.currentTimeMillis()).put("width", width).put("height", height).put("typing", "box").toString())
+    run(context, "crewbitView", app, changes.toString(), place, JSONObject().put("now", System.currentTimeMillis()).put("width", width).put("height", height).put("typing", "form").toString())
+
+  /** The form an entry or the filter is filled in on; null when there is no such entry. */
+  fun form(context: Context, app: String, changes: JSONArray, place: String, act: String): JSONObject? =
+    run(context, "crewbitForm", app, changes.toString(), place, act, System.currentTimeMillis().toString())?.takeIf { it.has("fields") }
 
   /** {place, ops: [{key, text}]} */
   fun press(context: Context, app: String, changes: JSONArray, place: String, act: String): JSONObject? =

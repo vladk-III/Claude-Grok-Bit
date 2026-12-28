@@ -60,11 +60,11 @@ export interface WidgetEnv {
   /** Room for the parts, in dp or points. */
   width: number;
   height: number;
-  /** "box": the phone can put its own keyboard over the home screen (Android). "keys": letters are drawn in the widget (iPhone). */
-  typing: "box" | "keys";
+  /** "form": entries are filled in on a form over the home screen (Android). "keys": in the widget, where letters are drawn too (iPhone). */
+  typing: "form" | "keys";
 }
 
-/** What a tap does: handed back to `pressWidget`; or "open" / "open:add" for the app, "type" for the phone's keyboard, "talk" or "run:<button>" for the box where agents help. */
+/** What a tap does: handed back to `pressWidget`; or "open" / "open:add" for the app, "sheet:add", "sheet:row:<id>" and "sheet:filter" for the form over the home screen (`widgetForm`), "talk" or "run:<button>" for the box where agents help. */
 export type Act = string;
 export interface Key {
   text: string;
@@ -86,17 +86,54 @@ export type Part =
 export interface WidgetView {
   /** Little room: parts are drawn smaller. */
   small: boolean;
+  /** Plenty of it: drawn bigger. */
+  large: boolean;
   parts: Part[];
   /** Nothing to use in the widget itself: a tap anywhere opens the app. */
   opens: boolean;
-  /** For the phone's keyboard. */
-  ask?: { title: string; value: string; long: boolean };
+}
+
+export interface FormField {
+  name: string;
+  label: string;
+  kind: "text" | "long" | "number" | "range" | "pick" | "check" | "date";
+  /** Text, a number as written here, or a date. */
+  value?: string;
+  /** A range: what is in its two boxes. */
+  ends?: [string, string];
+  on?: boolean;
+  options?: { id: string; text: string }[];
+  picked?: string[];
+  /** More than one can be picked. */
+  many?: boolean;
+  /** Taps that fill in a value: days nearby, or what was entered often. */
+  near?: { text: string; value: string }[];
+}
+/** A form with everything at once, drawn by FormActivity.kt. Handed back as "put:" and a `FormAnswer`. */
+export interface FormView {
+  title: string;
+  kind: "add" | "change" | "filter";
+  table: string;
+  row?: string;
+  save: string;
+  remove?: { text: string; act: Act; sure?: string };
+  /** Said when there is nothing in it to save. */
+  empty?: string;
+  fields: FormField[];
+}
+interface FormAnswer {
+  kind: FormView["kind"] | "remove";
+  table: string;
+  row?: string;
+  /** By field: text, yes or no, what was picked, or both ends of a range. */
+  values?: Record<string, string | boolean | string[]>;
 }
 
 /** Heights the widget draws the parts in; keep the same as in Kotlin and Swift. */
 const HEIGHT = {
   normal: { head: 48, numbers: 52, row: 44, keys: 48, big: 40, note: 32, clock: 52 },
   small: { head: 32, numbers: 40, row: 32, keys: 32, big: 28, note: 24, clock: 40 },
+  large: { head: 56, numbers: 68, row: 60, keys: 58, big: 52, note: 40, clock: 68 },
 };
 const ROWS = 1500;
 const LEFT_ALONE = 10 * 60_000;
@@ -299,10 +336,16 @@ const inRows = <T,>(items: T[], n: number) => Array.from({ length: Math.ceil(ite
 
 export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace | null, env: WidgetEnv): WidgetView {
   const data = withOps(given, ops);
-  const place = placeNow(data, saved, env.now);
+  const forms = env.typing === "form";
+  let place = placeNow(data, saved, env.now);
+  // Where an earlier version filled in one thing at a time.
+  if (forms && !["main", "row", "calc"].includes(place.screen)) place = { ...START, at: place.at, table: place.table, filters: place.filters };
   const small = env.height < 190;
-  const high = HEIGHT[small ? "small" : "normal"];
-  const view: WidgetView = { small, parts: [], opens: false };
+  // iPhones have their own setting for the size of text, and their widgets are never this big.
+  const large = forms && env.width >= 300 && env.height >= 360;
+  const size = small ? "small" : large ? "large" : "normal";
+  const high = HEIGHT[size];
+  const view: WidgetView = { small, large, parts: [], opens: false };
   let room = env.height;
   const put = (p: Part) => {
     view.parts.push(p);
@@ -349,7 +392,7 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
       table.fields.map((f, i): Part =>
         f.type === "yesno"
           ? { part: "row", title: cap(f.name), sub: "", value: "", done: false, act: `flip:${i}`, tick: { on: !!row[f.name], act: `flip:${i}` } }
-          : { part: "row", title: cap(f.name), sub: "", value: show(data, f, row[f.name]) || "–", done: false, act: `field:${i}` },
+          : { part: "row", title: cap(f.name), sub: "", value: show(data, f, row[f.name]) || "–", done: false, act: forms ? `sheet:row:${row.id}` : `field:${i}` },
       ),
     );
     return view;
@@ -411,7 +454,7 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
     const now = place.draft?.[f.name];
     const numeric = isNumeric(f);
     const shown = numeric ? (place.typed ?? "").replace(".", data.marks[1]) : f.type === "text" || f.type === "long" ? (place.typed ?? "") : show(data, f, now);
-    const letters = (f.type === "text" || f.type === "long") && env.typing === "keys" && env.width >= 280;
+    const letters = (f.type === "text" || f.type === "long") && env.width >= 280;
     const name = finding ? (place.bound ? `${cap(f.name)}: at ${place.bound === "min" ? "least" : "most"}` : `${cap(f.name)} with`) : cap(f.name);
     const head: Extract<Part, { part: "head" }> = {
       part: "head",
@@ -448,9 +491,9 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
           else for (const n of env.width >= 280 && small ? [6, 4, 3] : [3, 4, 6]) plans.push({ rows: digits(n), small: tight, big });
         }
       }
-      const height = (p: (typeof plans)[number]) => (p.big ? high.big : 0) + p.rows.length * HEIGHT[p.small ? "small" : "normal"].keys;
+      const height = (p: (typeof plans)[number]) => (p.big ? high.big : 0) + p.rows.length * HEIGHT[p.small ? "small" : size].keys;
       const plan = plans.find((p) => height(p) <= room) ?? plans.reduce((a, b) => (height(b) < height(a) ? b : a));
-      if (plan.small && !small) view.small = true;
+      if (plan.small) (view.small = true), (view.large = false);
       if (plan.big) put({ part: "big", text: shown || (numeric ? "0" : " ") });
       else inHead();
       plan.rows.forEach((keys) => put({ part: "keys", keys }));
@@ -458,15 +501,9 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
     }
 
     if (f.type === "text" || f.type === "long") {
-      if (env.typing === "box") view.ask = { title: name, value: place.typed ?? "", long: f.type === "long" };
-      put({ part: "keys", keys: [env.typing === "box" ? { text: shown || "Type…", act: "type" } : finding ? { text: "Pick one", act: "stay", look: "quiet" } : { text: "Type in the app", act: "open:add" }, ...(finding && place.typed ? [{ text: "Any", act: "any" }] : [])] });
+      put({ part: "keys", keys: [finding ? { text: "Pick one", act: "stay", look: "quiet" } : { text: "Type in the app", act: "open:add" }, ...(finding && place.typed ? [{ text: "Any", act: "any" }] : [])] });
       // What was entered before, most often first: usually one tap is enough.
-      const counts = new Map<string, number>();
-      newest(table, data.rows[table.name]).forEach((r, i) => {
-        const v = String(r[f.name] ?? "").trim();
-        if (v && v.length <= 40) counts.set(v, (counts.get(v) ?? 0) + 1 / (1 + i / 20));
-      });
-      const usual = f.type === "text" ? [...counts].sort((a, b) => b[1] - a[1]).map(([v]) => v).filter((v) => v !== place.typed) : [];
+      const usual = f.type === "text" ? often(data, table, f).map(([v]) => v).filter((v) => v !== place.typed) : [];
       const across = env.width >= 280 ? 3 : 2;
       inRows(usual, across)
         .slice(0, Math.max(0, Math.floor(room / high.keys)))
@@ -501,16 +538,17 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   const filter = table ? filterOf(table, place) : {};
   const chosen = table ? conditions(table, filter, number) : [];
   const canFilter = !calc && !!table && ((data.rows[table.name] ?? []).length > 0 || chosen.length > 0);
-  const filterKey: Key = { text: `Filter ${table?.name}`, act: "filter", icon: "filter", look: chosen.length ? "main" : "quiet" };
+  const toFilter = forms ? "sheet:filter" : "filter";
+  const filterKey: Key = { text: `Filter ${table?.name}`, act: toFilter, icon: "filter", look: chosen.length ? "main" : "quiet" };
   const inHead = env.width >= (small ? 280 : 240);
   put({ part: "head", title: small && chosen.length ? chosen.join(" · ") : data.app.name, act: "open", keys: [
     ...(canFilter && inHead ? [filterKey] : []),
     // An iPhone's small widget has no room for links.
-    ...(data.talk && (env.typing === "box" || env.width >= 200) ? [{ text: "Talk to your agent", act: "talk", icon: "mic" as const, look: "main" as const }] : []),
-    ...(table ? [{ text: `Add to ${table.name}`, act: hasForm(table) && !small ? "new" : "add", icon: "add" as const, look: "main" as const }] : []),
+    ...(data.talk && (forms || env.width >= 200) ? [{ text: "Talk to your agent", act: "talk", icon: "mic" as const, look: "main" as const }] : []),
+    ...(table ? [{ text: `Add to ${table.name}`, act: forms ? "sheet:add" : hasForm(table) && !small ? "new" : "add", icon: "add" as const, look: "main" as const }] : []),
   ] });
   if (!table && !calc) {
-    if (data.buttons?.length && env.typing === "box") put({ part: "keys", keys: data.buttons.slice(0, 2).map((b) => ({ text: b.name, act: `run:${b.id}` })) });
+    if (data.buttons?.length && forms) put({ part: "keys", keys: data.buttons.slice(0, 2).map((b) => ({ text: b.name, act: `run:${b.id}` })) });
     put({ part: "note", text: "Tap to open" });
     view.opens = true;
     return view;
@@ -546,7 +584,7 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
     });
   }
   if (lists.length > 1 && room >= high.keys + high.row) put({ part: "keys", keys: lists.slice(0, 3).map((t) => ({ text: cap(t.name), act: `table:${t.name}`, look: t === table ? "on" : "quiet" })) });
-  if (canFilter && !small && (chosen.length > 0 || !inHead) && room >= high.keys + high.row) put({ part: "keys", keys: chosen.length ? [{ text: chosen.join(" · "), act: "filter", look: "on" }, { text: "Clear", act: "unfilter", look: "quiet" }] : [{ text: "Filter", act: "filter", look: "quiet" }] });
+  if (canFilter && !small && (chosen.length > 0 || !inHead) && room >= high.keys + high.row) put({ part: "keys", keys: chosen.length ? [{ text: chosen.join(" · "), act: toFilter, look: "on" }, { text: "Clear", act: "unfilter", look: "quiet" }] : [{ text: "Filter", act: toFilter, look: "quiet" }] });
   const tick = tickOf(table);
   const rows = newest(table, found);
   if (tick) rows.sort((a, b) => Number(!!a[tick.name]) - Number(!!b[tick.name]));
@@ -558,10 +596,71 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   lines(
     rows.map((r): Part => {
       const look = rowLook(data, table, r);
-      return { part: "row", ...look, ...(small && { sub: "" }), act: `row:${r.id}`, ...(tick && { tick: { on: look.done, act: `tick:${r.id}` } }) };
+      return { part: "row", ...look, ...(small && { sub: "" }), act: `${forms ? "sheet:" : ""}row:${r.id}`, ...(tick && { tick: { on: look.done, act: `tick:${r.id}` } }) };
     }),
   );
   return view;
+}
+
+/** What was entered in a field before, most often first, with what it weighs: lately counts for more. */
+function often(data: WidgetApp, t: AppTable, f: AppField): [string, number][] {
+  const counts = new Map<string, number>();
+  newest(t, data.rows[t.name] ?? []).forEach((r, i) => {
+    const v = String(r[f.name] ?? "").trim();
+    if (v && v.length <= 40) counts.set(v, (counts.get(v) ?? 0) + 1 / (1 + i / 20));
+  });
+  return [...counts].sort((a, b) => b[1] - a[1]);
+}
+
+/** The form for "sheet:add", "sheet:row:<id>" or "sheet:filter"; null when the entry is gone. */
+export function widgetForm(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace | null, act: Act, now: number): FormView | null {
+  const data = withOps(given, ops);
+  const place = placeNow(data, saved, now);
+  const table = tableNow(data, place);
+  if (!table) return null;
+  const written = (v: Value | undefined) => (typeof v === "number" ? String(v).replace(".", data.marks[1]) : "");
+  const label = (f: AppField) => (f.type === "money" ? `${cap(f.name)} (${data.app.currency})` : cap(f.name));
+  if (act === "sheet:filter") {
+    const filter = filterOf(table, place);
+    return {
+      title: `Filter ${table.name}`,
+      kind: "filter",
+      table: table.name,
+      save: "Show",
+      ...(Object.keys(filter).length > 0 && { remove: { text: "Clear", act: "unfilter" } }),
+      fields: table.fields.map((f): FormField => {
+        const x = filter[f.name];
+        const base = { name: f.name, label: label(f) };
+        if (f.type === "choice") return { ...base, kind: "pick", many: true, options: f.options!.map((o) => ({ id: o, text: o })), picked: x?.options ?? [] };
+        if (f.type === "yesno") return { ...base, kind: "pick", options: [{ id: "yes", text: "Yes" }, { id: "no", text: "No" }], picked: x ? [x.yes ? "yes" : "no"] : [] };
+        if (f.type === "date") return { ...base, kind: "pick", options: spansFor(isAhead(table, f)).map((w) => ({ id: w, text: SPAN[w] })), picked: x?.when ? [x.when] : [] };
+        if (isNumeric(f)) return { ...base, kind: "range", ends: [written(x?.min), written(x?.max)] };
+        return { ...base, kind: "text", value: x?.text ?? "" };
+      }),
+    };
+  }
+  const id = act.startsWith("sheet:row:") ? act.slice(10) : undefined;
+  const row = id === undefined ? undefined : data.rows[table.name]?.find((r) => r.id === id);
+  if (id !== undefined && !row) return null;
+  const today = new Date(now);
+  return {
+    title: row ? `Change ${rowLook(data, table, row).title}` : `Add to ${table.name}`,
+    kind: row ? "change" : "add",
+    table: table.name,
+    ...(row && { row: row.id, remove: { text: "Delete", sure: "Really delete?", act: `put:${JSON.stringify({ kind: "remove", table: table.name, row: row.id })}` } }),
+    ...(!row && { empty: "Fill in something first." }),
+    save: "Save",
+    fields: table.fields.map((f): FormField => {
+      const v = row ? row[f.name] : f.type === "date" ? localDate(today) : null;
+      const base = { name: f.name, label: label(f) };
+      if (f.type === "choice") return { ...base, kind: "pick", options: f.options!.map((o) => ({ id: o, text: o })), picked: v ? [String(v)] : [] };
+      if (f.type === "yesno") return { ...base, kind: "check", on: !!v };
+      if (isNumeric(f)) return { ...base, kind: "number", value: written(v) };
+      if (f.type === "date") return { ...base, kind: "date", value: String(v ?? ""), near: (isAhead(table, f) ? [0, 1] : [-1, 0]).map((d) => ({ text: d === 0 ? "Today" : d < 0 ? "Yesterday" : "Tomorrow", value: localDate(plus(today, d)) })) };
+      const usual = !row && f.type === "text" ? often(data, table, f).filter(([, n]) => n > 1).slice(0, 4) : [];
+      return { ...base, kind: f.type === "long" ? "long" : "text", value: String(v ?? ""), ...(usual.length > 0 && { near: usual.map(([u]) => ({ text: u, value: u })) }) };
+    }),
+  };
 }
 
 /** Carries out a tap. `ops` are the changes to store, after those there already. */
@@ -603,6 +702,7 @@ export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlac
     }
   }
   if (!table) return edit();
+  if (what === "put") return put();
 
   /** Puts a condition on a field in place of the one there, and goes back to the others unless told otherwise. */
   const only = (name: string, x: FieldFilter | null, next: Partial<WidgetPlace> = { screen: "filter" }) => {
@@ -683,14 +783,51 @@ export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlac
   }
   return edit();
 
+  /** What was filled in on the form over the home screen. */
+  function put() {
+    let a: FormAnswer;
+    try {
+      a = JSON.parse(arg) as FormAnswer;
+    } catch {
+      return stay();
+    }
+    const t = data.app.tables.find((x) => x.name === a.table);
+    if (!t) return stay();
+    const given = a.values ?? {};
+    if (a.kind === "filter") {
+      const filter: Filter = {};
+      for (const f of t.fields) {
+        const x = given[f.name];
+        const [one, two] = Array.isArray(x) ? x : [];
+        const end = (s: string | undefined) => (typeof value(f, s) === "number" ? (value(f, s) as number) : undefined);
+        if (f.type === "choice") filter[f.name] = { options: f.options!.filter((o) => Array.isArray(x) && x.includes(o)) };
+        else if (f.type === "yesno") one && (filter[f.name] = { yes: one === "yes" });
+        else if (f.type === "date") one && one in SPAN && (filter[f.name] = { when: one as Span });
+        else if (isNumeric(f)) filter[f.name] = { ...(end(one) !== undefined && { min: end(one) }), ...(end(two) !== undefined && { max: end(two) }) };
+        else if (typeof x === "string") filter[f.name] = { text: x.trim() };
+      }
+      return go({ table: t.name, filters: { ...place.filters, [t.name]: filterFor(t, filter) } });
+    }
+    const values: Record<string, Value> = {};
+    for (const f of t.fields) if (f.name in given) values[f.name] = value(f, Array.isArray(given[f.name]) ? (given[f.name] as string[])[0] : given[f.name]);
+    if (a.kind === "add") return add(values, stay, t);
+    const row = data.rows[t.name]?.find((r) => r.id === a.row);
+    if (!row) return go({ table: t.name });
+    if (a.kind === "remove") store({ op: "remove", table: t.name, row: row.id });
+    else {
+      const changed = Object.entries(values).filter(([k, v]) => (v ?? "") !== (row[k] ?? (v === false ? false : "")));
+      if (changed.length > 0) store({ op: "update", table: t.name, row: row.id, values: Object.fromEntries(changed) });
+    }
+    return go({ table: t.name });
+  }
   function today() {
     return Object.fromEntries(table.fields.filter((f) => f.type === "date").map((f): [string, Value] => [f.name, localDate(new Date(now))]));
   }
   /** Stores a new entry; `empty`: where to go when there is nothing in it but today's date. */
-  function add(draft: Record<string, Value>, empty: () => ReturnType<typeof go>) {
-    const dates = table.fields.every((x) => x.type === "date" || x === tickOf(table));
-    if (!dates && table.fields.every((x) => x.type === "date" || x === tickOf(table) || draft[x.name] === null || draft[x.name] === undefined || draft[x.name] === "")) return empty();
-    store({ op: "add", table: table.name, values: whole(table, draft), id: newId("row"), at: now });
+  function add(draft: Record<string, Value>, empty: () => ReturnType<typeof go>, to = table) {
+    const dates = to.fields.every((x) => x.type === "date" || x === tickOf(to));
+    if (!dates && to.fields.every((x) => x.type === "date" || x === tickOf(to) || draft[x.name] === null || draft[x.name] === undefined || draft[x.name] === "")) return empty();
+    store({ op: "add", table: to.name, values: whole(to, draft), id: newId("row"), at: now });
     return go();
   }
 
@@ -709,8 +846,8 @@ export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlac
       return stay({ typed: arg === "." && !typed ? "0." : typed === "0" && arg !== "." ? arg : typed + arg });
     }
     if (place.screen === "find") {
-      const to = what === "pick" || what === "typed" ? arg : typed;
-      if (!["save", "pick", "typed"].includes(what)) return stay();
+      const to = what === "pick" ? arg : typed;
+      if (!["save", "pick"].includes(what)) return stay();
       if (text) return only(f.name, to.trim() ? { text: to.trim() } : null);
       if (!place.bound) return stay();
       const { [place.bound]: _was, ...rest } = filterOf(table, place)[f.name] ?? {};
@@ -719,7 +856,7 @@ export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlac
       return only(f.name, Object.keys(x).length ? x : null, { screen: "find", field: place.field });
     }
     const draft = { ...place.draft };
-    if (what === "set" || what === "pick" || what === "typed") draft[f.name] = value(f, arg);
+    if (what === "set" || what === "pick") draft[f.name] = value(f, arg);
     else if (typing && (typed || text)) draft[f.name] = value(f, typed);
 
     if (place.screen === "calc") {
@@ -743,7 +880,7 @@ export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlac
     };
     if (what === "prev" && at > 0) return to(order[at - 1].i);
     if (what === "save") return finish();
-    if (what === "next" || what === "pick" || what === "typed") return place.row || at < 0 || at === order.length - 1 || (place.form && what !== "next") ? finish() : to(order[at + 1].i);
+    if (what === "next" || what === "pick") return place.row || at < 0 || at === order.length - 1 || (place.form && what !== "next") ? finish() : to(order[at + 1].i);
     return stay();
   }
 }

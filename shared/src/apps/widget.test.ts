@@ -5,10 +5,10 @@ import { fits, SPAN, type Filter, type Span } from "./filter";
 import { appPage } from "./page";
 import { makeApp, type MiniApp } from "./spec";
 import { MiniAppStore } from "./store";
-import { formatNumber, pressWidget, readAppLink, storeOps, widgetApp, widgetView, withOps, type Part, type WidgetApp, type WidgetEnv, type WidgetOp, type WidgetPlace } from "./widget";
+import { formatNumber, pressWidget, readAppLink, storeOps, widgetApp, widgetForm, widgetView, withOps, type FormField, type FormView, type Part, type WidgetApp, type WidgetEnv, type WidgetOp, type WidgetPlace } from "./widget";
 
 const NOW = new Date(2026, 11, 24, 15, 0).getTime();
-const env = (more: Partial<WidgetEnv> = {}): WidgetEnv => ({ now: NOW, width: 300, height: 320, typing: "box", ...more });
+const env = (more: Partial<WidgetEnv> = {}): WidgetEnv => ({ now: NOW, width: 300, height: 320, typing: "keys", ...more });
 const memory = () => {
   const m = new Map<string, string>();
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
@@ -45,8 +45,9 @@ function widget(app: MiniApp, data = { rows: {} as Record<string, typeof rows>, 
       press(key[1]);
     }
   };
+  const form = (act: string) => widgetForm(given, ops, place, act, e.now);
   const find = <K extends Part["part"]>(kind: K) => view().parts.filter((p): p is Extract<Part, { part: K }> => p.part === kind);
-  return { given, ops, view, keys, press, tap, find, e, now: () => withOps(given, ops), title: () => find("head")[0].title };
+  return { given, ops, view, keys, press, tap, find, form, e, now: () => withOps(given, ops), title: () => find("head")[0].title };
 }
 
 test("numbers are right on the days after too", () => {
@@ -91,8 +92,8 @@ test("an entry is added without leaving the widget, and the app stores it once",
   const w = widget(tasks);
   w.tap("Add to tasks", "Task");
   assert.equal(w.title(), "Task");
-  assert.deepEqual(w.view().ask, { title: "Task", value: "", long: false });
-  w.press("typed:Milk: 2 litres");
+  w.press("type:Milk: 2 litres");
+  w.tap("OK");
   assert.equal(w.title(), "Add to tasks");
   w.tap("Cost", "1", "2", ".", "5");
   assert.equal(w.find("big")[0].text, "12.5");
@@ -201,21 +202,31 @@ test("tapping anything, anywhere, at any size: it fits, never breaks, and stores
     ],
     widgets: [{ kind: "timer", table: "sessions", field: "minutes" }, { kind: "total", table: "plants", how: "count" }, { kind: "list", table: "plants" }, { kind: "list", table: "sessions" }],
   }).app;
-  const HIGH = { normal: { head: 48, numbers: 52, row: 44, keys: 48, big: 40, note: 32, clock: 52 }, small: { head: 32, numbers: 40, row: 32, keys: 32, big: 28, note: 24, clock: 40 } };
+  const HIGH = { normal: { head: 48, numbers: 52, row: 44, keys: 48, big: 40, note: 32, clock: 52 }, small: { head: 32, numbers: 40, row: 32, keys: 32, big: 28, note: 24, clock: 40 }, large: { head: 56, numbers: 68, row: 60, keys: 58, big: 52, note: 40, clock: 68 } };
+  /** Something filled in on the form over the home screen. */
+  let form: (act: string) => FormView | null;
+  const answer = (app: MiniApp, act: string) => {
+    const f = form(act)!;
+    assert.deepEqual(f.fields.map((x) => x.name), app.tables.find((t) => t.name === f.table)!.fields.map((x) => x.name));
+    if (f.remove && random(4) === 0) return f.remove.act;
+    const some = (x: FormField) => (x.kind === "check" ? random(2) === 0 : x.kind === "pick" ? (random(2) ? [x.options![random(x.options!.length)].id] : []) : x.kind === "range" ? [random(2) ? "5" : "", ""] : x.kind === "number" ? ["", "12.5", "oops"][random(3)] : x.kind === "date" ? ["", "2026-12-30"][random(2)] : ["", `Word ${random(5)}`][random(2)]);
+    return `put:${JSON.stringify({ kind: f.kind, table: f.table, row: f.row, values: Object.fromEntries(f.fields.map((x) => [x.name, some(x)])) })}`;
+  };
   for (const app of [tasks, two]) {
-    for (const [width, height, typing] of [[134, 134, "keys"], [314, 134, "keys"], [314, 330, "keys"], [160, 110, "box"], [250, 200, "box"], [380, 420, "box"]] as const) {
+    for (const [width, height, typing] of [[134, 134, "keys"], [314, 134, "keys"], [314, 330, "keys"], [160, 110, "form"], [250, 200, "form"], [380, 420, "form"]] as const) {
       const store = new MiniAppStore(memory());
       await store.save(app);
       const w = widget(app, app === tasks ? { rows: { tasks: rows }, kept: {} } : undefined, env({ width, height, typing }));
+      form = w.form;
       for (const r of w.given.rows.tasks ?? []) await store.handle(app.id, { op: "add", table: "tasks", values: { ...r } });
       for (let i = 0; i < 400; i++) {
         const v = w.view();
-        const used = v.parts.reduce((n, p) => n + HIGH[v.small ? "small" : "normal"][p.part], 0);
+        const used = v.parts.reduce((n, p) => n + HIGH[v.small ? "small" : v.large ? "large" : "normal"][p.part], 0);
         assert.ok(used <= height, `${width}x${height}: ${used} high: ${JSON.stringify(v.parts).slice(0, 400)}`);
         const all = w.keys().filter(([, act]) => act && !act.startsWith("open"));
         assert.ok(all.length > 0);
         const act = all[random(all.length)][1];
-        w.press(act === "type" ? `typed:Word ${random(5)}` : act);
+        w.press(act.startsWith("sheet:") ? answer(app, act) : act);
         w.e.now += 700;
       }
       const real = new MiniAppStore(memory());
@@ -271,9 +282,11 @@ test("the task tracker: all six fields are entered in one form in the widget", (
   tall.tap("Add to tasks");
   assert.deepEqual(tall.find("row").map((r) => r.title), ["Task", "Due", "Priority", "Completed", "Time", "Notes"]);
   tall.tap("Task");
-  tall.press("typed:Water plants");
+  tall.press("type:Water plants");
+  tall.tap("OK");
   tall.tap("Priority", "High", "Tick Completed", "Time", "2", "0", "OK", "Notes");
-  tall.press("typed:Only the big ones");
+  tall.press("type:Only the big ones");
+  tall.tap("OK");
   tall.tap("Save");
   const { id: _id, at: _at, ...made } = tall.now().rows.tasks[0] as Record<string, unknown>;
   assert.deepEqual(made, { task: "Water plants", due: "2026-12-24", priority: "High", completed: true, time: 20, notes: "Only the big ones" });
@@ -299,13 +312,14 @@ test("the task tracker is filtered in the widget by any of its fields, and by se
   assert.deepEqual(only("Time", "At least", "1", "0", "OK", "At most", "4", "5", "OK"), ["Buy milk", "Call the dentist", "Wrap gifts"]);
   clear();
   w.tap("Filter tasks", "Task");
-  assert.equal(w.view().ask!.title, "Task with");
-  w.press("typed: Dentist ");
+  w.press("type: Dentist ");
+  w.tap("OK");
   w.tap("Show");
   assert.deepEqual(shown(), ["Book a dentist for Sam", "Call the dentist"]);
-  assert.deepEqual(only("Task", "Any"), list.map((x) => x.task).sort());
+  clear();
   w.tap("Filter tasks", "Notes");
-  w.press("typed:friday");
+  w.press("type:friday");
+  w.tap("OK");
   w.tap("Show");
   assert.deepEqual(shown(), ["Call the dentist"]);
   assert.equal(w.ops.length, 0, "filtering changes nothing");
@@ -335,4 +349,55 @@ test("the app's own list filters like the widget", () => {
     assert.deepEqual(list.map((r) => inPage(t, r, f, now)), want, JSON.stringify(f));
     assert.ok(want.some(Boolean) || ["tomorrow", "yesterday"].includes(f.due?.when ?? ""), JSON.stringify(f));
   }
+});
+
+test("on Android everything is on one form: adding, changing, deleting and filtering", async () => {
+  const w = widget(tracker, { rows: { tasks: list as never }, kept: {} }, env({ typing: "form", width: 338, height: 590 }));
+  assert.equal(w.view().large, true);
+  /** Fills in the form that a tap opens. */
+  const fill = (name: string, values: Record<string, unknown>) => {
+    const act = w.keys().find(([k]) => k === name)![1];
+    const f = w.form(act)!;
+    const had = Object.fromEntries(f.fields.map((x) => [x.name, x.picked ?? x.on ?? x.ends ?? x.value]));
+    w.press(`put:${JSON.stringify({ kind: f.kind, table: f.table, row: f.row, values: { ...had, ...values } })}`);
+    return f;
+  };
+  const added = fill("Add to tasks", { task: "Water plants", priority: ["High"], time: "7,5", notes: "All" });
+  assert.deepEqual(added.fields.map((f) => [f.label, f.kind, f.value ?? f.on ?? f.picked]), [["Task", "text", ""], ["Due", "date", "2026-12-24"], ["Priority", "pick", []], ["Completed", "check", false], ["Time", "number", ""], ["Notes", "long", ""]]);
+  assert.deepEqual(added.fields[1].near!.map((n) => n.text), ["Today", "Tomorrow"]);
+  const { id: _id, at: _at, ...made } = w.now().rows.tasks.at(-1)! as Record<string, unknown>;
+  assert.deepEqual(made, { task: "Water plants", due: "2026-12-24", priority: "High", completed: false, time: 7.5, notes: "All" });
+  // Nothing in it: nothing is stored, and the form says so.
+  assert.ok(added.empty);
+  fill("Add to tasks", { task: "  " });
+  assert.equal(w.ops.length, 1);
+
+  // Only what is different is stored, all of it at once.
+  const change = fill("Wrap gifts", {});
+  assert.equal(change.title, "Change Wrap gifts");
+  assert.equal(w.ops.length, 1);
+  fill("Wrap gifts", { due: "", time: "50", completed: true });
+  assert.deepEqual(w.ops[1].req, { op: "update", table: "tasks", row: "b", values: { due: null, completed: true, time: 50 } });
+
+  const all = w.find("row").length;
+  fill("Filter tasks", { priority: ["High", "Low"], completed: ["no"], time: ["6", ""] });
+  assert.deepEqual(w.find("row").map((r) => r.title).sort(), ["Call the dentist", "Plan the trip", "Water plants"]);
+  const again = w.form("sheet:filter")!;
+  assert.deepEqual(again.fields.map((f) => f.picked ?? f.ends ?? f.value), ["", [], ["High", "Low"], ["no"], ["6", ""], ""]);
+  w.press(again.remove!.act);
+  assert.equal(w.find("row").length, all);
+
+  const gone = w.form("sheet:row:b")!;
+  w.press(gone.remove!.act);
+  assert.ok(!w.now().rows.tasks.some((r) => r.id === "b"));
+  assert.equal(w.form("sheet:row:b"), null);
+  w.press("put:nonsense");
+  // Left on a screen of an earlier version, it starts again.
+  assert.equal(widgetView(w.given, [], { at: NOW, screen: "form", table: "tasks", draft: {} }, w.e).parts[0].part === "head" && w.title(), "Task tracker");
+});
+
+test("texts entered often are a tap away on the form", () => {
+  const w = widget(tasks, { rows: { tasks: [...rows, row("d", "Bread", 3, "2026-12-20", true)] }, kept: {} }, env({ typing: "form" }));
+  assert.deepEqual(w.form("sheet:add")!.fields[0].near, [{ text: "Bread", value: "Bread" }]);
+  assert.equal(w.form("sheet:add")!.fields[1].label, "Cost ($)");
 });
