@@ -60,8 +60,6 @@ for said in ("call mom at 11pm", "water plants"):
     shell("input text '" + said.replace(" ", "%s") + "'; input keyevent 66")
     time.sleep(2)
 wait_for("both in the app's storage", lambda: tasks() == [("Call mom", str(today), False), ("Water plants", str(today), False)], 20)
-shell("input keyevent KEYCODE_BACK")
-time.sleep(1)
 screenshot("today-app")
 
 tap(wait_for("the widget button", lambda: find(text="Add Today to home screen"), 20))
