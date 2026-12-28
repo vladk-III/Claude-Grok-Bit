@@ -3,7 +3,8 @@
 // tap does. It runs inside the widget itself (see mobile/modules/home-widgets), with
 // Crewbit closed: no browser or device functions here, and nothing but plain values in and out.
 import { newId } from "../ids";
-import { condition, conditions, filterFor, fits, SPAN, spansFor, type FieldFilter, type Filter, type Span } from "./filter";
+import { canFilterBy, condition, conditions, filterFor, fits, SPAN, spansFor, type FieldFilter, type Filter, type Span } from "./filter";
+import { inTurn, isLate, remindersIn, todoOf, withNext, type Reminder } from "./todo";
 import { isAhead } from "./when";
 import { calcInputs, calcKey, calcResults, partOf, timerMs, timerRequests, timerState, type TimerStep, type TimerWidget } from "./live";
 import { coerce, fieldOf, isNumeric, localDate, widgetTitle, type AppField, type AppTable, type MiniApp, type Row, type Value, type Widget } from "./spec";
@@ -21,6 +22,8 @@ export interface WidgetApp {
   buttons?: { id: string; name: string }[];
   /** How this phone writes numbers: between thousands, and before decimals. */
   marks: [string, string];
+  /** This phone writes 9 PM as 21:00. */
+  h24?: boolean;
 }
 /** A change made on the home screen, waiting for the app to store it. */
 export interface WidgetOp {
@@ -76,7 +79,7 @@ export interface Key {
 export type Part =
   | { part: "head"; title: string; act?: Act; back?: Act; keys: Key[] }
   | { part: "numbers"; items: { value: string; label: string }[] }
-  | { part: "row"; title: string; sub: string; value: string; done: boolean; act?: Act; tick?: { on: boolean; act: Act } }
+  | { part: "row"; title: string; sub: string; value: string; done: boolean; /** Its day is over: the line below the title stands out. */ late?: boolean; act?: Act; tick?: { on: boolean; act: Act } }
   /** Buttons of the same width. */
   | { part: "keys"; keys: Key[] }
   | { part: "big"; text: string }
@@ -96,7 +99,7 @@ export interface WidgetView {
 export interface FormField {
   name: string;
   label: string;
-  kind: "text" | "long" | "number" | "range" | "pick" | "check" | "date";
+  kind: "text" | "long" | "number" | "range" | "pick" | "check" | "date" | "time";
   /** Text, a number as written here, or a date. */
   value?: string;
   /** A range: what is in its two boxes. */
@@ -171,11 +174,28 @@ const newest = (table: AppTable, rows: Row[]) =>
     .map((r) => ({ r, day: dayOf(table, r)?.getTime() ?? 0 }))
     .sort((a, b) => b.day - a.day || b.r.at - a.r.at)
     .map((x) => x.r);
+/** As a list shows them: what to do next, or else what's new; ticked ones last. */
+function listOrder(t: AppTable, rows: Row[]): Row[] {
+  const todo = todoOf(t);
+  if (todo) return inTurn(todo, rows);
+  const tick = tickOf(t);
+  return newest(t, rows).sort((a, b) => (tick ? Number(!!a[tick.name]) - Number(!!b[tick.name]) : 0));
+}
+/** 21:05, or 9:05 PM. */
+export function timeText(v: Value | undefined, h24 = false): string {
+  const m = String(v ?? "").match(/^(\d{2}):(\d{2})$/);
+  if (!m || h24) return m ? m[0] : "";
+  return `${Number(m[1]) % 12 || 12}:${m[2]} ${Number(m[1]) < 12 ? "AM" : "PM"}`;
+}
 
 function total(data: WidgetApp, w: Extract<Widget, { kind: "total" }>, day: Date): number | null {
   const table = data.app.tables.find((t) => t.name === w.table);
   const rows = data.rows[w.table] ?? [];
   if (!table) return null;
+  if (w.when === "late") {
+    const todo = todoOf(table);
+    return todo ? rows.filter((r) => isLate(todo, r, day)).length : 0;
+  }
   if (w.how === "latest") return newest(table, rows).map((r) => r[w.field!]).find((x): x is number => typeof x === "number") ?? null;
   const key = (d: Date) => (w.when === "today" ? localDate(d) : w.when === "week" ? localDate(monday(d)) : localDate(d).slice(0, 7));
   const now = key(day);
@@ -198,12 +218,12 @@ export const canTalk = (app: Pick<MiniApp, "tables" | "widgets">) => app.tables.
 
 /** What to hand to the widgets for one app. */
 export function widgetApp(app: MiniApp, data: AppData): WidgetApp {
-  const out: WidgetApp = { app: { id: app.id, name: app.name, currency: app.currency, tables: app.tables, widgets: app.widgets.map((w) => (w.kind === "page" ? { ...w, html: "" } : w)) }, rows: {}, kept: {}, older: {}, marks: marksHere() };
+  const out: WidgetApp = { app: { id: app.id, name: app.name, currency: app.currency, tables: app.tables, widgets: app.widgets.map((w) => (w.kind === "page" ? { ...w, html: "" } : w)) }, rows: {}, kept: {}, older: {}, marks: marksHere(), ...(clockHere() && { h24: true }) };
   if (canTalk(app) && !app.help?.quiet) out.talk = true;
   if (app.help?.buttons?.length) out.buttons = app.help.buttons.slice(0, 6).map(({ id, name }) => ({ id, name }));
   for (const [k, v] of Object.entries(data.kept)) if (/^(calc|timer):/.test(k)) out.kept[k] = v;
   for (const t of app.tables) {
-    const rows = newest(t, data.rows[t.name] ?? []);
+    const rows = todoOf(t) ? listOrder(t, data.rows[t.name] ?? []) : newest(t, data.rows[t.name] ?? []);
     out.rows[t.name] = rows.slice(0, ROWS);
     if (rows.length <= ROWS) continue;
     const sums: Record<string, [number, number]> = {};
@@ -215,6 +235,7 @@ export function widgetApp(app: MiniApp, data: AppData): WidgetApp {
   }
   return out;
 }
+export const clockHere = () => !/[ap]\.?\s?m/i.test(new Date(2024, 0, 1, 21).toLocaleTimeString());
 function marksHere(): [string, string] {
   const m = (1234567.5).toLocaleString().match(/^1(\D*)234\D*567(\D)5$/);
   return m ? [m[1], m[2]] : [",", "."];
@@ -254,7 +275,7 @@ export function readAppLink(url: string | null | undefined): { id: string; add: 
 export function withOps(data: WidgetApp, ops: WidgetOp[]): WidgetApp {
   const rows = { ...data.rows };
   const kept = { ...data.kept };
-  for (const { app, req } of ops) {
+  for (const { key, app, req } of ops) {
     if (app !== data.app.id || !req) continue;
     if (req.op === "keep") {
       if (req.value === null) delete kept[req.key];
@@ -266,7 +287,13 @@ export function withOps(data: WidgetApp, ops: WidgetOp[]): WidgetApp {
     if (req.op === "add") {
       if (!list.some((r) => r.id === req.id)) rows[req.table] = [...list, { ...(req.values as Record<string, Value>), id: req.id!, at: req.at! }];
     } else if (req.op === "remove") rows[req.table] = list.filter((r) => r.id !== req.row);
-    else rows[req.table] = list.map((r) => (r.id === req.row ? ({ ...r, ...(req.values as Record<string, Value>) } as Row) : r));
+    else {
+      const old = list.find((r) => r.id === req.row);
+      const t = data.app.tables.find((x) => x.name === req.table);
+      if (!old || !t) continue;
+      const row = { ...old, ...(req.values as Record<string, Value>) } as Row;
+      rows[req.table] = withNext(t, list.map((r) => (r === old ? row : r)), old, row, req.at ?? Number(key.slice(0, 15)));
+    }
   }
   return { ...data, rows, kept };
 }
@@ -304,13 +331,14 @@ const show = (data: WidgetApp, f: AppField, v: Value | undefined): string => {
   if (v === null || v === undefined || v === "") return "";
   if (isNumeric(f)) return formatNumber(Number(v), data.marks, f.type === "money", data.app.currency);
   if (f.type === "yesno") return v ? "Yes" : "No";
+  if (f.type === "time") return timeText(v, data.h24);
   const d = f.type === "date" ? dateOf(v) : null;
   // Never "today": the widget may still be there tomorrow.
   return d ? shortDate(d) : String(v).replace(/\s+/g, " ").slice(0, 80);
 };
 
 /** How a row reads, laid out like the list in the app itself. */
-function rowLook(data: WidgetApp, t: AppTable, r: Row) {
+function rowLook(data: WidgetApp, t: AppTable, r: Row, now?: number) {
   const by = (...types: string[]) => t.fields.find((f) => types.includes(f.type));
   const tick = tickOf(t);
   const title = by("text") ?? by("choice", "long") ?? t.fields[0];
@@ -324,6 +352,7 @@ function rowLook(data: WidgetApp, t: AppTable, r: Row) {
       .join(" · "),
     value: amount ? show(data, amount, r[amount.name]) : "",
     done: !!(tick && r[tick.name]),
+    ...(now && ((todo) => todo && isLate(todo, r, new Date(now)) && { late: true })(todoOf(t))),
   };
 }
 
@@ -413,7 +442,7 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   if (place.screen === "filter") {
     const filter = filterOf(table, place);
     put({ part: "head", title: `Filter ${table.name}`, back: "home", keys: [...(Object.keys(filter).length ? [{ text: "Clear the filter", act: "unfilter", icon: "delete" as const, look: "quiet" as const }] : []), { text: "Show", act: "home", icon: "done", look: "main" }] });
-    lines(table.fields.map((f, i): Part => ({ part: "row", title: cap(f.name), sub: "", value: condition(f, filter[f.name], number) || "Any", done: false, act: `find:${i}` })));
+    lines(table.fields.flatMap((f, i): Part[] => (canFilterBy(f) ? [{ part: "row", title: cap(f.name), sub: "", value: condition(f, filter[f.name], number) || "Any", done: false, act: `find:${i}` }] : [])));
     return view;
   }
   if (place.screen === "find" && !place.bound) {
@@ -524,6 +553,15 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
       put({ part: "keys", keys: step });
       return view;
     }
+    if (f.type === "time") {
+      const at = /^\d/.test(String(now ?? "")) ? Number(String(now).slice(0, 2)) * 60 + Number(String(now).slice(3)) : 9 * 60;
+      const step = (n: number) => ((m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`)((at + n + 1440) % 1440);
+      if (room >= high.big + 2 * high.keys) put({ part: "big", text: shown || "No time" });
+      else inHead();
+      put({ part: "keys", keys: TIMES.map((x) => ({ text: timeText(x, data.h24), act: `pick:${x}`, ...(now === x && { look: "on" as const }) })) });
+      put({ part: "keys", keys: [{ text: "Half an hour earlier", icon: "back", act: `set:${step(-30)}` }, { text: "None", act: "pick:" }, { text: "Half an hour later", icon: "next", act: `set:${step(30)}` }] });
+      return view;
+    }
     const options = f.type === "choice" ? f.options! : ["Yes", "No"];
     const across = Math.max(...options.map((o) => o.length)) > 12 || env.width < 220 ? 2 : 3;
     const picked = (o: string) => (f.type === "choice" ? now === o : now === (o === "Yes"));
@@ -586,8 +624,7 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   if (lists.length > 1 && room >= high.keys + high.row) put({ part: "keys", keys: lists.slice(0, 3).map((t) => ({ text: cap(t.name), act: `table:${t.name}`, look: t === table ? "on" : "quiet" })) });
   if (canFilter && !small && (chosen.length > 0 || !inHead) && room >= high.keys + high.row) put({ part: "keys", keys: chosen.length ? [{ text: chosen.join(" · "), act: toFilter, look: "on" }, { text: "Clear", act: "unfilter", look: "quiet" }] : [{ text: "Filter", act: toFilter, look: "quiet" }] });
   const tick = tickOf(table);
-  const rows = newest(table, found);
-  if (tick) rows.sort((a, b) => Number(!!a[tick.name]) - Number(!!b[tick.name]));
+  const rows = listOrder(table, found);
   if (rows.length === 0) {
     if (room >= high.note) put({ part: "note", text: chosen.length ? "Nothing fits the filter." : "Nothing here yet. Tap + to add." });
     return view;
@@ -595,7 +632,7 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   if (room < high.row) return view;
   lines(
     rows.map((r): Part => {
-      const look = rowLook(data, table, r);
+      const look = rowLook(data, table, r, env.now);
       return { part: "row", ...look, ...(small && { sub: "" }), act: `${forms ? "sheet:" : ""}row:${r.id}`, ...(tick && { tick: { on: look.done, act: `tick:${r.id}` } }) };
     }),
   );
@@ -611,6 +648,8 @@ function often(data: WidgetApp, t: AppTable, f: AppField): [string, number][] {
   });
   return [...counts].sort((a, b) => b[1] - a[1]);
 }
+
+const TIMES = ["09:00", "12:00", "18:00"];
 
 /** The form for "sheet:add", "sheet:row:<id>" or "sheet:filter"; null when the entry is gone. */
 export function widgetForm(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace | null, act: Act, now: number): FormView | null {
@@ -628,7 +667,7 @@ export function widgetForm(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
       table: table.name,
       save: "Show",
       ...(Object.keys(filter).length > 0 && { remove: { text: "Clear", act: "unfilter" } }),
-      fields: table.fields.map((f): FormField => {
+      fields: table.fields.filter(canFilterBy).map((f): FormField => {
         const x = filter[f.name];
         const base = { name: f.name, label: label(f) };
         if (f.type === "choice") return { ...base, kind: "pick", many: true, options: f.options!.map((o) => ({ id: o, text: o })), picked: x?.options ?? [] };
@@ -656,6 +695,7 @@ export function widgetForm(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
       if (f.type === "choice") return { ...base, kind: "pick", options: f.options!.map((o) => ({ id: o, text: o })), picked: v ? [String(v)] : [] };
       if (f.type === "yesno") return { ...base, kind: "check", on: !!v };
       if (isNumeric(f)) return { ...base, kind: "number", value: written(v) };
+      if (f.type === "time") return { ...base, kind: "time", value: String(v ?? ""), near: TIMES.map((x) => ({ text: timeText(x, data.h24), value: x })) };
       if (f.type === "date") return { ...base, kind: "date", value: String(v ?? ""), near: (isAhead(table, f) ? [0, 1] : [-1, 0]).map((d) => ({ text: d === 0 ? "Today" : d < 0 ? "Yesterday" : "Tomorrow", value: localDate(plus(today, d)) })) };
       const usual = !row && f.type === "text" ? often(data, table, f).filter(([, n]) => n > 1).slice(0, 4) : [];
       return { ...base, kind: f.type === "long" ? "long" : "text", value: String(v ?? ""), ...(usual.length > 0 && { near: usual.map(([u]) => ({ text: u, value: u })) }) };
@@ -663,13 +703,16 @@ export function widgetForm(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   };
 }
 
+/** What this app has to remind of from then on. */
+export const widgetReminders = (given: WidgetApp, ops: WidgetOp[], from: number): Reminder[] => remindersIn(given.app, withOps(given, ops).rows, from);
+
 /** Carries out a tap. `ops` are the changes to store, after those there already. */
 export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace | null, act: Act, now: number): { place: WidgetPlace; ops: WidgetOp[] } {
   const data = withOps(given, ops);
   const place: WidgetPlace = { ...placeNow(data, saved, now), at: now };
   const table = tableNow(data, place);
   const out: WidgetOp[] = [];
-  const store = (req: AppRequest) => out.push({ key: `${String(now).padStart(15, "0")}-${String(ops.length + out.length).padStart(5, "0")}${newId("op").slice(-6)}`, app: data.app.id, req });
+  const store = (req: AppRequest) => out.push({ key: `${String(now).padStart(15, "0")}-${String(ops.length + out.length).padStart(5, "0")}${newId("op").slice(-6)}`, app: data.app.id, req: req.op === "update" ? { ...req, at: now } : req });
   const go = (next: Partial<WidgetPlace> = {}) => ({ place: { at: now, screen: "main" as const, ...(place.table && { table: place.table }), ...(place.filters && { filters: place.filters }), ...next }, ops: out });
   const stay = (next: Partial<WidgetPlace> = {}) => ({ place: { ...place, ...next }, ops: out });
   const colon = act.indexOf(":");
@@ -700,6 +743,20 @@ export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlac
       // Starts empty: the old number is on the screen before.
       return calc?.inputs.some((x) => x.name === arg) ? go({ screen: "calc", input: arg, typed: "" }) : stay();
     }
+  }
+  // From a reminder: about one entry, wherever a widget is.
+  if (what === "remind") {
+    const [how, id] = [arg.slice(0, arg.indexOf(":")), arg.slice(arg.indexOf(":") + 1)];
+    for (const t of data.app.tables) {
+      const todo = todoOf(t);
+      if (!todo || !data.rows[t.name]?.some((r) => r.id === id)) continue;
+      const later = new Date(now + 3_600_000);
+      const values: Record<string, Value> =
+        how === "done" ? { [todo.tick.name]: true } : how === "tomorrow" ? { [todo.due.name]: localDate(plus(new Date(now), 1)) } : { [todo.due.name]: localDate(later), ...(todo.time && { [todo.time.name]: `${String(later.getHours()).padStart(2, "0")}:${String(later.getMinutes()).padStart(2, "0")}` }) };
+      store({ op: "update", table: t.name, row: id, values });
+      break;
+    }
+    return stay();
   }
   if (!table) return edit();
   if (what === "put") return put();

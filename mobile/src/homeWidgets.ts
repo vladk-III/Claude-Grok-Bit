@@ -1,7 +1,7 @@
 // Keeps the home-screen widgets in step with the apps, both ways.
 import { useEffect, useRef } from "react";
-import { AppState, Linking, Platform } from "react-native";
-import { readAppLink, storeOps, widgetApp } from "@crewbit/shared";
+import { AppState, Linking, PermissionsAndroid, Platform } from "react-native";
+import { readAppLink, remindersIn, storeOps, widgetApp, type Reminder } from "@crewbit/shared";
 import { homeWidgets } from "../modules/home-widgets";
 import { appStore as store } from "./appStore";
 import type { Nav } from "./nav";
@@ -43,19 +43,31 @@ export function syncHomeWidgets(): Promise<void> {
   store.homeScreen = (app) => {
     show();
     if (Platform.OS === "ios") return `iPhones don't let an app place its own widget. Hold an empty spot on the home screen, tap Edit, then Add Widget, pick Crewbit, and choose **${app.name}** by holding the widget and tapping Edit Widget.`;
-    let asked = false;
+    let placing = false;
     try {
-      asked = widgets.pin(app.id);
+      placing = widgets.pin(app.id);
     } catch {
       /* not while Crewbit is in the background */
     }
-    return asked ? `Your phone asks now whether to add **${app.name}** to the home screen. You can use it right there.` : `Hold an empty spot on the home screen, tap Widgets, and pick Crewbit. It asks which app to show: choose **${app.name}**.`;
+    return placing ? `Your phone asks now whether to add **${app.name}** to the home screen. You can use it right there.` : `Hold an empty spot on the home screen, tap Widgets, and pick Crewbit. It asks which app to show: choose **${app.name}**.`;
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const show = () => {
     clearTimeout(timer);
     timer = undefined;
     widgets.setApps(store.list().map((a) => widgetApp(a, store.dataOf(a.id))));
+    remind(store.list().flatMap((a) => remindersIn(a, store.dataOf(a.id).rows, Date.now())).sort((a, b) => a.at - b.at));
+  };
+  let asked = false;
+  let reminding = "";
+  const remind = (list: Reminder[]) => {
+    const key = JSON.stringify(list);
+    if (Platform.OS === "ios" && key !== reminding) widgets.remind(list);
+    reminding = key;
+    // Android rings by itself, but only when it may show something.
+    if (Platform.OS !== "android" || Number(Platform.Version) < 33 || asked || list.length === 0 || AppState.currentState !== "active") return;
+    asked = true;
+    void PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => {});
   };
   const takeTaps = () => {
     work = work

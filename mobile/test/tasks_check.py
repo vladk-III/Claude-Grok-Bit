@@ -150,7 +150,7 @@ for i, word in enumerate("add a field for the shop".split(" ")):
 tap(wait_for("Send", lambda: find(text="Send"), 20))
 wait_for("the change", lambda: find(text="I changed Task tracker: added shop. Your entries are still there."), 30)
 screenshot("changed")
-assert [f["name"] for f in tracker()["tables"][0]["fields"]] == ["task", "due", "priority", "completed", "time", "notes", "shop"]
+assert [f["name"] for f in tracker()["tables"][0]["fields"]] == ["task", "due", "reminder", "repeat", "priority", "completed", "time", "notes", "shop"]
 assert sorted((r["task"], r["priority"], r["time"]) for r in tasks()) == [("Dentist", "High", 20), ("Water plants", "Medium", 5)], tasks()
 days = {r["task"]: r["due"] for r in tasks()}
 assert days["Water plants"] > days["Dentist"], days
@@ -164,4 +164,40 @@ still_home()
 shell("input keyevent KEYCODE_BACK")
 wait_for("the widget again", lambda: not find(text="Cancel") and find(text="Dentist"), 20)
 bigger()
+shell("input keyevent KEYCODE_BACK")
+wait_for("the widget once more", lambda: not find(text="Cancel") and find(text="Dentist"), 20)
+
+# Reminded with Crewbit closed, and ticked off on the reminder: as it repeats, it comes back.
+shell("settings put global auto_time 0; date $(date +%m%d)1757")
+press("Dentist")
+form_open("Change Dentist")
+tap(reach("6:00 PM"))
+time.sleep(1)
+tap(reach("Weekly"))
+time.sleep(1)
+screenshot("reminder-form")
+tap(reach("Save"))
+wait_for("the widget with the time", lambda: not find(text="Cancel") and find(text="Dentist"), 20)
+screenshot("reminder-set")
+close_app()
+rung = lambda: [b for b in notifications().split("NotificationRecord(")[1:] if "channel=reminders" in b and "Dentist" in b]
+assert not rung(), "reminded too early"
+wait_for("the reminder", rung, 240)
+shell("cmd statusbar expand-notifications")
+time.sleep(3)
+screenshot("reminder")
+if not find(text="Done"):
+    tap(find(text="Dentist"))
+    fail("no Done button on the reminder")
+tap(find(text="Done"))
+time.sleep(3)
+shell("cmd statusbar collapse")
+time.sleep(2)
+screenshot("repeated")
+assert not rung(), "the reminder is still there"
+still_home()
+launch()
+wait_for("it is stored, and back next week", lambda: sorted((r["repeat"], r["completed"]) for r in tasks() if r["task"] == "Dentist") == [("Weekly", False), ("Weekly", True)], 60)
+first, second = sorted(r["due"] for r in tasks() if r["task"] == "Dentist")
+print("  due", first, "then", second)
 print("PASS")

@@ -1,0 +1,101 @@
+package expo.modules.homewidgets
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import org.json.JSONObject
+
+/**
+ * Reminds of what is due, also with Crewbit closed: one alarm for the next reminder,
+ * set again whenever something changes. Which one that is comes from the same program
+ * the widgets use (shared/src/apps/todo.ts).
+ */
+object Reminders {
+  private const val CHANNEL = "reminders"
+  private const val TAG = "reminder"
+  private const val DAY = 24 * 3600_000L
+  private const val FIXED = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+  const val RING = "expo.modules.homewidgets.RING"
+  const val ANSWER = "expo.modules.homewidgets.ANSWER"
+
+  private fun prefs(context: Context) = context.getSharedPreferences("crewbit-reminders", Context.MODE_PRIVATE)
+
+  /** Whether the phone's owner lets Crewbit remind them. */
+  fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+  /** Shows what is due by now and sets the alarm for what comes next. */
+  @Synchronized
+  fun refresh(context: Context) {
+    val now = System.currentTimeMillis()
+    // An alarm that should have gone off already, for instance while the phone was off.
+    val waiting = prefs(context).getLong("next", 0)
+    val from = if (waiting in 1..now) maxOf(waiting - 1, now - DAY) else now
+    val all = WidgetStore.reminders(context, from)
+    all.filter { it.getLong("at") <= now }.forEach { show(context, it) }
+    val next = all.map { it.getLong("at") }.filter { it > now }.minOrNull()
+    prefs(context).edit().putLong("next", next ?: 0).commit()
+
+    val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+    val ring = PendingIntent.getBroadcast(context, 0, Intent(context, ReminderReceiver::class.java).setAction(RING), FIXED)
+    if (next == null) alarms.cancel(ring)
+    else if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, ring)
+    else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, ring)
+  }
+
+  private fun show(context: Context, r: JSONObject) {
+    if (!allowed(context)) return
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    manager.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH))
+    val app = r.getString("app")
+    val row = r.getString("row")
+    fun answer(how: String): PendingIntent = PendingIntent.getBroadcast(
+      context, 0,
+      Intent(context, ReminderReceiver::class.java).setAction(ANSWER).setData(Uri.fromParts("crewbit-reminder", "$app/$how/$row", null))
+        .putExtra("app", app).putExtra("row", row).putExtra("how", how),
+      FIXED,
+    )
+    val open = Intent(Intent.ACTION_VIEW, Uri.parse("crewbit://app/$app")).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    manager.notify(
+      TAG, id(app, row),
+      NotificationCompat.Builder(context, CHANNEL)
+        .setSmallIcon(R.drawable.crewbit_icon_done)
+        .setContentTitle(r.getString("title"))
+        .setContentText(r.getString("text"))
+        .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setWhen(r.getLong("at"))
+        .setAutoCancel(true)
+        .setContentIntent(PendingIntent.getActivity(context, 0, open, FIXED))
+        .addAction(0, "Done", answer("done"))
+        .addAction(0, "In an hour", answer("later"))
+        .addAction(0, "Tomorrow", answer("tomorrow"))
+        .build(),
+    )
+  }
+
+  private fun id(app: String, row: String) = "$app/$row".hashCode()
+
+  /** A button on a reminder. The app stores it the next time it runs, as with a tap in a widget. */
+  fun answer(context: Context, app: String, row: String, how: String) {
+    context.getSystemService(NotificationManager::class.java)?.cancel(TAG, id(app, row))
+    if (WidgetStore.act(context, app, "remind:$how:$row")) HomeWidget.onTap?.invoke()
+    HomeWidget.updateAll(context)
+  }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    if (intent.action == Reminders.ANSWER) {
+      Reminders.answer(context, intent.getStringExtra("app") ?: return, intent.getStringExtra("row") ?: return, intent.getStringExtra("how") ?: return)
+    } else Reminders.refresh(context)
+  }
+}

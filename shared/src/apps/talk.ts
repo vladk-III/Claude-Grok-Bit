@@ -16,9 +16,11 @@ import type { RoutineData } from "../routines";
 import { appAsk, POLITE, list, performApp, plain, readEntry, rowText, shortFor, tableText, type AppAccess, type AppAsk, type BuildDeps } from "./build";
 import { wantsDesign } from "./change";
 import { partOf } from "./live";
-import { coerce, describeTable, isNumeric, localDate, type AppButton, type AppField, type AppTable, type MiniApp, type Row, type Value } from "./spec";
+import { clockOf, coerce, describeTable, isNumeric, localDate, type AppButton, type AppField, type AppTable, type MiniApp, type Row, type Value } from "./spec";
 import type { MiniAppStore } from "./store";
-import { dateIn, isAhead, numberIn } from "./when";
+import { clockHere, timeText } from "./widget";
+import { todoOf } from "./todo";
+import { dateIn, isAhead, numberIn, planIn, timeIn } from "./when";
 
 export interface TalkQuestion {
   text: string;
@@ -185,7 +187,14 @@ const titleLeft = (c: { values: object; rest: string }) => {
 function clearParts(said: string, t: AppTable, missing: AppField[]): { values: Record<string, Value>; rest: string } {
   const values: Record<string, Value> = {};
   let rest = said;
+  const plan = planIn(said, t);
+  // All of it or none: a time without its day would come up on the wrong one.
+  if (Object.keys(plan.values).length > 0 && Object.keys(plan.values).some((k) => missing.some((f) => f.name === k))) {
+    for (const f of missing) if (plan.values[f.name]) values[f.name] = plan.values[f.name];
+    rest = plan.rest;
+  }
   for (const f of missing) {
+    if (values[f.name] !== undefined) continue;
     if (f.type === "date" && !Object.keys(values).some((k) => t.fields.find((x) => x.name === k)?.type === "date")) {
       const hit = dateIn(rest, isAhead(t, f));
       if (hit) (values[f.name] = hit.date), (rest = hit.rest);
@@ -212,6 +221,13 @@ async function addSpoken(app: MiniApp, said: string, deps: TalkDeps): Promise<Ta
   const title = titleOf(t);
   const short = shortFor(deps);
   const spoken = spokenTitle(said);
+  // "Gym every Monday and Thursday" is two entries, each coming back every week.
+  const days = todoOf(t)?.repeat && spoken.match(/\b(?:every|each) ((?:mon|tues|wednes|thurs|fri|satur|sun)days?(?:(?:,? and |, )(?:mon|tues|wednes|thurs|fri|satur|sun)days?)+)/i);
+  if (title && days) {
+    const each = days[1].split(/,? and |, /i).map((d) => clearParts(spoken.replace(days[0], `every ${d}`), t, t.fields));
+    const rows = await addRows(app, t, each.map((c) => ({ ...c.values, [title.name]: titleLeft(c) })), store);
+    return { text: `Added ${nameOf(t, rows[0])}, every ${days[1]}.`, undo: undoOf(app, t, rows, store) };
+  }
   // "Add a task" and nothing else: ask what.
   let clear = clearParts(spoken, t, t.fields);
   let values = clear.values;
@@ -241,7 +257,7 @@ async function addSpoken(app: MiniApp, said: string, deps: TalkDeps): Promise<Ta
     const read = await readEntry(said, t, short).catch(() => null);
     for (const f of t.fields) {
       // The day is only kept when it was said: here it can be asked for.
-      if (values[f.name] !== undefined || f.type === "date" || f.type === "yesno") continue;
+      if (values[f.name] !== undefined || f.type === "date" || f.type === "time" || f.type === "yesno") continue;
       const v = read?.[f.name];
       if (v !== undefined && v !== null && v !== "") values[f.name] = v as Value;
     }
@@ -282,6 +298,7 @@ function detail(app: MiniApp, t: AppTable, r: Row): string {
 }
 function sayValue(app: MiniApp, f: AppField, v: Value): string {
   if (f.type === "money") return `${app.currency ?? ""}${Number.isInteger(v) ? v : Number(v).toFixed(2)}`;
+  if (f.type === "time") return timeText(v, clockHere());
   const m = f.type === "date" && String(v).match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return String(v);
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
@@ -305,6 +322,7 @@ async function severalIn(name: string, deps: TalkDeps): Promise<string[]> {
 function questionFor(t: AppTable, f: AppField, app: MiniApp, store: MiniAppStore): TalkQuestion {
   const n = f.name;
   if (f.type === "date") return { text: /\b(due|deadline)\b/.test(n) ? "When is it due?" : isAhead(t, f) ? (/^(date|day|when)$/.test(n) ? "What day is it?" : `${cap(n)}: which day?`) : "Which day was it?", options: isAhead(t, f) ? ["Today", "Tomorrow", "Next week"] : ["Today", "Yesterday"] };
+  if (f.type === "time") return { text: todoOf(t)?.time === f ? "What time should I remind you?" : `${cap(n)}: what time?`, options: ["09:00", "12:00", "18:00"].map((x) => timeText(x, clockHere())) };
   if (f.type === "choice") return { text: `Which ${n}?`, options: f.options!.slice(0, 8) };
   if (f.type === "yesno") return { text: `${cap(n)}?`, options: ["Yes", "No"] };
   if (f.type === "money") return { text: /^(price|cost|amount|paid|total)$/.test(n) ? "How much is it?" : `How much is the ${n}?`, options: [] };
@@ -327,6 +345,7 @@ function readAnswer(t: AppTable, f: AppField, said: string): Value | undefined {
   const text = bare(said);
   try {
     if (f.type === "date") return dateIn(text, isAhead(t, f))?.date;
+    if (f.type === "time") return clockOf(text) ?? timeIn(/^\d{1,2}$/.test(text) ? `at ${text}` : text)?.time;
     if (isNumeric(f)) return numberIn(text) ?? undefined;
     if (f.type === "yesno") return /^(yes|yeah|yep|sure|true|done|it is)\b/i.test(text) ? true : /^(no|nope|not)\b/i.test(text) ? false : undefined;
     if (f.type === "choice") {
@@ -346,7 +365,9 @@ async function askMissing(app: MiniApp, t: AppTable, row: Row, deps: TalkDeps): 
   const rank = (f: AppField) => (f === titleOf(t) ? 0 : f.type === "long" ? 2 : 1);
   const asked = new Set<string>();
   while (asked.size < MOST_QUESTIONS) {
-    const f = t.fields.filter((x) => x.type !== "yesno" && !asked.has(x.name) && empty(x)).sort((a, b) => rank(a) - rank(b))[0];
+    // Most things don't repeat, and without a day there is nothing to be reminded of.
+    const todo = todoOf(t);
+    const f = t.fields.filter((x) => x.type !== "yesno" && x !== todo?.repeat && !(x === todo?.time && empty(todo.due)) && !asked.has(x.name) && empty(x)).sort((a, b) => rank(a) - rank(b))[0];
     if (!f) break;
     asked.add(f.name);
     const q = questionFor(t, f, app, deps.store);
@@ -364,7 +385,7 @@ async function askMissing(app: MiniApp, t: AppTable, row: Row, deps: TalkDeps): 
         if (!(await deps.store.handle(app.id, { op: "update", table: t.name, row: row.id, values }).catch(() => null))) return "done";
       }
       if (f.name in values) break;
-      text = f.type === "date" ? "I didn't get the day. Say it like “tomorrow”, “Friday” or “January 5”." : f.type === "choice" ? `I know these: ${list(f.options!)}. Which one?` : `I didn't get a number. ${q.text}`;
+      text = f.type === "time" ? "I didn't get the time. Say it like “9 AM” or “9:30”." : f.type === "date" ? "I didn't get the day. Say it like “tomorrow”, “Friday” or “January 5”." : f.type === "choice" ? `I know these: ${list(f.options!)}. Which one?` : `I didn't get a number. ${q.text}`;
     }
   }
   return "done";
@@ -500,7 +521,7 @@ export async function runAppButton(id: string, button: AppButton, deps: TalkDeps
 
 /** Every field at once, for models that can. */
 async function wholeEntries(app: MiniApp, t: AppTable, request: string, kept: Row[], found: string, deps: TalkDeps): Promise<Record<string, Value>[]> {
-  const fields = t.fields.filter((f) => f.type !== "yesno");
+  const fields = t.fields.filter((f) => f.type !== "yesno" && f.type !== "time" && f !== todoOf(t)?.repeat);
   const value = (f: AppField) => (f.type === "choice" ? `(${f.options!.map((o) => JSON.stringify(o)).join(" | ")})` : isNumeric(f) ? '("-" | num)' : f.type === "date" ? '("-" | day)' : '("-" | words)');
   // The first line can't be left out, so every entry says something.
   const line = (f: AppField, i: number) => `"${f.name}: " ${i === fields.indexOf(titleOf(t) ?? fields[0]) && (f.type === "text" || f.type === "long") ? "words" : value(f)} "\\n"`;
@@ -557,7 +578,7 @@ async function listedEntries(app: MiniApp, t: AppTable, request: string, kept: R
     out.push({ ...values, [title.name]: tidy(name, true) || cap(text) });
   }
   // Kinds of things can be told from their name; how important they are is the user's to say.
-  for (const f of t.fields.filter((x) => x.type === "choice" && !/priority|status|importan|urgen|state|stage/.test(x.name)).slice(0, 1)) {
+  for (const f of t.fields.filter((x) => x.type === "choice" && !/repeat|priority|status|importan|urgen|state|stage/.test(x.name)).slice(0, 1)) {
     if (out.length === 0) break;
     const picked = plain(
       await short(`Choose the ${f.name} of each entry. The choices: ${f.options!.join(", ")}. Answer with the entry's number and the choice.`, out.map((r, i) => `${i + 1}. ${r[title.name]}`).join("\n"), `root ::= ${out.map((_, i) => `"${i + 1}. " o "\n"`).join(" ")}\no ::= ${f.options!.map((o) => JSON.stringify(o)).join(" | ")}\n`, 160),

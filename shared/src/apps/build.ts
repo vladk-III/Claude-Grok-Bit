@@ -10,7 +10,8 @@ import { calcInputs, calcKey, calcResults, partOf, timerMs, timerRequests, timer
 import { afterEmptyThink, type GenerateRequest } from "../engine/scout";
 import { coerce, describeTable, inOrder, isNumeric, localDate, makeApp, possibleWidgets, widgetTitle, withEdits, type AppDraft, type AppField, type AppTable, type MiniApp, type Row, type Widget } from "./spec";
 import { appMeant, mentions, plainChange, saysNoMore, unnamed, wantsDesign, withoutMention } from "./change";
-import { dateIn, isAhead } from "./when";
+import { inTurn, isLate, planningFor, todoOf } from "./todo";
+import { dateIn, isAhead, planIn, timeIn } from "./when";
 import type { MiniAppStore } from "./store";
 
 /** Starting points offered to the user; the nearest one also shows a small model what a good design looks like. */
@@ -31,8 +32,10 @@ export function readyApp(idea: (typeof APP_IDEAS)[number], taken: string[] = [])
   const tables = makeApp(draft).app.tables;
   const base = makeApp({ ...draft, icon: idea.icon, ...(tables.length > 0 && { widgets: widgetsFor(idea.ask, tables) as unknown as Record<string, unknown>[] }) }).app;
   let name = base.name;
+  // The tracker comes with reminders and repeats; the small models' example stays short.
+  const plan = idea.ready ? planningFor(base) : null;
   for (let n = 2; taken.some((x) => x.toLowerCase() === name.toLowerCase()); n++) name = `${base.name} ${n}`;
-  return { ...base, name };
+  return { ...base, ...plan, name };
 }
 
 /** What the Apps screen sends for an idea typed there, worded so it is always taken as a request to build. */
@@ -173,7 +176,7 @@ const TABLES = z
       fields: z.array(
         z.object({
           name: z.string().describe("Lower case, plain words"),
-          type: z.enum(["text", "long", "number", "money", "date", "yesno", "choice"]),
+          type: z.enum(["text", "long", "number", "money", "date", "time", "yesno", "choice"]).describe("time is a time of day. In a list with a due date and a done box, a time field reminds the user at that time, and a choice called repeat (Daily, Weekdays, Weekly, Every two weeks, Monthly, Yearly) brings an entry back once it's ticked off"),
           options: z.array(z.string()).optional().describe("Only for choice"),
         }),
       ),
@@ -187,7 +190,7 @@ const WIDGETS = z
       table: z.string().optional().describe("form, list, total, chart, timer: the table it is wired to"),
       how: z.enum(["sum", "average", "count", "latest"]).optional().describe("total, chart"),
       field: z.string().optional().describe("total, chart: the number or money field to work out. timer: the number field that gets the minutes"),
-      when: z.enum(["all", "today", "week", "month"]).optional().describe("total"),
+      when: z.enum(["all", "today", "week", "month", "late"]).optional().describe("total; late counts what is overdue"),
       by: z.string().optional().describe("chart: day, week, month, or a field to group by"),
       inputs: z.array(z.object({ name: z.string(), value: z.number() })).optional().describe("calc: the numbers to type in, with starting values"),
       results: z.array(z.object({ name: z.string(), formula: z.string() })).optional().describe("calc: worked out from inputs and earlier results, e.g. bill * tip percent / 100"),
@@ -215,7 +218,7 @@ const APP_ID = z.string().describe("The app's id");
 /** App tools belong to no connector: every agent has the first two. */
 const spec = <T>(s: Omit<ToolSpec<T>, "connector">): ToolSpec => ({ ...s, connector: "built" }) as ToolSpec;
 
-const ENTRY = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).describe("Values by field name; dates as YYYY-MM-DD");
+const ENTRY = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).describe("Values by field name; dates as YYYY-MM-DD, times as HH:MM");
 
 export const APP_TOOLS: ToolSpec[] = [
   spec({
@@ -237,7 +240,7 @@ export const APP_TOOLS: ToolSpec[] = [
   spec({ name: "app_design", description: "The current design of one of the user's apps: tables, widgets and page code.", schema: z.object({ app: APP_ID }), label: () => "Looked at an app" }),
   spec({
     name: "app_data",
-    description: "Read what the user has stored in one of their apps, newest first, with totals per number field.",
+    description: "Read what the user has stored in one of their apps, with totals per number field.",
     schema: z.object({ app: APP_ID, table: z.string().optional(), max: z.number().int().min(1).max(500).optional().describe("Default 100") }),
     label: () => "Read an app's data",
   }),
@@ -431,13 +434,17 @@ const when = (t: AppTable, r: Row) => {
 const said = (f: AppField, v: Row[string]) => (f.type === "yesno" ? (v ? "yes" : "no") : String(v));
 export const rowText = (t: AppTable, r: Row) => t.fields.filter((f) => r[f.name] !== null && r[f.name] !== undefined && r[f.name] !== "").map((f) => `${f.name}: ${said(f, r[f.name])}`).join(", ");
 
-/** Entries newest first, headed by sums worked out here: models are bad at adding up. */
+/** To-dos in the order they have to be done, everything else newest first. */
+const ordered = (t: AppTable, rows: Row[]) => (([todo]) => (todo ? inTurn(todo, rows) : [...rows].sort((a, b) => when(t, b).localeCompare(when(t, a)) || b.at - a.at)))([todoOf(t)]);
+
+/** Entries in order, headed by sums worked out here: models are bad at adding up. */
 export function tableText(t: AppTable, rows: Row[], max: number, now = new Date(), ids = false): string {
-  const sorted = [...rows].sort((a, b) => when(t, b).localeCompare(when(t, a)) || b.at - a.at);
+  const todo = todoOf(t);
+  const sorted = ordered(t, rows);
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
   const spans: [string, (d: string) => boolean][] = [
     ["today", (d) => d === localDate(now)],
-    ["this week", (d) => d >= localDate(monday) && d <= localDate(now)],
+    ["this week", (d) => d >= localDate(monday) && d <= (todo ? localDate(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)) : localDate(now))],
     ["this month", (d) => d.slice(0, 7) === localDate(now).slice(0, 7)],
     ["all time", () => true],
   ];
@@ -460,9 +467,10 @@ export function tableText(t: AppTable, rows: Row[], max: number, now = new Date(
     });
     lines.push(`this month by ${g.name}${n ? ` (${n.name})` : ""}: ${parts.join(", ")}`);
   }
-  if (rows.length > 0) lines.push("Entries, newest first:");
-  for (const r of sorted.slice(0, max)) lines.push(`- ${rowText(t, r)}${ids ? ` (id ${r.id})` : ""}`);
-  if (sorted.length > max) lines.push(`(${sorted.length - max} older ones not shown)`);
+  if (todo) lines.push(`Not done: ${rows.filter((r) => !r[todo.tick.name]).length}, of those overdue: ${rows.filter((r) => isLate(todo, r, now)).length}`);
+  if (rows.length > 0) lines.push(todo ? "Entries, what's due first at the top, done ones last:" : "Entries, newest first:");
+  for (const r of sorted.slice(0, max)) lines.push(`- ${rowText(t, r)}${todo && isLate(todo, r, now) ? " (overdue)" : ""}${ids ? ` (id ${r.id})` : ""}`);
+  if (sorted.length > max) lines.push(`(${sorted.length - max} more not shown)`);
   return lines.join("\n");
 }
 
@@ -678,7 +686,7 @@ async function editEntries(ask: Extract<AppAsk, { do: "edit" }>, deps: BuildDeps
   for (const t of app.tables) {
     const tick = t.fields.find((f) => f.type === "yesno");
     if ((how === "tick" || how === "untick") && !tick) continue;
-    const rows = [...(store.dataOf(app.id).rows[t.name] ?? [])].sort((a, b) => when(t, b).localeCompare(when(t, a)) || b.at - a.at);
+    const rows = ordered(t, store.dataOf(app.id).rows[t.name] ?? []);
     if (every && tick && /\b(done|ticked|bought|finished|completed?|paid)\b/.test(about) && how === "remove") {
       hits.push(...rows.filter((r) => r[tick.name]).map((r) => ({ t, r, fit: 1 })));
       continue;
@@ -746,10 +754,14 @@ async function editEntries(ask: Extract<AppAsk, { do: "edit" }>, deps: BuildDeps
     return `Deleted from **${app.name}**:\n\n${what}`;
   }
   if (how !== "change") {
+    const began = Date.now();
     for (const { t, r } of hits) await store.handle(app.id, { op: "update", table: t.name, row: r.id, values: { [t.fields.find((f) => f.type === "yesno")!.name]: how === "tick" } });
     deps.onApp(app.id);
+    // What repeats is on the list again.
+    const back = hits.length === 1 && how === "tick" ? store.dataOf(app.id).rows[hits[0].t.name].find((r) => r.at >= began && r.id !== hits[0].r.id) : undefined;
+    const again = back && todoOf(hits[0].t);
     const name = ({ t, r }: Hit) => String(r[(t.fields.find((f) => f.type === "text") ?? t.fields[0]).name] ?? "the entry");
-    return `${how === "tick" ? "Ticked off" : "Unticked"} **${list(hits.map(name))}** in **${app.name}**.`;
+    return `${how === "tick" ? "Ticked off" : "Unticked"} **${list(hits.map(name))}** in **${app.name}**.${again ? ` It's back on ${back![again.due.name]}.` : ""}`;
   }
 
   const { t, r } = hits[0];
@@ -762,6 +774,7 @@ async function editEntries(ask: Extract<AppAsk, { do: "edit" }>, deps: BuildDeps
   if (raw.toLowerCase().includes(fresh)) next = raw.slice(raw.toLowerCase().lastIndexOf(fresh)).slice(0, fresh.length);
   // "Move it to Thursday" is about the day, not a new name.
   const dated = t.fields.find((f) => f.type === "date");
+  const timed = todoOf(t)?.time;
   const day = dated && dateIn(fresh, isAhead(t, dated));
   const named = t.fields.some((f) => /^(text|long)$/.test(f.type) && new RegExp(`\\b${f.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(about));
   if (day && !day.rest && !named) next = day.date;
@@ -772,6 +785,14 @@ async function editEntries(ask: Extract<AppAsk, { do: "edit" }>, deps: BuildDeps
       return false;
     }
   };
+  // "Move it to Friday at 3".
+  const clock = !named && timed ? timeIn(fresh) : null;
+  const both = clock && (clock.rest ? dated && dateIn(clock.rest, true) : null);
+  if (clock && (!clock.rest || (both && !both.rest))) {
+    const row = await store.handle(app.id, { op: "update", table: t.name, row: r.id, values: { [timed!.name]: clock.time, ...((clock.date ?? both?.date) && { [dated!.name]: clock.date ?? both!.date }) } });
+    deps.onApp(app.id);
+    return `Changed in **${app.name}**: ${rowText(t, row!)}.`;
+  }
   const bare = /^\W*[\d.,]+\W*\w{0,8}$/.test(next);
   const field =
     t.fields.find((f) => new RegExp(`\\b${f.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(about) && fits(f)) ??
@@ -964,7 +985,12 @@ async function designPage(request: string, deps: BuildDeps, now?: string): Promi
 }
 
 /** The words of an entry, checked against what the user really wrote. */
-export async function readEntry(request: string, t: AppTable, short: Short): Promise<Record<string, unknown> | null> {
+export async function readEntry(said: string, whole: AppTable, short: Short): Promise<Record<string, unknown> | null> {
+  // When it's due is read off the words; the model gets the rest.
+  const plan = planIn(said, whole);
+  const todo = todoOf(whole);
+  const request = plan.rest || said;
+  const t: AppTable = { ...whole, fields: whole.fields.filter((f) => f !== todo?.repeat && f.type !== "time") };
   const value = (f: AppField) =>
     f.type === "choice" ? `(${f.options!.map((o) => JSON.stringify(o)).join(" | ")} | "-")` : isNumeric(f) ? '("-" | num)' : f.type === "date" ? '("-" | "today" | "yesterday" | day)' : f.type === "yesno" ? '("yes" | "no")' : '("-" | words)';
   const grammar = `root ::= ${t.fields.map((f) => `"${f.name}: " ${value(f)} "\\n"`).join(" ")}\nnum ::= "-"? [0-9]{1,9} ("." [0-9]{1,3})?\nday ::= [0-9]{4} "-" [0-9]{2} "-" [0-9]{2}\nwords ::= [^\\n-] [^\\n]{0,150}\n`;
@@ -981,6 +1007,10 @@ export async function readEntry(request: string, t: AppTable, short: Short): Pro
   let real = 0;
   for (const f of t.fields) {
     const raw = reply.match(new RegExp(`^\\W*${f.name}\\W*:\\s*(.+)$`, "im"))?.[1]?.trim();
+    if (plan.values[f.name]) {
+      out[f.name] = plan.values[f.name];
+      continue;
+    }
     if (f.type === "date") {
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
@@ -1000,6 +1030,7 @@ export async function readEntry(request: string, t: AppTable, short: Short): Pro
       if (hit) out[f.name] = hit;
     } else if (raw.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((w) => w.length > 2 && request.toLowerCase().includes(w))) (out[f.name] = raw.replace(/^["“]|["”]$/g, "")), real++;
   }
+  Object.assign(out, plan.values);
   return real > 0 || Object.values(out).some((v) => typeof v === "string" && !/^\d{4}-/.test(v)) ? out : null;
 }
 
@@ -1035,7 +1066,7 @@ function difference(a: MiniApp, b: MiniApp): string {
   if (gone.length) said.push(`removed ${list(gone)}`);
   for (const f of b.tables.flatMap((t) => t.fields)) {
     const had = a.tables.flatMap((t) => t.fields).find((x) => (to.get(x.name) ?? x.name) === f.name);
-    if (had && had.type !== f.type) said.push(`${f.name} is ${{ text: "text", long: "a longer text", number: "a number", money: "an amount of money", date: "a date", yesno: "a yes or no", choice: `a choice of ${list(f.options ?? [])}` }[f.type]} now, so what stood there before may not show`);
+    if (had && had.type !== f.type) said.push(`${f.name} is ${{ text: "text", long: "a longer text", number: "a number", money: "an amount of money", date: "a date", time: "a time of day", yesno: "a yes or no", choice: `a choice of ${list(f.options ?? [])}` }[f.type]} now, so what stood there before may not show`);
     else if (had?.options && f.options && had.options.join() !== f.options.join()) said.push(`${f.name} can be ${list(f.options)}`);
   }
   return said.join("; ") || "updated";

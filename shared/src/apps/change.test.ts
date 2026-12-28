@@ -93,7 +93,7 @@ test("ready-made apps come without a model, each under a name of its own", () =>
     assert.equal(readyApp(idea, [app.name]).name, `${app.name} 2`);
   }
   const t = readyApp(APP_IDEAS.find((x) => x.name === "Task tracker")!);
-  assert.deepEqual(t.tables[0].fields.map((f) => [f.name, f.type]), [["task", "text"], ["due", "date"], ["priority", "choice"], ["completed", "yesno"], ["time", "number"], ["notes", "long"]]);
+  assert.deepEqual(t.tables[0].fields.map((f) => [f.name, f.type]), [["task", "text"], ["due", "date"], ["reminder", "time"], ["repeat", "choice"], ["priority", "choice"], ["completed", "yesno"], ["time", "number"], ["notes", "long"]]);
 });
 
 test("an online agent told to change an app sees how it's made", () => {

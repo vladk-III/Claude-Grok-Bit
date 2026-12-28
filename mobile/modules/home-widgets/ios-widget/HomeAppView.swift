@@ -170,7 +170,7 @@ struct HomeAppView: View {
         HStack(spacing: 8) {
           VStack(alignment: .leading, spacing: 0) {
             Text(part.title ?? "").font(compact ? .footnote : .subheadline).strikethrough(part.done ?? false).foregroundStyle(part.done == true ? Palette.muted : Palette.text)
-            if let sub = part.sub, !sub.isEmpty { Text(sub).font(.caption2).foregroundStyle(Palette.muted) }
+            if let sub = part.sub, !sub.isEmpty { Text(sub).font(.caption2).foregroundStyle(part.late == true ? Palette.danger : Palette.muted) }
           }
           Spacer(minLength: 4)
           Text(part.value ?? "").font(compact ? .footnote : .subheadline).monospacedDigit().foregroundStyle(Palette.text)

@@ -38,6 +38,10 @@ object WidgetEngine {
   fun form(context: Context, app: String, changes: JSONArray, place: String, act: String): JSONObject? =
     run(context, "crewbitForm", app, changes.toString(), place, act, System.currentTimeMillis().toString())?.takeIf { it.has("fields") }
 
+  /** What the app has to remind of after `from`: {app, row, title, text, at} each. */
+  fun reminders(context: Context, app: String, changes: JSONArray, from: Long): List<JSONObject> =
+    run(context, "crewbitReminders", app, changes.toString(), from.toString())?.optJSONArray("list")?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
+
   /** {place, ops: [{key, text}]} */
   fun press(context: Context, app: String, changes: JSONArray, place: String, act: String): JSONObject? =
     run(context, "crewbitPress", app, changes.toString(), place, act, System.currentTimeMillis().toString())

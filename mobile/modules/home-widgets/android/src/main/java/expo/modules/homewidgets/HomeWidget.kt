@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.TypedValue
@@ -70,6 +71,7 @@ class HomeWidget : AppWidgetProvider() {
       val manager = AppWidgetManager.getInstance(context)
       manager.getAppWidgetIds(ComponentName(context, HomeWidget::class.java)).forEach { manager.updateAppWidget(it, render(context, manager, it)) }
       refreshAtMidnight(context)
+      Reminders.refresh(context)
     }
 
     /** Asks the home screen to place a widget that shows this app. */
@@ -211,6 +213,10 @@ class HomeWidget : AppWidgetProvider() {
         row.setInt(R.id.crewbit_row_title, "setPaintFlags", Paint.ANTI_ALIAS_FLAG or if (done) Paint.STRIKE_THRU_TEXT_FLAG else 0)
         row.setTextViewText(R.id.crewbit_row_sub, p.getString("sub"))
         row.setViewVisibility(R.id.crewbit_row_sub, if (p.getString("sub").isEmpty()) View.GONE else View.VISIBLE)
+        if (p.optBoolean("late")) {
+          if (Build.VERSION.SDK_INT >= 31) row.setColor(R.id.crewbit_row_sub, "setTextColor", R.color.crewbit_widget_danger)
+          else row.setTextColor(R.id.crewbit_row_sub, context.getColor(R.color.crewbit_widget_danger))
+        }
         row.setTextViewText(R.id.crewbit_row_value, p.getString("value"))
         if (p.has("act")) tap(row, R.id.crewbit_row, p.getString("act"))
         val tick = p.optJSONObject("tick") ?: return row

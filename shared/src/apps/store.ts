@@ -2,6 +2,7 @@
 // device, and checks every entry against the app's tables.
 import { newId } from "../ids";
 import type { KeyValueStorage } from "../react";
+import { withNext } from "./todo";
 import { coerce, type AppField, type AppHelp, type MiniApp, type Row, type Value } from "./spec";
 
 export interface AppData {
@@ -14,7 +15,8 @@ export interface AppData {
 export type AppRequest =
   /** `id` and `at`: from a home-screen widget, which made the entry itself. Adding it twice does nothing. */
   | { op: "add"; table: string; values: Record<string, unknown>; id?: string; at?: number }
-  | { op: "update"; table: string; row: string; values: Record<string, unknown> }
+  /** `at`: when it was done, if that was earlier. */
+  | { op: "update"; table: string; row: string; values: Record<string, unknown>; at?: number }
   | { op: "remove"; table: string; row: string }
   | { op: "keep"; key: string; value: string | null };
 
@@ -200,7 +202,7 @@ export class MiniAppStore {
     }
     if (req.op !== "update") throw new Error("Unknown request.");
     const row = { ...old, ...this.check(table.fields, values, false) } as Row;
-    await put(rows.map((r) => (r === old ? row : r)));
+    await put(withNext(table, rows.map((r) => (r === old ? row : r)), old, row, Number.isFinite(req.at) ? req.at! : Date.now()));
     return row;
   }
 

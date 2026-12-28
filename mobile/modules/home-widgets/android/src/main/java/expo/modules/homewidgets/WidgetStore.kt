@@ -100,17 +100,28 @@ object WidgetStore {
 
   /** Carries out a tap. True when there is something new for the app to store. */
   @Synchronized
-  fun press(context: Context, widget: Int, act: String): Boolean {
-    val app = shownBy(context, widget) ?: return false
+  fun press(context: Context, widget: Int, act: String): Boolean = shownBy(context, widget)?.let { act(context, it, act, widget) } ?: false
+
+  /** The same without a widget, for a button on a reminder. */
+  @Synchronized
+  fun act(context: Context, app: String, act: String, widget: Int? = null): Boolean {
     val data = data(context, app) ?: return false
     val waiting = changes(context)
-    val out = WidgetEngine.press(context, data, waiting, place(context, widget), act) ?: return false
+    val out = WidgetEngine.press(context, data, waiting, widget?.let { place(context, it) }.orEmpty(), act) ?: return false
     val ops = out.getJSONArray("ops")
     for (i in 0 until ops.length()) waiting.put(JSONObject(ops.getJSONObject(i).getString("text")))
-    val edit = prefs(context).edit().putString("place-$widget", out.getString("place"))
+    val edit = prefs(context).edit()
+    if (widget != null) edit.putString("place-$widget", out.getString("place"))
     if (ops.length() > 0) edit.putString("taps", waiting.toString())
     edit.commit()
     return ops.length() > 0
+  }
+
+  /** What all apps have to remind of after `from`. */
+  @Synchronized
+  fun reminders(context: Context, from: Long): List<JSONObject> {
+    val changes = changes(context)
+    return apps(context).flatMap { app -> data(context, app.getString("id"))?.let { WidgetEngine.reminders(context, it, changes, from) }.orEmpty() }
   }
 
   @Synchronized

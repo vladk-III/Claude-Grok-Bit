@@ -92,6 +92,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent-fill);flex
 .cb-tip{color:var(--muted);font-size:.87rem;min-height:1.4em;margin-bottom:4px;font-variant-numeric:tabular-nums}
 .cb-plot{display:block;width:100%;height:140px;touch-action:pan-y}
 .cb-axis{display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem;margin-top:4px}
+.cb-late{color:var(--danger)}
 .cb-toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));margin:auto;width:fit-content;max-width:calc(100% - 32px);padding:12px 18px;border-radius:12px;background:var(--text);color:var(--bg);z-index:10;animation:cb-up .2s}
 .cb-sheet{position:fixed;inset:0;background:rgb(0 0 0/.45);display:flex;align-items:flex-end;justify-content:center;z-index:9;animation:cb-fade .18s}
 .cb-sheet>form{background:var(--panel);border-radius:18px 18px 0 0;padding:20px 0 calc(16px + env(safe-area-inset-bottom));width:100%;max-width:560px;max-height:calc(100% - 12px);display:flex;flex-direction:column;animation:cb-up .22s cubic-bezier(.2,0,0,1)}
@@ -182,10 +183,22 @@ function dateOf(s){ var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||""); return m?new D
 function field(t,name){ return t.fields.filter(function(f){return f.name===name})[0]; }
 function isNum(f){ return f&&(f.type==="number"||f.type==="money"); }
 function num(v,f){ if(v===null||v===undefined||!isFinite(v)) return "–"; var money=f&&f.type==="money"; var s=Math.abs(v).toLocaleString(undefined,money?{minimumFractionDigits:/[¥₩]/.test(app.currency||"")?0:2,maximumFractionDigits:2}:{maximumFractionDigits:2}); return (v<0?"−":"")+(money&&app.currency?app.currency:"")+s; }
-function show(f,v){ if(v===null||v===undefined||v==="") return ""; if(isNum(f)) return num(v,f); if(f.type==="yesno") return v?cap(f.name):""; if(f.type==="date"){ var d=dateOf(v); if(!d) return ""; if(v===iso(new Date())) return "Today"; return d.toLocaleDateString(undefined,{month:"short",day:"numeric",year:d.getFullYear()===new Date().getFullYear()?undefined:"numeric"}); } return String(v); }
+function show(f,v){ if(v===null||v===undefined||v==="") return ""; if(isNum(f)) return num(v,f); if(f.type==="time"){ var c=/^(\d{2}):(\d{2})$/.exec(v); return c?new Date(2024,0,1,+c[1],+c[2]).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):""; } if(f.type==="yesno") return v?cap(f.name):""; if(f.type==="date"){ var d=dateOf(v); if(!d) return ""; if(v===iso(new Date())) return "Today"; return d.toLocaleDateString(undefined,{month:"short",day:"numeric",year:d.getFullYear()===new Date().getFullYear()?undefined:"numeric"}); } return String(v); }
+/* As in todo.ts: what makes a list one of things to do, and their order. */
+/*turn*/function todoOf(t){ var tick=t.fields.filter(function(f){return f.type==="yesno"})[0], due=t.fields.filter(function(f){return f.type==="date"})[0];
+  if(!tick||!due||!(/\b(done|complete\w*|finish\w*|tick\w*|check\w*|handled)\b/.test(tick.name)||/\b(due|deadline|by|when|remind\w*)\b/.test(due.name))) return null;
+  return {tick:tick.name,due:due.name,time:t.fields.filter(function(f){return f.type==="time"})[0],priority:t.fields.filter(function(f){return f.type==="choice"&&/\b(priority|importance|urgency)\b/.test(f.name)})[0]}; }
+function inTurn(o,list){
+  function day(r){ var v=r[o.due]; return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10):""; }
+  function by(a,b){ return a<b?-1:a>b?1:0; }
+  function time(r){ return o.time&&r[o.time.name]||"99"; }
+  function rank(r){ var i=o.priority?o.priority.options.indexOf(r[o.priority.name]):-1; return i<0?99:i; }
+  return list.slice().sort(function(a,b){ var d=!!a[o.tick]-!!b[o.tick]; if(d) return d; if(a[o.tick]) return by(day(b),day(a))||b.at-a.at; return by(day(a)||"9999",day(b)||"9999")||by(time(a),time(b))||rank(a)-rank(b)||b.at-a.at; });
+}/*end turn*/
+function late(o,r){ var v=r[o.due]; return !!o&&!r[o.tick]&&!!v&&v.slice(0,10)<iso(new Date()); }
 function dayOf(t,r){ var f=t.fields.filter(function(x){return x.type==="date"})[0]; return f?dateOf(r[f.name]):new Date(r.at); }
 function weekStart(d){ var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()-(x.getDay()+6)%7); return x; }
-function during(t,when){ var now=new Date(); return (rows[t.name]||[]).filter(function(r){ if(when==="all") return true; var d=dayOf(t,r); if(!d) return false; if(when==="today") return iso(d)===iso(now); if(when==="week") return iso(weekStart(d))===iso(weekStart(now)); return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth(); }); }
+function during(t,when){ var now=new Date(); return (rows[t.name]||[]).filter(function(r){ if(when==="all") return true; if(when==="late") return late(todoOf(t),r); var d=dayOf(t,r); if(!d) return false; if(when==="today") return iso(d)===iso(now); if(when==="week") return iso(weekStart(d))===iso(weekStart(now)); return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth(); }); }
 function newest(t){ return (rows[t.name]||[]).slice().sort(function(a,b){ var x=dayOf(t,a),y=dayOf(t,b); return (y?+y:0)-(x?+x:0)||b.at-a.at; }); }
 function measure(list,how,name){ if(how==="count") return list.length; var v=list.map(function(r){return r[name]}).filter(function(x){return typeof x==="number"}); if(!v.length) return how==="sum"?0:null; var s=v.reduce(function(a,b){return a+b},0); return how==="average"?s/v.length:Math.round(s*1e6)/1e6; }
 
@@ -207,6 +220,7 @@ function filterPanel(t,F,done){
   function set(name,x){ if(x) F[name]=x; else delete F[name]; done(); }
   function choose(f,pairs,read){ var el=h("select",{className:"cb-in",on:{change:function(){ set(f.name,el.value?read(el.value):null); }}}); [["","Any"]].concat(pairs).forEach(function(p){ el.appendChild(h("option",{value:p[0],text:p[1]})); }); return h("label",{text:cap(f.name)},el); }
   t.fields.forEach(function(f){
+    if(f.type==="time") return;
     if(f.type==="choice"){ var row=h("div",{className:"cb-options"}); f.options.forEach(function(o){ var b=h("button",{type:"button",className:"cb-btn small",text:o,"aria-pressed":"false",on:{click:function(){ var had=F[f.name]?F[f.name].options:[], now=f.options.filter(function(y){return (y===o)!==(had.indexOf(y)>=0)}); b.classList.toggle("on"); b.setAttribute("aria-pressed",String(now.indexOf(o)>=0)); set(f.name,now.length?{options:now}:null); }}}); row.appendChild(b); }); var g=h("div",{className:"cb-group",role:"group",text:cap(f.name)},row); g.setAttribute("aria-label",cap(f.name)); box.appendChild(g); }
     else if(f.type==="yesno") box.appendChild(choose(f,[["yes","Yes"],["no","No"]],function(v){return {yes:v==="yes"}}));
     else if(f.type==="date") box.appendChild(choose(f,[["overdue","Overdue"],["today","Today"],["tomorrow","Tomorrow"],["yesterday","Yesterday"],["week","This week"],["month","This month"],["none","No date"]],function(v){return {when:v}}));
@@ -224,7 +238,7 @@ function inputs(t,row){
     if(f.type==="choice"){ el=h("select",{className:"cb-in"}); [""].concat(f.options).forEach(function(o){ el.appendChild(h("option",{value:o,text:o||"Choose…"})); }); el.value=v||""; }
     else if(f.type==="long") { el=h("textarea",{className:"cb-in",rows:3}); el.value=v||""; }
     else if(f.type==="yesno") { el=h("input",{type:"checkbox"}); el.checked=!!v; }
-    else { el=h("input",{className:"cb-in",type:f.type==="date"?"date":"text",autocomplete:"off"}); if(isNum(f)) el.setAttribute("inputmode","decimal"); el.value=v===null||v===undefined?"":v; }
+    else { el=h("input",{className:"cb-in",type:f.type==="date"||f.type==="time"?f.type:"text",autocomplete:"off"}); if(isNum(f)) el.setAttribute("inputmode","decimal"); el.value=v===null||v===undefined?"":v; }
     els[f.name]=el;
     box.appendChild(f.type==="yesno"?h("label",{className:"check"},el,document.createTextNode(cap(f.name))):h("label",{text:cap(f.name)},el));
   });
@@ -256,7 +270,7 @@ var make={
     var box=h("div"), search=h("input",{className:"cb-in",type:"search",placeholder:"Search",on:{input:function(){ query=search.value.toLowerCase(); draw(); }}}); search.setAttribute("aria-label","Search "+t.name);
     var by=h("button",{type:"button",className:"cb-btn small",text:"Filter",on:{click:function(){ if(!panel) slot.appendChild(panel=filterPanel(t,F,draw)); else panel.hidden=!panel.hidden; by.setAttribute("aria-expanded",String(!panel.hidden)); }}}); by.setAttribute("aria-expanded","false");
     var clear=h("button",{type:"button",className:"cb-btn small",text:"Clear",on:{click:function(){ F={}; if(panel){ var shut=panel.hidden; panel.remove(); slot.appendChild(panel=filterPanel(t,F,draw)); panel.hidden=shut; } draw(); }}});
-    function draw(){ var all=newest(t), set=Object.keys(F).length>0; if(tick) all.sort(function(a,b){return !!a[tick.name]-!!b[tick.name]}); search.style.display=all.length>8?"":"none"; by.style.display=all.length||set?"":"none"; by.className="cb-btn small"+(set?" on":"");
+    function draw(){ var o=todoOf(t), all=o?inTurn(o,rows[t.name]||[]):newest(t), set=Object.keys(F).length>0; if(tick&&!o) all.sort(function(a,b){return !!a[tick.name]-!!b[tick.name]}); search.style.display=all.length>8?"":"none"; by.style.display=all.length||set?"":"none"; by.className="cb-btn small"+(set?" on":"");
       if(set){ var today=new Date(); all=all.filter(function(r){ return fit(t,r,F,today); }); }
       found.textContent=""; found.style.display=set?"":"none"; if(set){ found.appendChild(h("span",{text:[all.length+" found"].concat(t.fields.filter(isNum).map(function(f){return cap(f.name)+" "+num(measure(all,"sum",f.name),f)})).join(" · ")})); found.appendChild(clear); }
       if(query) all=all.filter(function(r){ return t.fields.some(function(f){ return show(f,r[f.name]).toLowerCase().indexOf(query)>=0; }); });
@@ -264,7 +278,7 @@ var make={
       all.slice(0,max).forEach(function(r){
         var done=tick&&r[tick.name], sub=t.fields.filter(function(f){return f!==name&&f!==amount&&f!==tick}).map(function(f){return show(f,r[f.name])}).filter(Boolean).join(" · "), title=show(name,r[name.name])||"(no "+name.name+")";
         var check=tick&&h("input",{type:"checkbox",checked:!!done,on:{change:function(e){ var v={}; v[tick.name]=e.currentTarget.checked; ask({op:"update",table:t.name,row:r.id,values:v}).catch(function(x){problem(x.message)}); }}}); if(check) check.setAttribute("aria-label",cap(tick.name)+": "+title);
-        box.appendChild(h("div",{className:"cb-item"},check,h("button",{className:"cb-open",on:{click:function(){ sheet(t,r); }}},h("div",{className:"cb-main"},h("div",{className:done?"cb-done":"",text:title}),sub&&h("div",{className:"cb-sub",text:sub})),amount&&h("div",{className:"cb-val",text:show(amount,r[amount.name])}))));
+        box.appendChild(h("div",{className:"cb-item"},check,h("button",{className:"cb-open",on:{click:function(){ sheet(t,r); }}},h("div",{className:"cb-main"},h("div",{className:done?"cb-done":"",text:title}),sub&&h("div",{className:o&&late(o,r)?"cb-sub cb-late":"cb-sub",text:sub})),amount&&h("div",{className:"cb-val",text:show(amount,r[amount.name])}))));
       });
       if(all.length>max) box.appendChild(h("button",{className:"cb-btn small",text:"Show more",on:{click:function(){ max+=50; draw(); }}}));
     }

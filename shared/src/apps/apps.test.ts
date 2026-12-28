@@ -172,7 +172,7 @@ test("sums for the model are worked out by the app", () => {
   const text = tableText(t, rows, 2, now);
   assert.match(text, /this month: 2 entries; amount sum 15\.5/);
   assert.match(text, /this month by category \(amount\): Food 10, Fun 5\.5/);
-  assert.match(text, /1 older ones not shown/);
+  assert.match(text, /1 more not shown/);
 });
 
 test("yes/no, dates and choices are read the way people write them", () => {

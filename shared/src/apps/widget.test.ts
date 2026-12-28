@@ -68,7 +68,7 @@ test("numbers as the phone writes them", () => {
 
 test("the list: open ones first, pages for the rest", () => {
   const w = widget(tasks, { rows: { tasks: rows }, kept: {} });
-  assert.deepEqual(w.find("row").map((r) => [r.title, r.value, r.sub, r.done]), [["Cake", "$10.50", "Dec 26", false], ["Gifts", "$40.00", "Dec 24", false], ["Bread", "$3.00", "Dec 24", true]]);
+  assert.deepEqual(w.find("row").map((r) => [r.title, r.value, r.sub, r.done]), [["Gifts", "$40.00", "Dec 24", false], ["Cake", "$10.50", "Dec 26", false], ["Bread", "$3.00", "Dec 24", true]]);
   const many = widget(tasks, { rows: { tasks: Array.from({ length: 20 }, (_, i) => row(`r${i}`, `T${i}`, null, "2026-12-24", false)) }, kept: {} });
   const seen = new Set<string>();
   for (let i = 0; i < 8; i++) {
@@ -83,7 +83,7 @@ test("the list: open ones first, pages for the rest", () => {
   little.tap("Further down the list");
   assert.deepEqual(little.find("row").map((r) => r.title), ["Bread"]);
   little.tap("Further down the list");
-  assert.equal(little.find("row")[0].title, "Cake");
+  assert.equal(little.find("row")[0].title, "Gifts");
 });
 
 test("an entry is added without leaving the widget, and the app stores it once", async () => {
@@ -277,19 +277,19 @@ const list = [
   todo("d", "Plan the trip", "2027-01-05", "High", false, 120), todo("e", "Clean the car", null, null, false, null), todo("f", "Book a dentist for Sam", "2026-12-27", "Low", false, 5), todo("g", "Taxes", "2026-12-20", "High", true, 200),
 ];
 
-test("the task tracker: all six fields are entered in one form in the widget", () => {
-  const tall = widget(tracker);
+test("the task tracker: all its fields are entered in one form in the widget", () => {
+  const tall = widget(tracker, undefined, env({ height: 480 }));
   tall.tap("Add to tasks");
-  assert.deepEqual(tall.find("row").map((r) => r.title), ["Task", "Due", "Priority", "Completed", "Time", "Notes"]);
+  assert.deepEqual(tall.find("row").map((r) => r.title), ["Task", "Due", "Reminder", "Repeat", "Priority", "Completed", "Time", "Notes"]);
   tall.tap("Task");
   tall.press("type:Water plants");
   tall.tap("OK");
   tall.tap("Priority", "High", "Tick Completed", "Time", "2", "0", "OK", "Notes");
   tall.press("type:Only the big ones");
-  tall.tap("OK");
+  tall.tap("OK", "Reminder", "9:00 AM", "Reminder", "Half an hour later", "OK");
   tall.tap("Save");
   const { id: _id, at: _at, ...made } = tall.now().rows.tasks[0] as Record<string, unknown>;
-  assert.deepEqual(made, { task: "Water plants", due: "2026-12-24", priority: "High", completed: true, time: 20, notes: "Only the big ones" });
+  assert.deepEqual(made, { task: "Water plants", due: "2026-12-24", reminder: "09:30", repeat: null, priority: "High", completed: true, time: 20, notes: "Only the big ones" });
 });
 
 test("the task tracker is filtered in the widget by any of its fields, and by several", () => {
@@ -363,10 +363,10 @@ test("on Android everything is on one form: adding, changing, deleting and filte
     return f;
   };
   const added = fill("Add to tasks", { task: "Water plants", priority: ["High"], time: "7,5", notes: "All" });
-  assert.deepEqual(added.fields.map((f) => [f.label, f.kind, f.value ?? f.on ?? f.picked]), [["Task", "text", ""], ["Due", "date", "2026-12-24"], ["Priority", "pick", []], ["Completed", "check", false], ["Time", "number", ""], ["Notes", "long", ""]]);
+  assert.deepEqual(added.fields.map((f) => [f.label, f.kind, f.value ?? f.on ?? f.picked]), [["Task", "text", ""], ["Due", "date", "2026-12-24"], ["Reminder", "time", ""], ["Repeat", "pick", []], ["Priority", "pick", []], ["Completed", "check", false], ["Time", "number", ""], ["Notes", "long", ""]]);
   assert.deepEqual(added.fields[1].near!.map((n) => n.text), ["Today", "Tomorrow"]);
   const { id: _id, at: _at, ...made } = w.now().rows.tasks.at(-1)! as Record<string, unknown>;
-  assert.deepEqual(made, { task: "Water plants", due: "2026-12-24", priority: "High", completed: false, time: 7.5, notes: "All" });
+  assert.deepEqual(made, { task: "Water plants", due: "2026-12-24", reminder: null, repeat: null, priority: "High", completed: false, time: 7.5, notes: "All" });
   // Nothing in it: nothing is stored, and the form says so.
   assert.ok(added.empty);
   fill("Add to tasks", { task: "  " });
@@ -377,13 +377,13 @@ test("on Android everything is on one form: adding, changing, deleting and filte
   assert.equal(change.title, "Change Wrap gifts");
   assert.equal(w.ops.length, 1);
   fill("Wrap gifts", { due: "", time: "50", completed: true });
-  assert.deepEqual(w.ops[1].req, { op: "update", table: "tasks", row: "b", values: { due: null, completed: true, time: 50 } });
+  assert.deepEqual(w.ops[1].req, { op: "update", table: "tasks", row: "b", at: NOW, values: { due: null, completed: true, time: 50 } });
 
   const all = w.find("row").length;
   fill("Filter tasks", { priority: ["High", "Low"], completed: ["no"], time: ["6", ""] });
   assert.deepEqual(w.find("row").map((r) => r.title).sort(), ["Call the dentist", "Plan the trip", "Water plants"]);
   const again = w.form("sheet:filter")!;
-  assert.deepEqual(again.fields.map((f) => f.picked ?? f.ends ?? f.value), ["", [], ["High", "Low"], ["no"], ["6", ""], ""]);
+  assert.deepEqual(again.fields.map((f) => f.picked ?? f.ends ?? f.value), ["", [], [], ["High", "Low"], ["no"], ["6", ""], ""]);
   w.press(again.remove!.act);
   assert.equal(w.find("row").length, all);
 

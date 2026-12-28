@@ -2,7 +2,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, BackHandler, Platform, ScrollView, Share, Switch, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { canTalk, answerPage, appPage, APP_IDEAS, buildRequest, readyApp, widgetChoices, widgetTitle, withEdits, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
+import { canTalk, answerPage, appPage, APP_IDEAS, buildRequest, planningFor, readyApp, widgetChoices, widgetTitle, withEdits, withPlanning, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { homeWidgets } from "../../modules/home-widgets";
 import type { Nav } from "../nav";
@@ -114,6 +114,15 @@ function OpenApp({ mini, app, store, nav, adding, onBack }: { mini: MiniApp; app
         <View style={{ margin: 12, padding: 12, gap: 10, borderRadius: 12, backgroundColor: t.warnSoft }}>
           <Text style={{ color: t.text }}>Something in this app went wrong: {problem}</Text>
           <Button title="Ask to fix it" onPress={() => change(`Fix ${mini.name}. It reports this error: ${problem}`)} />
+        </View>
+      ) : null}
+      {!editing && !mini.help?.plain && planningFor(mini) ? (
+        <View style={{ margin: 12, marginBottom: 0, padding: 12, gap: 10, borderRadius: 12, backgroundColor: t.panel2 }}>
+          <Text style={{ color: t.text, lineHeight: 20 }}>This list can also remind you at a set time and bring tasks back every day, week or month. Your entries stay as they are.</Text>
+          <Row>
+            <Button title="Add them" kind="primary" onPress={() => void store.save(withPlanning(mini))} />
+            <Button title="No thanks" onPress={() => void store.setHelp(mini.id, { ...mini.help, plain: true })} />
+          </Row>
         </View>
       ) : null}
       {editing ? <EditApp mini={mini} app={app} store={store} onDone={() => setEditing(false)} onDeleted={onBack} /> : <><AppButtons mini={mini} /><AppFrame key={mini.updatedAt} mini={mini} store={store} adding={adding} onProblem={setProblem} /></>}

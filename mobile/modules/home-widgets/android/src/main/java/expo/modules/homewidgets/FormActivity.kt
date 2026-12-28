@@ -1,14 +1,18 @@
 package expo.modules.homewidgets
 
+import android.Manifest
 import android.app.Activity
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.text.format.DateFormat
 import android.text.method.DigitsKeyListener
 import android.view.Gravity
 import android.view.View
@@ -28,8 +32,10 @@ import androidx.core.view.WindowInsetsCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 
 /**
  * A form over the home screen with all fields of an entry, or of the filter, at once: Android
@@ -43,6 +49,8 @@ class FormActivity : Activity() {
   /** Reads what is in each field now. */
   private val answers = LinkedHashMap<String, () -> Any>()
   private val numbers = mutableListOf<EditText>()
+  /** Whether a time was set, for each field that takes one. */
+  private val timed = mutableListOf<() -> Boolean>()
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -188,6 +196,7 @@ class FormActivity : Activity() {
         to.addView(chips, spaced(6))
       }
       "date" -> to.addView(days(name, f), spaced(6))
+      "time" -> to.addView(times(name, f), spaced(6))
       "range" -> {
         val line = LinearLayout(this)
         val ends = strings(f, "ends")
@@ -245,6 +254,37 @@ class FormActivity : Activity() {
     return chips
   }
 
+  private fun times(name: String, f: JSONObject): View {
+    var time = f.optString("value")
+    val chips = Chips(this)
+    val near = objects(f, "near")
+    fun draw() {
+      chips.removeAllViews()
+      for (n in near) chips.addView(chip(n.getString("text"), n.getString("value") == time) {
+        time = n.getString("value")
+        draw()
+      })
+      val set = runCatching { LocalTime.parse(time) }.getOrNull()
+      val other = set != null && near.none { it.getString("value") == time }
+      chips.addView(chip(if (other) set!!.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a")) else "Pick a time", other) {
+        hideKeyboard()
+        val from = set ?: LocalTime.now().plusHours(1).withMinute(0)
+        TimePickerDialog(this, { _, h, m ->
+          time = "%02d:%02d".format(Locale.ROOT, h, m)
+          draw()
+        }, from.hour, from.minute, DateFormat.is24HourFormat(this)).show()
+      })
+      chips.addView(chip("No time", time.isEmpty()) {
+        time = ""
+        draw()
+      })
+    }
+    draw()
+    answers[name] = { time }
+    timed.add { time.isNotEmpty() }
+    return chips
+  }
+
   // ---- what it does --------------------------------------------------------------------
 
   private fun answer() = JSONObject().apply {
@@ -269,7 +309,15 @@ class FormActivity : Activity() {
   private fun send(act: String) {
     val stored = HomeWidget.press(this, widget, act)
     if (stored) HomeWidget.onTap?.invoke()
-    if (stored || !form.has("empty")) finish() else say(form.getString("empty"))
+    if (!stored && form.has("empty")) return say(form.getString("empty"))
+    // Asked for with the first reminder; Android itself keeps from asking again and again.
+    if (stored && Build.VERSION.SDK_INT >= 33 && !Reminders.allowed(this) && timed.any { it() }) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+    else finish()
+  }
+
+  override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    finish()
   }
 
   private fun say(what: String) {

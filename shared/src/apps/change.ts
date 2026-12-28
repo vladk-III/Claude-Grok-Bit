@@ -1,6 +1,7 @@
 // Changing an app by asking for it. First: is a message about the app itself, or about
 // what is stored in it? Then the plain changes (a field more or less, another name, more
 // options), which are read off the words, so any model on any phone gets them right.
+import { planningFor, REPEATS, withPlanning } from "./todo";
 import { fieldType, makeApp, type AppField, type AppTable, type FieldType, type MiniApp, type Widget } from "./spec";
 
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -24,7 +25,10 @@ const REMOVES = "(?:remove|delete|drop|hide|get rid of|take (?:out|away|off)|los
 const PART = "(?:field|column|chart|graph|total|average|option|choice|timer)";
 /** What may follow a part's name, so that "add chart review" stays something to do. */
 const NEXT = "(?=\\W*$|\\s*[:,.;(“\"]|\\s+(?:for|of|with|that|to|by|called|named|showing|which|where|from|in|on|and|so|like|as|per|under|below|above|before|after|titled|please|too|also|now|again|instead)\\b)";
+/** Reminders and repeats come as a set; "add a reminder" is about an entry. */
+const PLANNING = /^(?:add|include|enable|turn on|set up|have|give (?:it|me)|show|support|allow) (?:(?:the|some|my) )?(?:(?:reminders|reminder times?|alarms|repeats|repeating|recurring|repetition)(?: (?:tasks|entries|items|options?|fields?))?(?:,? (?:and|or|&) (?:the )?|, )?)+$/i;
 const PARTS_ASKED = [
+  PLANNING,
   new RegExp(`^${ADDS} (?:in )?(?:an? |the |another |some |more |new |two |three |my )*(?:[\\p{L}\\p{N}/'’-]+,? (?:and )?){0,6}?${PART}s?${NEXT}`, "u"),
   new RegExp(`^(?:add|include|${REMOVES}) (?:an? |the |another )(?:entry |quick )?(?:form|table|section)s?${NEXT}`, "u"),
   new RegExp(`^(?:add|include) (?:the |some |more |new |these |two |three )*(?:following )?(?:fields|columns|options)\\b`, "u"),
@@ -78,6 +82,8 @@ export function appMeant(lower: string, apps: MiniApp[], recent?: MiniApp): Mini
 
 /** What a field holds, going by its name. */
 export function typeFor(name: string): FieldType {
+  if (/^(repeats?|repetition|recurrence|recurring|repeating)$/.test(name)) return "choice";
+  if (/\b(reminders?|remind(er)? (at|time)|alarm|time of day|clock|(start|end|due|appointment|meeting) time)\b/.test(name)) return "time";
   if (/\b(notes?|comments?|description|details|journal|thoughts|instructions)\b/.test(name)) return "long";
   if (/\b(date|day|due|deadline|when|birthday|start|end|appointment|expir\w*|until)\b/.test(name)) return "date";
   if (/\b(price|cost|amount|budget|fee|spent|paid amount|salary|income|expense|total)\b/.test(name)) return "money";
@@ -86,7 +92,7 @@ export function typeFor(name: string): FieldType {
   return "text";
 }
 
-const TYPES = "(?:long text|text|numbers?|money|dates?|yes/no|yes or no|checkbox|check ?box|tick ?box|choice|drop-?down|multiple choice|notes?)";
+const TYPES = "(?:time of day|long text|text|numbers?|money|dates?|yes/no|yes or no|checkbox|check ?box|tick ?box|choice|drop-?down|multiple choice|notes?)";
 const typeSaid = (s: string): FieldType | null => (/^yes or no$|box$/.test(s) ? "yesno" : /^multiple choice$/.test(s) ? "choice" : /^notes?$/.test(s) ? null : fieldType(s));
 const items = (s: string) => s.split(/\s*,\s*(?:and |or )?|\s+(?:and|or|&)\s+|\s*\/\s*/i).map((x) => x.replace(/^["“'‘]|["”'’.]$/g, "").trim()).filter(Boolean);
 const bare = (s: string) => s.replace(/^(?:the|a|an|my|our|its|which|what|some|new|another|also|both)\s+/i, "").trim();
@@ -120,7 +126,7 @@ function newFields(what: string): AppField[] | null {
     // More than a few words is an explanation, for the model to read.
     if (!name || name.split(" ").length > 3 || /[^\p{L}\p{N} '’-]/u.test(name) || /\b(field|column|that|when|so|i|it|chart|total|button)\b/.test(name)) return null;
     const kind = (own && typeSaid(own[2].toLowerCase())) || type || typeFor(name);
-    out.push(kind === "choice" ? { name, type: "choice", options } : { name, type: kind });
+    out.push(kind === "choice" ? { name, type: "choice", options: options ?? REPEATS } : { name, type: kind });
   }
   return out.length ? out : null;
 }
@@ -206,6 +212,9 @@ function step(app: MiniApp, said: string): MiniApp | null {
 export function plainChange(request: string, app: MiniApp): MiniApp | null {
   if (app.tables.length === 0 && !/^(?:rename|call)\b/i.test(request)) return null;
   const about = withoutMention(request.replace(/\s+/g, " ").trim(), app);
+  if (PLANNING.test(about.replace(/[.!\s]+$/, ""))) {
+    if (planningFor(app)) return withPlanning(app);
+  }
   const steps = about.split(/\s*(?:[;.,]|\band\b|\bthen\b)\s*(?:and |then |also )*(?=(?:add|remove|delete|rename|drop|hide|get rid of|call)\b)/i).filter(Boolean);
   let next: MiniApp | null = app;
   for (const s of steps) if (!(next = step(next, s))) return null;

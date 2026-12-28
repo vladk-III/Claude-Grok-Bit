@@ -1,5 +1,6 @@
 // Days as people say them: "tomorrow", "next Friday", "in two weeks", "January 5th".
 import { localDate, type AppField, type AppTable } from "./spec";
+import { rhythmOf, todoOf, type Rhythm } from "./todo";
 
 const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -75,4 +76,75 @@ function step(d: Date, n: number, unit: string): Date {
   if (u !== "month") return plus(d, u === "week" ? 7 * n : n);
   const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate();
   return new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last));
+}
+
+// ---- times and rhythms -------------------------------------------------------------------
+
+const TO_PLAN = "(?=\\s*(?:$|[,.!?)]|(?:on|in|to|tomorrow|today|tonight|every|each|for|with|and|next|this|daily|weekly|monthly|mon|tue|wed|thu|fri|sat|sun)))";
+/** The time of day a text names, and the text without it. `vague`: it didn't say whether morning or evening. */
+export function timeIn(text: string, now = new Date()): { time: string; date?: string; vague?: boolean; rest: string } | null {
+  const cut = (m: RegExpMatchArray) => `${text.slice(0, m.index)} ${text.slice(m.index! + m[0].length)}`.replace(/\s+/g, " ").replace(/\s+([,.!?])/g, "$1").trim();
+  const clock = (h: number, min: number) => `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+  const lead = "(?<![\\p{L}\\p{N}$€£.:-])(?:(?:at|by|around|about|@)\\s*)?";
+  let m = text.match(new RegExp(`(?<![\\p{L}])in (half an|an|a|\\d{1,3}) ?(hours?|minutes?|mins?)\\b`, "iu"));
+  if (m) {
+    const n = /^half/i.test(m[1]) ? 0.5 : /^an?$/i.test(m[1]) ? 1 : Number(m[1]);
+    const at = new Date(now.getTime() + n * (/^h/i.test(m[2]) ? 3_600_000 : 60_000));
+    return { time: clock(at.getHours(), at.getMinutes()), date: localDate(at), rest: cut(m) };
+  }
+  m = text.match(new RegExp(`${lead}(noon|midnight)\\b`, "iu"));
+  if (m) return { time: /noon/i.test(m[1]) ? "12:00" : "00:00", rest: cut(m) };
+  m = text.match(new RegExp(`${lead}(\\d{1,2})(?:[:.](\\d{2}))?\\s*([ap])\\.?m\\b\\.?`, "iu"));
+  if (m && Number(m[1]) >= 1 && Number(m[1]) <= 12 && Number(m[2] ?? 0) < 60) return { time: clock((Number(m[1]) % 12) + (/p/i.test(m[3]) ? 12 : 0), Number(m[2] ?? 0)), rest: cut(m) };
+  m = text.match(new RegExp(`${lead}(\\d{1,2}):(\\d{2})(?![\\d:])`, "iu")) ?? text.match(/(?<![\p{L}])(?:at|around|@)\s*(\d{1,2})()(?:\s*o'?clock)/iu) ?? text.match(new RegExp(`(?<![\\p{L}])(?:at|around|@)\\s*(\\d{1,2})()${TO_PLAN}`, "iu"));
+  if (!m) return null;
+  const [h, min] = [Number(m[1]), Number(m[2] || 0)];
+  if (h > 23 || min > 59) return null;
+  // "At 5" is hardly ever five in the morning.
+  if (h === 0 || h > 12 || m[1].startsWith("0")) return { time: clock(h, min), rest: cut(m) };
+  if (/\b(tonight|evening|night|afternoon)\b/i.test(text)) return { time: clock((h % 12) + 12, min), rest: cut(m) };
+  if (/\bmorning\b/i.test(text)) return { time: clock(h % 12, min), rest: cut(m) };
+  return { time: clock(h < 7 ? h + 12 : h, min), vague: true, rest: cut(m) };
+}
+
+/** "Every Monday", "daily", "each month": how often, and the text without it. The day itself stays in. */
+export function repeatIn(text: string): { rhythm: Rhythm; rest: string } | null {
+  const done = (m: RegExpMatchArray, rhythm: Rhythm, keep = "") => ({ rhythm, rest: `${text.slice(0, m.index)} ${keep} ${text.slice(m.index! + m[0].length)}`.replace(/\s+/g, " ").replace(/\s+([,.!?])/g, "$1").trim() });
+  let m = text.match(/(?<!\p{L})(?:every|each) (other |second |two |2 |three |3 )?(day|weekday|work ?day|week|month|year|morning|evening|night|afternoon)s?(?!\p{L})/iu);
+  if (m) {
+    const [more, unit] = [(m[1] ?? "").trim().toLowerCase(), m[2].toLowerCase()];
+    const rhythm: Rhythm | null = /^week$/.test(unit) ? (!more ? "week" : /3|three/.test(more) ? null : "two weeks") : /^month$/.test(unit) ? (!more ? "month" : /3|three/.test(more) ? "quarter" : null) : more ? null : /^week|^work/.test(unit) ? "weekday" : unit === "year" ? "year" : "day";
+    return rhythm && done(m, rhythm);
+  }
+  m = text.match(new RegExp(`(?<!\\p{L})(?:every|each) (other |second )?(${DAY.slice(1, -1)})s?(?!\\p{L})`, "iu"));
+  if (m) return done(m, m[1] ? "two weeks" : "week", m[2]);
+  // "Write the weekly report" names a report.
+  m = text.match(/(?<!\p{L})(daily|weekly|monthly|quarterly|yearly|annually|fortnightly|biweekly)(?=\s*(?:$|[,.!?]|(?:at|on|from|starting)\b))/iu);
+  return m && done(m, rhythmOf(m[1])!);
+}
+
+/** What a message to a to-do list says about when: day, time and how often. Empty for other tables. */
+export function planIn(text: string, t: AppTable, now = new Date()): { values: Record<string, string>; rest: string } {
+  const todo = todoOf(t);
+  const values: Record<string, string> = {};
+  if (!todo) return { values, rest: text };
+  let rest = text;
+  const often = todo.repeat && repeatIn(rest);
+  const option = often && todo.repeat!.options!.find((o) => rhythmOf(o) === often.rhythm);
+  if (often && option) (values[todo.repeat!.name] = option), (rest = often.rest);
+  const time = todo.time && timeIn(rest, now);
+  if (time) (values[todo.time!.name] = time.time), (rest = time.rest);
+  const day = time?.date ? null : dateIn(rest, true, now);
+  if (day) (values[todo.due.name] = day.date), (rest = day.rest);
+  else if (time?.date) values[todo.due.name] = time.date;
+  const today = localDate(now);
+  const clock = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  if (time && !time.date && (!day || day.date === today) && time.time <= clock) {
+    // "At 8", said at three: eight in the evening.
+    const later = time.vague && Number(time.time.slice(0, 2)) < 12 ? `${Number(time.time.slice(0, 2)) + 12}${time.time.slice(2)}` : "";
+    if (later > clock) values[todo.time!.name] = later;
+    else if (!day) values[todo.due.name] = localDate(plus(now, 1));
+  }
+  if (!values[todo.due.name] && Object.keys(values).length > 0) values[todo.due.name] = option && rhythmOf(option) === "weekday" && now.getDay() % 6 === 0 ? localDate(plus(now, now.getDay() === 6 ? 2 : 1)) : today;
+  return { values, rest };
 }

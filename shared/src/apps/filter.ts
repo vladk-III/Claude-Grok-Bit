@@ -21,12 +21,15 @@ export const SPAN: Record<Span, string> = { overdue: "Overdue", today: "Today", 
 /** Dates ahead can be late or tomorrow; for what is logged, yesterday is of more use. */
 export const spansFor = (ahead: boolean): Span[] => (ahead ? ["overdue", "today", "tomorrow", "week", "month", "none"] : ["today", "yesterday", "week", "month", "none"]);
 
+/** A time of day says little without its day. */
+export const canFilterBy = (f: AppField) => f.type !== "time";
+
 /** Only what still makes sense: the app may have changed since. */
 export function filterFor(t: AppTable, saved: Filter | undefined): Filter {
   const out: Filter = {};
   for (const f of t.fields) {
     const x = saved?.[f.name];
-    if (!x) continue;
+    if (!x || !canFilterBy(f)) continue;
     const options = x.options?.filter((o) => f.options?.includes(o));
     if (f.type === "choice" ? options?.length : f.type === "yesno" ? x.yes !== undefined : f.type === "date" ? x.when : isNumeric(f) ? x.min !== undefined || x.max !== undefined : x.text) out[f.name] = f.type === "choice" ? { options } : x;
   }

@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const file = fileURLToPath(new URL("../modules/home-widgets/android/src/main/assets/crewbit-widget.js", import.meta.url));
 createRequire(import.meta.url)("../plugins/with-widget-engine.js").writeEngine();
 (0, eval)(readFileSync(file, "utf8"));
-const { crewbitView, crewbitPress, crewbitForm } = globalThis;
+const { crewbitView, crewbitPress, crewbitForm, crewbitReminders } = globalThis;
 
 let seed = 11;
 Math.random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -25,6 +25,8 @@ const apps = [
     [{ kind: "total", table: "expenses", how: "sum", field: "amount", when: "month" }, { kind: "total", table: "expenses", how: "average", field: "amount", when: "all" }, { kind: "list", table: "expenses" }], { expenses: many }),
   app("app_b", [{ name: "log", fields: [field("minutes", "number"), field("date", "date"), field("note", "long")] }], [{ kind: "timer", table: "log", field: "minutes" }]),
   app("app_c", [], [{ kind: "calc", inputs: [{ name: "bill", value: 50 }], results: [{ name: "tip", formula: "", tree: ["f", "round", ["*", ["v", "bill"], ["n", 0.15]], ["n", 2]] }] }]),
+  app("app_d", [{ name: "tasks", fields: [field("task", "text"), field("due", "date"), field("reminder", "time"), field("repeat", "choice", ["Daily", "Weekly", "Monthly"]), field("done", "yesno")] }], [{ kind: "total", table: "tasks", how: "count", when: "late" }, { kind: "list", table: "tasks" }],
+    { tasks: Array.from({ length: 40 }, (_, i) => ({ id: `row_t${i}`, at: now - i, task: `Tâche ${i}`, due: `2026-0${3 + (i % 2)}-${10 + (i % 20)}`, reminder: i % 3 ? null : "09:30", repeat: ["Daily", "Weekly", "Monthly", null][i % 4], done: i % 5 === 0 })) }),
 ];
 const lines = [];
 const expected = [];
@@ -38,6 +40,8 @@ for (const text of apps) {
       const view = crewbitView(text, JSON.stringify(ops), place, JSON.stringify({ now: at, width, height, typing }));
       lines.push(["crewbitView", text, JSON.stringify(ops), place, JSON.stringify({ now: at, width, height, typing })]);
       expected.push(view);
+      lines.push(["crewbitReminders", text, JSON.stringify(ops), String(at)]);
+      expected.push(crewbitReminders(text, JSON.stringify(ops), String(at)));
       const acts = [...view.matchAll(/"(?:act|back)":"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).filter((a) => !/^(open|talk|run:)/.test(a));
       let act = pick(acts);
       if (act.startsWith("sheet:")) {

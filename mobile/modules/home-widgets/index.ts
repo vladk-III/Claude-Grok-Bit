@@ -1,5 +1,5 @@
 import { requireOptionalNativeModule } from "expo";
-import type { WidgetApp, WidgetOp } from "@crewbit/shared";
+import type { Reminder, WidgetApp, WidgetOp } from "@crewbit/shared";
 
 interface HomeWidgetsNative {
   /** What the widgets work with: JSON list of {id, name, data}, `data` being a WidgetApp as text. */
@@ -11,6 +11,8 @@ interface HomeWidgetsNative {
   available(): boolean;
   /** Android: asks the home screen to place a widget for this app; false when it can't. */
   pin(app: string): boolean;
+  /** iPhone: the reminders to show, soonest first: JSON list of {id, title, text, at}. Android works them out by itself. */
+  remind?(json: string): void;
   addListener(event: "onTap", listener: () => void): { remove(): void };
 }
 
@@ -23,5 +25,6 @@ export const homeWidgets = native && {
   clearTaps: (keys: string[]) => native.clearTaps(keys),
   available: () => native.available(),
   pin: (app: string) => native.pin(app),
+  remind: (list: Reminder[]) => native.remind?.(JSON.stringify(list.map((r) => ({ id: `${r.app}-${r.row}`, title: r.title, text: r.text, at: r.at })))),
   onTap: (listener: () => void) => native.addListener("onTap", listener),
 };

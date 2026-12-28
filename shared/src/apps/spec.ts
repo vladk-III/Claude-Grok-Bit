@@ -1,10 +1,11 @@
 // Apps the user's agents build: tables for the data, and widgets wired to them.
 // Whatever a model comes up with goes through makeApp, which only lets through
 // what works.
+import { todoOf } from "./todo";
 import { newId } from "../ids";
 import { parseFormula, type Formula } from "./formula";
 
-export type FieldType = "text" | "long" | "number" | "money" | "date" | "yesno" | "choice";
+export type FieldType = "text" | "long" | "number" | "money" | "date" | "time" | "yesno" | "choice";
 export interface AppField {
   name: string;
   type: FieldType;
@@ -16,7 +17,8 @@ export interface AppTable {
 }
 
 export type How = "sum" | "average" | "count" | "latest";
-export type When = "all" | "today" | "week" | "month";
+/** "late": not ticked off though its day is over. */
+export type When = "all" | "today" | "week" | "month" | "late";
 export type Widget =
   | { kind: "form"; table: string }
   | { kind: "list"; table: string }
@@ -42,6 +44,8 @@ export interface AppButton {
 }
 /** How agents help in an app; the user's own settings, not part of the design. */
 export interface AppHelp {
+  /** The user said no to reminders and repeats here. */
+  plain?: boolean;
   /** The agent that listens and does the tasks. */
   agentId?: string;
   /** No microphone on the widget. */
@@ -89,6 +93,7 @@ export function fieldType(raw: string): FieldType | null {
   if (/^(long|note|multi|paragraph|textarea)/.test(t)) return "long";
   if (/^(money|currency|price|amount|cost)/.test(t)) return "money";
   if (/^(num|int|float|dec|count|duration|minutes|rating)/.test(t)) return "number";
+  if (/^(time( of day)?|clock|hour of day)$/.test(t)) return "time";
   if (/^(date|day|time)/.test(t)) return "date";
   if (/^(yes|bool|check|done|true)/.test(t)) return "yesno";
   if (/^(choice|select|option|enum|category|dropdown)/.test(t)) return "choice";
@@ -186,9 +191,9 @@ export function makeApp(draft: AppDraft, base?: MiniApp): { app: MiniApp; proble
       }
       const what = how === "count" ? {} : { field: field!.name };
       if (w.kind === "total") {
-        widgets.push({ kind: "total", table: table.name, how, ...what, when: (["today", "week", "month"] as const).find((x) => x === w.when) ?? "all" });
+        widgets.push({ kind: "total", table: table.name, how, ...what, when: (["today", "week", "month", ...(how === "count" ? (["late"] as const) : [])] as const).find((x) => x === w.when) ?? "all" });
       } else {
-        const by = TIME.find((x) => x === w.by) ?? table.fields.find((f) => same(f.name, String(w.by ?? "")) && !isNumeric(f) && f.type !== "long")?.name;
+        const by = TIME.find((x) => x === w.by) ?? table.fields.find((f) => same(f.name, String(w.by ?? "")) && !isNumeric(f) && f.type !== "long" && f.type !== "time")?.name;
         if (!by) skip(w, `"by" must be day, week, month or a field of "${table.name}"`);
         else widgets.push({ kind: "chart", table: table.name, how: how === "latest" ? "average" : how, ...what, by: fieldOf(table, by)?.type === "date" ? "day" : by });
       }
@@ -266,7 +271,7 @@ export function iconFor(name: string, tables: AppTable[] = []): string {
   return ICONS.find(([re]) => re.test(text))?.[1] ?? "🧩";
 }
 
-const WHEN: Record<When, string> = { all: "in total", today: "today", week: "this week", month: "this month" };
+const WHEN: Record<When, string> = { all: "in total", today: "today", week: "this week", month: "this month", late: "overdue" };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** What a widget shows, in words; also its title in the app. */
@@ -313,6 +318,7 @@ export function possibleWidgets(tables: AppTable[]): Widget[] {
     }
     out.push({ kind: "total", table, how: "count", when: dated ? "week" : "all" });
     if (dated) out.push({ kind: "chart", table, how: "count", by: "day" });
+    if (todoOf({ name: table, fields })) out.push({ kind: "total", table, how: "count", when: "late" });
     for (const g of groups) out.push({ kind: "chart", table, how: "count", by: g.name });
     const minutes = fields.find((f) => f.type === "number" && /minute|duration|time|hour/.test(f.name));
     if (minutes) out.push({ kind: "timer", table, field: minutes.name });
@@ -321,13 +327,23 @@ export function possibleWidgets(tables: AppTable[]): Widget[] {
   return out;
 }
 
-const TYPE_WORD: Record<FieldType, string> = { text: "text", long: "long text", number: "number", money: "money", date: "date", yesno: "yes/no", choice: "choice" };
+const TYPE_WORD: Record<FieldType, string> = { text: "text", long: "long text", number: "number", money: "money", date: "date", time: "time", yesno: "yes/no", choice: "choice" };
 /** One line per table: "expenses: what (text); amount (money)". */
 export const describeTable = (t: AppTable) =>
   `${t.name}: ${t.fields.map((f) => `${f.name} (${TYPE_WORD[f.type]}${f.options ? `: ${f.options.join("/")}` : ""})`).join("; ")}`;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** "9:30", "9am" or "21.05" as 09:30, 09:00 and 21:05; null when it is no time of day. */
+export function clockOf(text: string): string | null {
+  const m = text.trim().toLowerCase().match(/^(\d{1,2})(?:[:.h](\d{2}))?(?::\d{2})?\s*(?:(a|p)\.?m\.?)?$/);
+  if (!m || (m[2] === undefined && !m[3])) return /^noon$/i.test(text.trim()) ? "12:00" : /^midnight$/i.test(text.trim()) ? "00:00" : null;
+  let hour = Number(m[1]);
+  if (m[3] && (hour < 1 || hour > 12)) return null;
+  if (m[3]) hour = (hour % 12) + (m[3] === "p" ? 12 : 0);
+  return hour > 23 || Number(m[2] ?? 0) > 59 ? null : `${pad(hour)}:${m[2] ?? "00"}`;
+}
 
 /** A value as its field wants it. Throws, in plain words, when it doesn't fit. */
 export function coerce(f: AppField, raw: unknown): Value {
@@ -347,6 +363,11 @@ export function coerce(f: AppField, raw: unknown): Value {
       const d = m && new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
       if (!d || d.getMonth() !== Number(m[2]) - 1) throw new Error(`${cap(f.name)} has to be a date like ${localDate()}.`);
       return m[0];
+    }
+    case "time": {
+      const time = clockOf(String(raw));
+      if (!time) throw new Error(`${cap(f.name)} has to be a time like 09:30.`);
+      return time;
     }
     case "choice": {
       const hit = f.options!.find((o) => same(o, String(raw)));

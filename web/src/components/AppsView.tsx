@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { answerPage, appPage, APP_IDEAS, buildRequest, readyApp, widgetChoices, widgetTitle, withEdits, type MiniApp, type MiniAppStore, type PageColors, type PageReply } from "@crewbit/shared";
+import { answerPage, appPage, APP_IDEAS, buildRequest, planningFor, readyApp, widgetChoices, widgetTitle, withEdits, withPlanning, type MiniApp, type MiniAppStore, type PageColors, type PageReply } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../shells/common";
 import { Icon, Glyph } from "./Icon";
@@ -123,6 +123,17 @@ function OpenApp({ mini, store, nav, onBack }: { mini: MiniApp; store: MiniAppSt
           Something in this app went wrong: {problem}{" "}
           <button className="btn small-btn" onClick={() => change(`Fix ${mini.name}. It reports this error: ${problem}`)}>
             Ask to fix it
+          </button>
+        </div>
+      )}
+      {!editing && !mini.help?.plain && planningFor(mini) && (
+        <div className="banner">
+          This list can also hold repeating tasks and a time to be reminded at (reminders show in the phone app). Your entries stay as they are.{" "}
+          <button className="btn small-btn" onClick={() => void store.save(withPlanning(mini))}>
+            Add them
+          </button>{" "}
+          <button className="btn small-btn" onClick={() => void store.setHelp(mini.id, { ...mini.help, plain: true })}>
+            No thanks
           </button>
         </div>
       )}

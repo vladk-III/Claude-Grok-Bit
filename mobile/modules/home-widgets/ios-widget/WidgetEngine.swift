@@ -29,6 +29,7 @@ struct WidgetScreen: Decodable {
     var sub: String?
     var value: String?
     var done: Bool?
+    var late: Bool?
     var tick: Tick?
     var text: String?
     var label: String?

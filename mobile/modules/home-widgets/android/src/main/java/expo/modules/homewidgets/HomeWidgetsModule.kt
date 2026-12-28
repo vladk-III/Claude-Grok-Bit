@@ -16,7 +16,7 @@ class HomeWidgetsModule : Module() {
     OnCreate { HomeWidget.onTap = { sendEvent("onTap") } }
     OnDestroy { HomeWidget.onTap = null }
 
-    Function("setApps") { json: String -> if (WidgetStore.setApps(context, json)) HomeWidget.updateAll(context) }
+    Function("setApps") { json: String -> if (WidgetStore.setApps(context, json)) HomeWidget.updateAll(context) else Reminders.refresh(context) }
     Function("taps") { WidgetStore.changes(context).toString() }
     Function("clearTaps") { keys: List<String> -> WidgetStore.clear(context, keys.toSet()) }
     Function("available") { true }

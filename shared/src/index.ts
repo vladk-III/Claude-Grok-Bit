@@ -29,6 +29,7 @@ export * from "./glyphs";
 export * from "./icons";
 export * from "./apps/spec";
 export * from "./apps/store";
+export { planningFor, remindersIn, todoOf, withPlanning, type Reminder } from "./apps/todo";
 export { canTalk, readAppLink, storeOps, widgetApp, type WidgetApp, type WidgetOp } from "./apps/widget";
 export { answerPage, appPage, type PageColors, type PageReply } from "./apps/page";
 export { APP_IDEAS, buildRequest, readyApp } from "./apps/build";
