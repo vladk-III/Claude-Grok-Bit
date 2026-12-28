@@ -1,5 +1,6 @@
 """A screenshot shared to Crewbit while it is closed: its text is read on the phone, an agent
-says what matters, and the task is on the list with Undo. A stand-in AI service answers."""
+says what matters, and the task is on the list with Undo. An online agent gets the text only
+after a yes; one on the user's own network (here a stand-in on this computer) right away."""
 import json
 import sys
 import tempfile
@@ -51,14 +52,18 @@ def tasks():
 install(sys.argv[1])
 clean_home()
 close_app()
-save({
-    "crewbit:apps": [],
-    "crewbit:v1": {
-        "agents": [{"id": "a", "name": "Tester", "emoji": "T", "color": "#3b82f6", "tagline": "", "systemPrompt": "Be brief.", "provider": "fake", "model": "fake", "effort": "low", "webSearch": False}],
-        "crews": [], "providers": [{"id": "fake", "name": "Fake", "kind": "openai-compatible", "baseUrl": "http://10.0.2.2:8098/v1", "apiKey": "x", "supportsTools": False}],
-        "conversations": [], "activeId": None, "runMode": "direct", "routines": [],
-    },
-})
+
+
+def agent_at(url):
+    save({
+        "crewbit:apps": [],
+        "crewbit:v1": {
+            "agents": [{"id": "a", "name": "Tester", "emoji": "T", "color": "#3b82f6", "tagline": "", "systemPrompt": "Be brief.", "provider": "fake", "model": "fake", "effort": "low", "webSearch": False}],
+            "crews": [], "providers": [{"id": "fake", "name": "Fake", "kind": "openai-compatible", "baseUrl": url, "apiKey": "x", "supportsTools": False}],
+            "conversations": [], "activeId": None, "runMode": "direct", "routines": [],
+        },
+    })
+
 
 picture = Image.new("RGB", (1080, 1600), "white")
 draw = ImageDraw.Draw(picture)
@@ -71,14 +76,27 @@ shell("content call --uri content://media/ --method scan_file --arg /storage/emu
 found = wait_for("the picture in the gallery", lambda: re.search(r"_id=(\d+)", shell("content query --uri content://media/external/images/media --projection _id --where \"_display_name='shot.png'\"")), 30)
 print(shell("cmd package query-activities --brief -a android.intent.action.SEND -t image/png | grep -i crewbit").strip())
 uri = f"content://media/external/images/media/{found.group(1)}"
-# Not as root, as adb runs here: Android lets root hand nothing over to an app.
-print(shell(f"su shell am start -a android.intent.action.SEND -t image/png -d {uri} --grant-read-uri-permission -n {PKG}/expo.modules.homewidgets.ScreenActivity").strip())
-time.sleep(5)
-print(shell("dumpsys activity permissions | grep -B3 -A3 media/external; logcat -d | grep -i UriGrants | tail -3").strip()[:1500])
+
+
+def share():
+    # Not as root, as adb runs here: Android lets root hand nothing over to an app.
+    print(shell(f"su shell am start -a android.intent.action.SEND -t image/png -d {uri} --grant-read-uri-permission -n {PKG}/expo.modules.homewidgets.ScreenActivity").strip())
+
+
+agent_at("https://ai.example.com/v1")
+share()
 wait_for("the question which agent may read it", lambda: find(text="Tester"), 60)
 screenshot("screen-ask")
-assert not requests, "an online agent got the text before the user agreed"
-tap(find(text="Tester"))
+tap(find(text="None of them"))
+wait_for("the lines with a day, to tap", lambda: find(text="lease tomorrow by 3pm?"), 30)
+assert not tasks(), "something was added without a tap"
+screenshot("screen-without")
+tap(find(text="Done"))
+time.sleep(2)
+
+close_app()
+agent_at("http://10.0.2.2:8098/v1")
+share()
 wait_for("what was added", lambda: find(text="Send the signed lease to Sam"), 60)
 screenshot("screen-added")
 assert "signed" in requests[0] and "Luigi" in requests[0], "the text in the picture wasn't read"

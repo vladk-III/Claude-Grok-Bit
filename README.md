@@ -289,8 +289,8 @@ icon puts Today on the home screen, where you tick, add and change tasks without
   The text is read on the phone, an agent picks out what matters, and it goes on your task list or into the
   app it fits, such as a receipt into spending or a recipe into shopping. Each entry has **Undo**; appointments go into
   your calendar once you tap **Add to calendar**. Shared text works too. The picture button in Today does the
-  same for a screenshot you took earlier, on an iPhone as well. The picture never leaves the phone. If none of your agents
-  runs on it, Crewbit asks before the text goes to an online one.
+  same for a screenshot you took earlier, on an iPhone as well. The picture never leaves the phone. Its text goes to an
+  agent on your phone or your own computer; Crewbit asks before an online one gets it.
 - **Habits, shopping and unpaid jobs** show in Today, its widget and the routine's report, from any app with a
   list like that. Habits tick there, with how many days in a row.
 - **Agents write down what you mention.** *"I ran 5k this morning"*, *"I spent $12 on lunch"* or *"we're out of milk"* goes
