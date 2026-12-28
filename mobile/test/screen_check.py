@@ -71,7 +71,10 @@ shell("content call --uri content://media/ --method scan_file --arg /storage/emu
 found = wait_for("the picture in the gallery", lambda: re.search(r"_id=(\d+)", shell("content query --uri content://media/external/images/media --projection _id --where \"_display_name='shot.png'\"")), 30)
 print(shell("cmd package query-activities --brief -a android.intent.action.SEND -t image/png | grep -i crewbit").strip())
 uri = f"content://media/external/images/media/{found.group(1)}"
-print(shell(f"am start -a android.intent.action.SEND -t image/png -d {uri} --grant-read-uri-permission -n {PKG}/expo.modules.homewidgets.ScreenActivity").strip())
+# Not as root, as adb runs here: Android lets root hand nothing over to an app.
+print(shell(f"su shell am start -a android.intent.action.SEND -t image/png -d {uri} --grant-read-uri-permission -n {PKG}/expo.modules.homewidgets.ScreenActivity").strip())
+time.sleep(5)
+print(shell("dumpsys activity permissions | grep -B3 -A3 media/external; logcat -d | grep -i UriGrants | tail -3").strip()[:1500])
 wait_for("the question which agent may read it", lambda: find(text="Tester"), 60)
 screenshot("screen-ask")
 assert not requests, "an online agent got the text before the user agreed"

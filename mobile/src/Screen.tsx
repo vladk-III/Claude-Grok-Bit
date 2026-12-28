@@ -119,7 +119,11 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
       // Brings the widgets and reminders along with what is added here.
       await syncHomeWidgets();
       if (shared.uri && !readPicture) throw new Error("This version of Crewbit can't read pictures.");
-      const seen = shared.uri ? await readPicture!.read(shared.uri) : "";
+      const seen = shared.uri
+        ? await readPicture!.read(shared.uri).catch(() => {
+            throw new Error("This picture couldn't be opened. Share it again, or pick it with the picture button in Today.");
+          })
+        : "";
       const text = [shared.text, seen].filter(Boolean).join("\n").trim();
       if (!text) {
         setNote("There's no text in this picture that I can read. Type what you want on your list.");

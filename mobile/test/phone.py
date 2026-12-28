@@ -155,6 +155,8 @@ def install(apk):
     adb("root")
     time.sleep(3)
     adb("wait-for-device")
+    # A slow emulator says that "System UI isn't responding", over the app.
+    shell("settings put global hide_error_dialogs 1")
     print(adb("install", "-r", apk).strip())
     shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     launch()
