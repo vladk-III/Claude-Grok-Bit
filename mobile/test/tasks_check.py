@@ -138,7 +138,9 @@ tap(wait_for("Send", lambda: find(text="Send"), 20))
 wait_for("the change", lambda: find(text="I changed Task tracker: added shop. Your entries are still there."), 30)
 screenshot("changed")
 assert [f["name"] for f in tracker()["tables"][0]["fields"]] == ["task", "due", "priority", "completed", "time", "notes", "shop"]
-assert sorted((r["task"], r["priority"], r["time"]) for r in tasks()) == [("Dentist", "High", 20), ("Water plants", "Low", 5)], tasks()
+assert sorted((r["task"], r["priority"], r["time"]) for r in tasks()) == [("Dentist", "High", 20), ("Water plants", "Medium", 5)], tasks()
+days = {r["task"]: r["due"] for r in tasks()}
+assert days["Water plants"] > days["Dentist"], days
 tap(wait_for("Done", lambda: find(text="Done"), 10))
 wait_for("the widget", lambda: find(text="Dentist"), 30)
 press("Dentist")
