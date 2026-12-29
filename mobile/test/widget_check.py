@@ -122,4 +122,15 @@ launch()
 wait_for("the start screen", lambda: find(text="Your apps"), 60)
 time.sleep(3)
 assert not find(text="Add to items"), "the old widget tap opened the form again"
+
+# With a chart, where the widget has room for it.
+close_app()
+save({"crewbit:apps": [{**APP, "widgets": [APP["widgets"][0], {"kind": "chart", "table": "items", "how": "sum", "field": "price", "by": "day"}, APP["widgets"][1]], "updatedAt": 2}]})
+launch()
+wait_for("the start screen", lambda: find(text="Your apps"), 60)
+time.sleep(5)
+show_widget()
+time.sleep(3)
+screenshot("chart")
+wait_for("the chart's days", lambda: find(text=time.strftime("%a", time.localtime(time.time() + 86400))) or find(text=time.strftime("%a")), 20)
 print("PASS")

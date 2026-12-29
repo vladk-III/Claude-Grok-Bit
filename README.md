@@ -345,6 +345,9 @@ needed to add one, and your agents can change it like any other.
 With the installed app, an app your agents built can sit on the home screen as a widget, and you
 use it **right there**. Tapping it doesn't open Crewbit:
 
+- **Charts.** An app with a chart shows it in the widget too, when the widget is tall enough for the
+  chart and a few entries: the last days, weeks or months, or the biggest groups. Drag it taller if you
+  don't see one.
 - **+** opens a form with everything at once, over the home screen: text boxes with your own keyboard,
   choices and days as buttons, and one **Save**. Texts you often use are one tap away.
 - The **filter button** opens a form too, and shows only what you want to see: text that contains a word, dates that are overdue,

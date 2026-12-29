@@ -12,6 +12,7 @@ enum Palette {
   static let danger = both(0xB42318, 0xF87171)
   static let key = both(0xF0F0F2, 0x26272C)
   static let keyOn = both(0xFBE4D8, 0x4A2A17)
+  static let bar = both(0xCF7F5A, 0x9A5A2E)
 
   private static func both(_ light: UInt32, _ dark: UInt32) -> Pair { Pair(light: color(light), dark: color(dark)) }
   private static func color(_ hex: UInt32) -> Color {
@@ -40,6 +41,7 @@ struct HomeAppView: View {
     switch part {
     case "head": return compact ? 32 : 48
     case "numbers", "clock": return compact ? 40 : 52
+    case "chart": return compact ? 72 : 92
     case "row": return compact ? 32 : 44
     case "keys": return compact ? 32 : 48
     case "big": return compact ? 28 : 40
@@ -108,6 +110,11 @@ struct HomeAppView: View {
         .padding(.horizontal, 16)
       }
       .accessibilityHidden(false)
+    case "chart":
+      still(app) { chart(part) }
+        .accessibilityHidden(false)
+        .accessibilityElement()
+        .accessibilityLabel("\(part.title ?? ""): " + (part.bars ?? []).map { "\($0.label) \($0.value)" }.joined(separator: ", "))
     case "row": row(part, app)
     case "keys":
       HStack(spacing: 4) { ForEach(Array((part.keys ?? []).enumerated()), id: \.offset) { _, k in key(k, app) } }
@@ -136,6 +143,35 @@ struct HomeAppView: View {
     }
     .lineLimit(1)
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private func chart(_ part: WidgetScreen.Part) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 8) {
+        Text(part.title ?? "").foregroundStyle(Palette.muted)
+        Spacer(minLength: 0)
+        Text(part.value ?? "").fontWeight(.semibold).monospacedDigit().foregroundStyle(Palette.text).layoutPriority(1)
+      }
+      .font(.caption)
+      .lineLimit(1)
+      HStack(spacing: 0) {
+        ForEach(Array((part.bars ?? []).enumerated()), id: \.offset) { _, b in
+          VStack(spacing: 3) {
+            GeometryReader { space in
+              UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4)
+                .fill(b.on == true ? Palette.accent : Palette.bar)
+                .frame(height: space.size.height * b.high / 100)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+            .padding(.horizontal, 6)
+            Text(b.label).font(.caption2).foregroundStyle(Palette.muted).lineLimit(1)
+          }
+          .frame(maxWidth: .infinity)
+        }
+      }
+    }
+    .padding(.horizontal, 16)
+    .padding(.bottom, 6)
   }
 
   private func head(_ part: WidgetScreen.Part, _ app: HomeApp) -> some View {

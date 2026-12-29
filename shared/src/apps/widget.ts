@@ -90,6 +90,8 @@ export interface Key {
 export type Part =
   | { part: "head"; title: string; act?: Act; back?: Act; keys: Key[] }
   | { part: "numbers"; items: { value: string; label: string }[] }
+  /** Columns side by side; `high` is the height in hundredths, `on` the one the value is of. */
+  | { part: "chart"; title: string; value: string; bars: { label: string; high: number; value: string; on?: boolean }[] }
   | { part: "row"; title: string; sub: string; value: string; done: boolean; /** Its day is over: the line below the title stands out. */ late?: boolean; act?: Act; tick?: { on: boolean; act: Act } }
   /** Buttons of the same width. */
   | { part: "keys"; keys: Key[] }
@@ -145,9 +147,9 @@ interface FormAnswer {
 
 /** Heights the widget draws the parts in; keep the same as in Kotlin and Swift. */
 const HEIGHT = {
-  normal: { head: 48, numbers: 52, row: 44, keys: 48, big: 40, note: 32, clock: 52 },
-  small: { head: 32, numbers: 40, row: 32, keys: 32, big: 28, note: 24, clock: 40 },
-  large: { head: 56, numbers: 68, row: 60, keys: 58, big: 52, note: 40, clock: 68 },
+  normal: { head: 48, numbers: 52, chart: 92, row: 44, keys: 48, big: 40, note: 32, clock: 52 },
+  small: { head: 32, numbers: 40, chart: 72, row: 32, keys: 32, big: 28, note: 24, clock: 40 },
+  large: { head: 56, numbers: 68, chart: 116, row: 60, keys: 58, big: 52, note: 40, clock: 68 },
 };
 const ROWS = 1500;
 const LEFT_ALONE = 10 * 60_000;
@@ -221,6 +223,54 @@ function total(data: WidgetApp, w: Extract<Widget, { kind: "total" }>, day: Date
   }
   if (n === 0) return w.how === "sum" ? 0 : null;
   return w.how === "sum" ? Math.round(sum * 1e6) / 1e6 : sum / n;
+}
+
+/** The last days, weeks or months, or the biggest groups, as few columns as stay readable. */
+export function chartOf(data: WidgetApp, w: Extract<Widget, { kind: "chart" }>, now: Date, room: number): Extract<Part, { part: "chart" }> | null {
+  const table = data.app.tables.find((t) => t.name === w.table);
+  const rows = data.rows[w.table] ?? [];
+  if (!table || !rows.length) return null;
+  const f = fieldOf(table, w.field);
+  const add = (some: Row[]) => {
+    if (w.how === "count") return some.length;
+    const all = some.map((r) => r[w.field!]).filter((v): v is number => typeof v === "number");
+    const sum = all.reduce((a, b) => a + b, 0);
+    return w.how === "sum" ? Math.round(sum * 1e6) / 1e6 : all.length ? sum / all.length : 0;
+  };
+  const text = (n: number) => formatNumber(n, data.marks, f?.type === "money" && w.how !== "count", data.app.currency);
+  const most = Math.max(3, Math.min(7, Math.floor(room / 38)));
+  let bars: { label: string; n: number; on?: boolean }[];
+  let title = widgetTitle(w);
+  if (w.by === "day" || w.by === "week" || w.by === "month") {
+    const start = (d: Date) => (w.by === "week" ? monday(d) : w.by === "month" ? new Date(d.getFullYear(), d.getMonth(), 1) : plus(d, 0));
+    const back = (n: number) => (w.by === "month" ? new Date(now.getFullYear(), now.getMonth() - n, 1) : plus(start(now), -n * (w.by === "week" ? 7 : 1)));
+    const groups = new Map<string, Row[]>();
+    for (const r of rows) {
+      const d = dayOf(table, r);
+      if (!d) continue;
+      const key = localDate(start(d));
+      groups.set(key, [...(groups.get(key) ?? []), r]);
+    }
+    const n = w.by === "day" ? most : Math.min(6, most);
+    bars = Array.from({ length: n }, (_, i) => back(n - 1 - i)).map((d, i) => ({ label: w.by === "day" ? DAYS[d.getDay()] : w.by === "month" ? MONTHS[d.getMonth()] : shortDate(d), n: add(groups.get(localDate(d)) ?? []), ...(i === n - 1 && { on: true }) }));
+  } else {
+    // What was left out of a very long table would be missing here.
+    if (data.older[w.table]?.count) return null;
+    const by = fieldOf(table, w.by);
+    const groups = new Map<string, Row[]>();
+    for (const r of rows) {
+      const key = (by && r[by.name] !== null && r[by.name] !== undefined && show(data, by, r[by.name])) || "None";
+      groups.set(key, [...(groups.get(key) ?? []), r]);
+    }
+    const all = [...groups].map(([label, some]) => ({ label, n: add(some) })).sort((a, b) => b.n - a.n);
+    bars = all.slice(0, Math.min(5, most)).map((b, i) => ({ ...b, ...(i === 0 && { on: true }) }));
+    if (all.length > bars.length) title += ` (top ${bars.length})`;
+  }
+  const top = Math.max(...bars.map((b) => b.n));
+  // Nothing in this time, or less than nothing: no picture of that here.
+  if (!(top > 0) || bars.length < 2 || bars.some((b) => b.n < 0)) return null;
+  const on = bars.find((b) => b.on)!;
+  return { part: "chart", title, value: `${on.label} ${text(on.n)}`, bars: bars.map((b) => ({ label: b.label, high: b.n > 0 ? Math.max(3, Math.round((b.n / top) * 100)) : 0, value: text(b.n), ...(b.on && { on: true }) })) };
 }
 
 // ---- the app's side --------------------------------------------------------------------
@@ -697,6 +747,13 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
         return [{ value: formatNumber(total(data, w, new Date(env.now)), data.marks, f?.type === "money" && w.how !== "count", data.app.currency), label: widgetTitle(w) }];
       });
   if (items.length > 0 && room >= high.numbers) put({ part: "numbers", items: items.slice(0, Math.min(3, Math.max(1, Math.floor(env.width / 110)))) });
+  // Where there is space for a picture and still a few entries.
+  const left = room - high.chart - (data.buttons?.length ? high.keys : 0) - (lists.length > 1 ? high.keys : 0);
+  if (!calc && !timer && !small && !chosen.length && left >= Math.min(high.row * Math.max(1, found.length), 2 * high.row + high.keys)) {
+    const charts = data.app.widgets.filter((w): w is Extract<Widget, { kind: "chart" }> => w.kind === "chart").sort((a, b) => Number(b.table === table?.name) - Number(a.table === table?.name));
+    const chart = charts.map((w) => chartOf(data, w, new Date(env.now), env.width - 32)).find(Boolean);
+    if (chart) put(chart);
+  }
   const buttons = data.buttons?.slice(0, env.width >= 280 ? 3 : 2) ?? [];
   if (buttons.length > 0 && !small && room >= high.keys + high.row) put({ part: "keys", keys: buttons.map((b) => ({ text: b.name, act: `run:${b.id}` })) });
   if (calc) {

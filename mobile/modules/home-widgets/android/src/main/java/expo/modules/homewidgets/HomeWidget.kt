@@ -173,6 +173,20 @@ class HomeWidget : AppWidgetProvider() {
             line.addView(R.id.crewbit_line, cell)
           }
         }
+        "chart" -> sized(R.layout.crewbit_part_chart, R.layout.crewbit_part_chart_small, R.layout.crewbit_part_chart_large).also { chart ->
+          chart.setTextViewText(R.id.crewbit_label, p.getString("title"))
+          chart.setTextViewText(R.id.crewbit_value, p.getString("value"))
+          val bars = list(p, "bars")
+          chart.setContentDescription(R.id.crewbit_line, bars.joinToString { "${it.getString("label")} ${it.getString("value")}" })
+          for (b in bars) {
+            val bar = layout(R.layout.crewbit_chart_bar)
+            bar.setImageViewResource(R.id.crewbit_bar, if (b.optBoolean("on")) R.drawable.crewbit_bar_on else R.drawable.crewbit_bar)
+            bar.setInt(R.id.crewbit_bar, "setImageLevel", b.getInt("high") * 100)
+            bar.setTextViewText(R.id.crewbit_label, b.getString("label"))
+            if (large) bar.setTextViewTextSize(R.id.crewbit_label, TypedValue.COMPLEX_UNIT_SP, 13f)
+            chart.addView(R.id.crewbit_line, bar)
+          }
+        }
         "row" -> row(p)
         "keys" -> sized(R.layout.crewbit_part_line, R.layout.crewbit_part_line_small, R.layout.crewbit_part_line_large).also { line -> list(p, "keys").forEach { line.addView(R.id.crewbit_line, key(it)) } }
         "clock" -> sized(R.layout.crewbit_part_clock, R.layout.crewbit_part_clock_small, R.layout.crewbit_part_clock_large).also { c ->

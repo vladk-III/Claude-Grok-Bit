@@ -3,7 +3,7 @@
 import SwiftUI
 
 let spendingData = """
-{"app":{"id":"spending","name":"Spending","currency":"$","tables":[{"name":"expenses","fields":[{"name":"what","type":"text"},{"name":"amount","type":"money"},{"name":"category","type":"choice","options":["Food","Travel","Fun","Bills"]},{"name":"date","type":"date"}]}],"widgets":[{"kind":"total","table":"expenses","how":"sum","field":"amount","when":"month"},{"kind":"total","table":"expenses","how":"sum","field":"amount","when":"today"},{"kind":"list","table":"expenses"}]},"rows":{"expenses":[{"id":"1","at":3,"what":"Lunch","amount":12.5,"category":"Food","date":"2026-01-24"},{"id":"2","at":2,"what":"Train ticket","amount":27.1,"category":"Travel","date":"2026-01-23"},{"id":"3","at":1,"what":"Cinema","amount":30,"category":"Fun","date":"2026-01-20"}]},"kept":{},"older":{},"talk":true,"buttons":[{"id":"b1","name":"Usual bills"},{"id":"b2","name":"Where did it go?"}],"marks":[",","."]}
+{"app":{"id":"spending","name":"Spending","currency":"$","tables":[{"name":"expenses","fields":[{"name":"what","type":"text"},{"name":"amount","type":"money"},{"name":"category","type":"choice","options":["Food","Travel","Fun","Bills"]},{"name":"date","type":"date"}]}],"widgets":[{"kind":"total","table":"expenses","how":"sum","field":"amount","when":"month"},{"kind":"total","table":"expenses","how":"sum","field":"amount","when":"today"},{"kind":"chart","table":"expenses","how":"sum","field":"amount","by":"day"},{"kind":"list","table":"expenses"}]},"rows":{"expenses":[{"id":"1","at":3,"what":"Lunch","amount":12.5,"category":"Food","date":"2026-01-24"},{"id":"2","at":2,"what":"Train ticket","amount":27.1,"category":"Travel","date":"2026-01-23"},{"id":"3","at":1,"what":"Cinema","amount":30,"category":"Fun","date":"2026-01-20"}]},"kept":{},"older":{},"talk":true,"buttons":[{"id":"b1","name":"Usual bills"},{"id":"b2","name":"Where did it go?"}],"marks":[",","."]}
 """
 let timerData = """
 {"app":{"id":"focus","name":"Focus","currency":"$","tables":[{"name":"sessions","fields":[{"name":"minutes","type":"number"},{"name":"date","type":"date"}]}],"widgets":[{"kind":"timer","table":"sessions","field":"minutes"}]},"rows":{"sessions":[]},"kept":{},"older":{},"marks":[",","."]}
@@ -34,9 +34,13 @@ struct Draw {
     let spending = HomeApp(id: "spending", name: "Spending")
     let added = after(spending, spendingData, ["add", "type:T", "type:e", "type:a", "next", "type:4", "next", "pick:Food", "save"], sizes[2]).1
     guard added.parts.contains(where: { $0.title == "Tea" && $0.value == "$4.00" }) else { fatalError("The entry wasn't added: \(added)") }
+    // Its two buttons would leave no room for the chart and the entries.
+    let charted = spendingData.replacingOccurrences(of: #"{"id":"b1","name":"Usual bills"},{"id":"b2","name":"Where did it go?"}"#, with: "")
+    guard after(spending, charted, [], sizes[2]).1.parts.contains(where: { $0.bars?.count == 7 }) else { fatalError("No chart in the large widget") }
     let flows: [(HomeApp, String, [String])] = [
       (.sample, HomeApp.sampleData, []),
       (spending, spendingData, []),
+      (spending, charted, []),
       (spending, spendingData, ["add"]),
       (spending, spendingData, ["add", "type:T", "type:e", "type:a", "next", "type:4", "type:.", "type:5"]),
       (spending, spendingData, ["row:1", "delete"]),

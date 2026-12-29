@@ -8,4 +8,5 @@
   <color name="crewbit_widget_key_on">#4A2A17</color>
   <color name="crewbit_widget_line">#2A2C31</color>
   <color name="crewbit_widget_accent">#FB923C</color>
+  <color name="crewbit_widget_bar">#9A5A2E</color>
 </resources>

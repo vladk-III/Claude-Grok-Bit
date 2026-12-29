@@ -15,6 +15,12 @@ struct WidgetScreen: Decodable {
     var value: String
     var label: String
   }
+  struct Bar: Decodable {
+    var label: String
+    var high: Double
+    var value: String
+    var on: Bool?
+  }
   struct Tick: Decodable {
     var on: Bool
     var act: String
@@ -26,6 +32,7 @@ struct WidgetScreen: Decodable {
     var back: String?
     var keys: [Key]?
     var items: [Number]?
+    var bars: [Bar]?
     var sub: String?
     var value: String?
     var done: Bool?

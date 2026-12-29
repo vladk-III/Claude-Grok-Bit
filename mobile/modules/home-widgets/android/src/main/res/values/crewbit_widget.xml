@@ -14,5 +14,6 @@
   <color name="crewbit_widget_key_on">#FBE4D8</color>
   <color name="crewbit_widget_line">#E6E6E9</color>
   <color name="crewbit_widget_accent">#C2410C</color>
+  <color name="crewbit_widget_bar">#CF7F5A</color>
   <dimen name="crewbit_widget_radius">20dp</dimen>
 </resources>

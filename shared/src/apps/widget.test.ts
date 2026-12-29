@@ -202,7 +202,7 @@ test("tapping anything, anywhere, at any size: it fits, never breaks, and stores
     ],
     widgets: [{ kind: "timer", table: "sessions", field: "minutes" }, { kind: "total", table: "plants", how: "count" }, { kind: "list", table: "plants" }, { kind: "list", table: "sessions" }],
   }).app;
-  const HIGH = { normal: { head: 48, numbers: 52, row: 44, keys: 48, big: 40, note: 32, clock: 52 }, small: { head: 32, numbers: 40, row: 32, keys: 32, big: 28, note: 24, clock: 40 }, large: { head: 56, numbers: 68, row: 60, keys: 58, big: 52, note: 40, clock: 68 } };
+  const HIGH = { normal: { head: 48, numbers: 52, chart: 92, row: 44, keys: 48, big: 40, note: 32, clock: 52 }, small: { head: 32, numbers: 40, chart: 72, row: 32, keys: 32, big: 28, note: 24, clock: 40 }, large: { head: 56, numbers: 68, chart: 116, row: 60, keys: 58, big: 52, note: 40, clock: 68 } };
   /** Something filled in on the form over the home screen. */
   let form: (act: string) => FormView | null;
   const answer = (app: MiniApp, act: string) => {
@@ -400,4 +400,26 @@ test("texts entered often are a tap away on the form", () => {
   const w = widget(tasks, { rows: { tasks: [...rows, row("d", "Bread", 3, "2026-12-20", true)] }, kept: {} }, env({ typing: "form" }));
   assert.deepEqual(w.form("sheet:add")!.fields[0].near, [{ text: "Bread", value: "Bread" }]);
   assert.equal(w.form("sheet:add")!.fields[1].label, "Cost ($)");
+});
+
+test("a chart where there is room for one and a few entries", () => {
+  const spend: MiniApp = { ...tasks, id: "app_c", name: "Costs", widgets: [{ kind: "chart", table: "tasks", how: "sum", field: "cost", by: "day" }, { kind: "list", table: "tasks" }] } as MiniApp;
+  const tall = env({ width: 340, height: 420 });
+  const w = widget(spend, { rows: { tasks: rows }, kept: {} }, tall);
+  const [chart] = w.find("chart");
+  assert.equal(chart.bars.length, 7);
+  const now = new Date(tall.now);
+  const today = chart.bars[6];
+  assert.ok(today.on);
+  assert.equal(today.label, now.toLocaleDateString("en", { weekday: "short" }));
+  assert.equal(chart.value, `${today.label} ${today.value}`);
+  assert.equal(Math.max(...chart.bars.map((b) => b.high)), 100);
+  assert.ok(w.find("row").length >= 2);
+  assert.equal(widget(spend, { rows: { tasks: rows }, kept: {} }, env({ width: 340, height: 200 })).find("chart").length, 0);
+  assert.equal(widget(spend, { rows: { tasks: [] }, kept: {} }, tall).find("chart").length, 0);
+  // The biggest groups first, and what is left out is said.
+  const by = widget({ ...spend, widgets: [{ kind: "chart", table: "tasks", how: "count", by: "task" }, spend.widgets[1]] } as MiniApp, { rows: { tasks: Array.from({ length: 21 }, (_, i) => row(`r${i}`, `T${Math.floor(Math.sqrt(i * 2))}`, null, "2026-12-24", false)) }, kept: {} }, tall).find("chart")[0];
+  assert.equal(by.bars.length, 5);
+  assert.match(by.title, /\(top 5\)$/);
+  assert.deepEqual(by.bars.map((b) => Number(b.value)), by.bars.map((b) => Number(b.value)).sort((a, b) => b - a));
 });

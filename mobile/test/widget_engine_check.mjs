@@ -22,7 +22,7 @@ const now = new Date(2026, 2, 28, 23, 0).getTime(); // the night the clocks chan
 const many = Array.from({ length: 1500 }, (_, i) => ({ id: `row_${i}`, at: now - i * 7e6, what: `Kaffee ${i % 9} ☕`, amount: (i * 37) % 1000 / 10, date: new Date(now - i * 7e6).toISOString().slice(0, 10), kind: pick(["Food", "Fun"]), paid: i % 3 === 0 }));
 const apps = [
   app("app_a", [{ name: "expenses", fields: [field("what", "text"), field("amount", "money"), field("date", "date"), field("kind", "choice", ["Food", "Fun"]), field("paid", "yesno")] }],
-    [{ kind: "total", table: "expenses", how: "sum", field: "amount", when: "month" }, { kind: "total", table: "expenses", how: "average", field: "amount", when: "all" }, { kind: "list", table: "expenses" }], { expenses: many }),
+    [{ kind: "total", table: "expenses", how: "sum", field: "amount", when: "month" }, { kind: "total", table: "expenses", how: "average", field: "amount", when: "all" }, { kind: "chart", table: "expenses", how: "sum", field: "amount", by: "week" }, { kind: "list", table: "expenses" }], { expenses: many }),
   app("app_b", [{ name: "log", fields: [field("minutes", "number"), field("date", "date"), field("note", "long")] }], [{ kind: "timer", table: "log", field: "minutes" }]),
   app("app_c", [], [{ kind: "calc", inputs: [{ name: "bill", value: 50 }], results: [{ name: "tip", formula: "", tree: ["f", "round", ["*", ["v", "bill"], ["n", 0.15]], ["n", 2]] }] }]),
   app("app_d", [{ name: "tasks", fields: [field("task", "text"), field("due", "date"), field("reminder", "time"), field("repeat", "choice", ["Daily", "Weekly", "Monthly"]), field("done", "yesno")] }], [{ kind: "total", table: "tasks", how: "count", when: "late" }, { kind: "list", table: "tasks" }],
