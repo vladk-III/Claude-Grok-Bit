@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { addSheet, appFromSheet, toCsv, answerPage, appPage, APP_IDEAS, buildRequest, planningFor, readyApp, widgetChoices, widgetTitle, withEdits, withPlanning, type MiniApp, type MiniAppStore, type PageColors, type PageReply } from "@crewbit/shared";
-import type { CrewbitState } from "@crewbit/shared/react";
+import { useEntries, type CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../shells/common";
 import { Icon, Glyph } from "./Icon";
 import { Finder } from "./DayTools";
@@ -18,6 +18,7 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
     }
   }, [nav]);
 
+  useEntries(app.appStore);
   const open = app.apps.find((a) => a.id === openId);
   if (open) return <OpenApp key={open.id} mini={open} store={app.appStore} nav={nav} onBack={() => setOpenId(null)} />;
 
@@ -47,6 +48,20 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
     <div className="page">
       <Finder app={app} nav={nav} onOpen={setOpenId} />
       <Today app={app} nav={nav} onOpen={setOpenId} />
+      {app.apps.length > 0 && (
+        <div className="app-list" aria-label="Your apps" role="group">
+          {app.apps.map((a) => (
+            <button key={a.id} className="app-card" onClick={() => setOpenId(a.id)}>
+              <span className="app-icon"><Glyph icon={a.icon} /></span>
+              <span className="app-main">
+                <strong>{a.name}</strong>
+                <span className="muted small">{summary(a, app.appStore)}</span>
+              </span>
+              <Icon name="next" size={18} />
+            </button>
+          ))}
+        </div>
+      )}
       <div className="page-head">
         <p className="muted">Describe an app and your agents build it, with a place to store its data. Both stay on this device.</p>
       </div>
@@ -72,20 +87,6 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
       </div>
       <SheetButton title="Make one from a spreadsheet" onFile={(f) => void fromSheet(f)} />
       {problem && <p className="muted" role="status">{problem}</p>}
-      {app.apps.length > 0 && (
-        <div className="app-list">
-          {app.apps.map((a) => (
-            <button key={a.id} className="app-card" onClick={() => setOpenId(a.id)}>
-              <span className="app-icon"><Glyph icon={a.icon} /></span>
-              <span className="app-main">
-                <strong>{a.name}</strong>
-                <span className="muted small">{summary(a, app.appStore)}</span>
-              </span>
-              <Icon name="next" size={18} />
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

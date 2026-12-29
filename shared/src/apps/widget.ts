@@ -320,7 +320,7 @@ export function todayApp(all: WidgetApp[], events?: DayEvent[], now = Date.now()
   return { app: { id: TODAY, name: "Today", currency: "", tables: [], widgets: [] }, rows: {}, kept: {}, older: {}, marks: marksHere(), ...(clockHere() && { h24: true }), ...(lists.some((a) => a.talk) && { talk: true }), inside, ...(day && { day }), ...(events && { events }) };
 }
 export const clockHere = () => !/[ap]\.?\s?m/i.test(new Date(2024, 0, 1, 21).toLocaleTimeString());
-function marksHere(): [string, string] {
+export function marksHere(): [string, string] {
   const m = (1234567.5).toLocaleString().match(/^1(\D*)234\D*567(\D)5$/);
   return m ? [m[1], m[2]] : [",", "."];
 }

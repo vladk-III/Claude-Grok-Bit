@@ -26,6 +26,7 @@ import { logAll, logSaid } from "../apps/log";
 import { draftDay, draftText, planAsked, roughly, type DayDraft } from "../apps/schedule";
 import { addTask, putTask, taskSaid, type Added } from "../apps/tasks";
 import { dumpSaid, sortOut } from "../capture";
+import { answerText, askData } from "../ask";
 import { findAll, hitText, recallAsked, recallQuery } from "../find";
 import { weekAsked, weekOf, weekText } from "../week";
 import { splitSaid, splitTask } from "../apps/steps";
@@ -917,6 +918,19 @@ async function stepwiseTurn(
     input.onText("\n\n");
     input.onStatus?.("Thinking about your week");
     return comment(`The user sees this summary of their week already:\n${text}\n\nDon't repeat the numbers or the list. In two or three short sentences, say what went well and suggest one concrete thing for next week. Use only what is in the summary.`, "What do you make of my week?");
+  }
+
+  // "How much did I spend on food this month?": added up by the app, exactly and at once.
+  if (helping?.mayRead) {
+    const { store } = helping.access;
+    const answer = askData(newestAsk, store, { events: (await store.events?.().catch(() => undefined)) ?? [] });
+    if (answer) {
+      const text = answerText(answer);
+      if (view[view.length - 1]?.role === "agent" && view.slice(-6).some((m) => m.role === "agent" && m.text === text)) return comment("The answer is in the chat already, worked out from the user's own entries. Don't repeat it. In one sentence, add something useful about it.", newestAsk);
+      input.onText(text);
+      if (answer.app) helping.onApp(answer.app);
+      return done();
+    }
   }
 
   // "Remind me to call mom tomorrow at 3": straight onto the list, no model needed.

@@ -2,8 +2,8 @@
 // thing to do now with a clock on it, and the week in numbers.
 import { useDeferredValue, useMemo, useState } from "react";
 import { Text, View } from "react-native";
-import { endFocus, findAll, localDate, startFocus, todoOf, type DayEvent, type Hit, type MiniAppStore } from "@crewbit/shared";
-import { useFocus, useNext, useSplit, useWeek, type CrewbitState } from "@crewbit/shared/react";
+import { askData, endFocus, findAll, localDate, startFocus, todoOf, type DayEvent, type Hit, type MiniAppStore } from "@crewbit/shared";
+import { useEntries, useFocus, useNext, useSplit, useWeek, type CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../nav";
 import { AddedRows } from "./Today";
 import { Button, Input, Press, styles, useTheme } from "../ui";
@@ -15,7 +15,9 @@ export function Finder({ app, nav, onOpen }: { app: CrewbitState; nav: Nav; onOp
   const t = useTheme();
   const [text, setText] = useState("");
   const query = useDeferredValue(text.trim());
-  const hits = useMemo(() => (query.length < 2 ? null : findAll(query, { store: app.appStore, chats: app.conversations, memories: app.memories }, { typing: true, max: 12, room: 110 })), [query, app.apps, app.conversations, app.memories]);
+  const entries = useEntries(app.appStore);
+  const hits = useMemo(() => (query.length < 2 ? null : findAll(query, { store: app.appStore, chats: app.conversations, memories: app.memories }, { typing: true, max: 12, room: 110 })), [query, app.apps, entries, app.conversations, app.memories]);
+  const answer = useMemo(() => (query.length < 8 ? null : askData(query, app.appStore)), [query, app.apps, entries]);
   const open = (h: Hit) => {
     if (h.app) return onOpen(h.app);
     if (h.kind === "memory") return nav.go("settings");
@@ -24,9 +26,15 @@ export function Finder({ app, nav, onOpen }: { app: CrewbitState; nav: Nav; onOp
   };
   return (
     <View style={{ gap: 4 }}>
-      <Input value={text} onChangeText={setText} placeholder="Find anything you've kept" accessibilityLabel="Find anything you've kept" returnKeyType="search" />
-      {hits && hits.length === 0 ? <Text style={{ color: t.muted, padding: 8 }}>Nothing found on this phone.</Text> : null}
-      {hits?.map((h, i) => (
+      <Input value={text} onChangeText={setText} placeholder="Find something, or ask about it" accessibilityLabel="Find anything you've kept" returnKeyType="search" />
+      {answer ? (
+        <Press onPress={() => answer.app && onOpen(answer.app)} label={[answer.head, ...answer.lines].join(". ")} style={[styles.card, { gap: 4, marginTop: 6, borderColor: t.border, backgroundColor: t.panel2 }]}>
+          <Text accessibilityLiveRegion="polite" style={{ color: t.text, fontSize: 20, fontWeight: "600" }}>{answer.head}</Text>
+          {answer.lines.map((l, i) => <Text key={i} style={{ color: t.muted, fontSize: 14 }}>{l}</Text>)}
+        </Press>
+      ) : null}
+      {hits && hits.length === 0 && !answer ? <Text style={{ color: t.muted, padding: 8 }}>Nothing found on this phone.</Text> : null}
+      {(answer ? hits?.slice(0, 4) : hits)?.map((h, i) => (
         <Press key={i} onPress={() => open(h)} label={`${KIND[h.kind]}: ${h.title}`} style={{ minHeight: 52, justifyContent: "center", paddingHorizontal: 8, borderTopWidth: i ? 1 : 0, borderColor: t.border }}>
           <Text numberOfLines={1} style={{ color: t.text, fontSize: 16 }}>{h.title}</Text>
           <Text numberOfLines={2} style={{ color: t.muted, fontSize: 13 }}>{[KIND[h.kind], new Date(h.at).toLocaleDateString(undefined, { month: "short", day: "numeric" }), h.text.toLowerCase() !== h.title.toLowerCase() && h.text].filter(Boolean).join(" · ")}</Text>

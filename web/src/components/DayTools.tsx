@@ -1,8 +1,8 @@
 // What helps through the day beside the list itself: finding anything the user kept, sorting out
 // what's on their mind, the one thing to do now with a clock on it, and the week in numbers.
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { clockHere, endFocus, findAll, localDate, putTask, sortOut, startFocus, timeText, todoOf, type Added, type DayEvent, type Hit, type MiniAppStore, type NewEvent } from "@crewbit/shared";
-import { useFocus, useNext, useSplit, useWeek, type CrewbitState } from "@crewbit/shared/react";
+import { askData, clockHere, endFocus, findAll, localDate, putTask, sortOut, startFocus, timeText, todoOf, type Added, type DayEvent, type Hit, type MiniAppStore, type NewEvent } from "@crewbit/shared";
+import { useEntries, useFocus, useNext, useSplit, useWeek, type CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../shells/common";
 import { useVoice } from "../voice";
 import { AddedRows } from "./Today";
@@ -15,7 +15,9 @@ const long = (n: number) => (n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n %
 export function Finder({ app, nav, onOpen }: { app: CrewbitState; nav: Nav; onOpen: (app: string) => void }) {
   const [text, setText] = useState("");
   const query = useDeferredValue(text.trim());
-  const hits = useMemo(() => (query.length < 2 ? null : findAll(query, { store: app.appStore, chats: app.conversations, memories: app.memories }, { typing: true, max: 12, room: 140 })), [query, app.apps, app.conversations, app.memories]);
+  const entries = useEntries(app.appStore);
+  const hits = useMemo(() => (query.length < 2 ? null : findAll(query, { store: app.appStore, chats: app.conversations, memories: app.memories }, { typing: true, max: 12, room: 140 })), [query, app.apps, entries, app.conversations, app.memories]);
+  const answer = useMemo(() => (query.length < 8 ? null : askData(query, app.appStore)), [query, app.apps, entries]);
   const open = (h: Hit) => {
     if (h.app) return onOpen(h.app);
     if (h.kind === "memory") return nav.go("settings");
@@ -24,11 +26,17 @@ export function Finder({ app, nav, onOpen }: { app: CrewbitState; nav: Nav; onOp
   };
   return (
     <search className="finder">
-      <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Find anything you've kept" aria-label="Find anything you've kept" />
+      <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Find something, or ask about it" aria-label="Find anything you've kept" />
+      {answer && (
+        <button className="finder-answer" onClick={() => answer.app && onOpen(answer.app)}>
+          <strong aria-live="polite">{answer.head}</strong>
+          {answer.lines.map((l, i) => <span key={i} className="muted small">{l}</span>)}
+        </button>
+      )}
       {hits && (
         <div className="finder-hits">
-          {hits.length === 0 && <p className="muted small">Nothing found on this device.</p>}
-          {hits.map((h, i) => (
+          {hits.length === 0 && !answer && <p className="muted small">Nothing found on this device.</p>}
+          {(answer ? hits.slice(0, 4) : hits).map((h, i) => (
             <button key={i} onClick={() => open(h)}>
               <span>{h.title}</span>
               <span className="muted small">{[KIND[h.kind], new Date(h.at).toLocaleDateString(undefined, { month: "short", day: "numeric" }), h.text.toLowerCase() !== h.title.toLowerCase() && h.text].filter(Boolean).join(" · ")}</span>

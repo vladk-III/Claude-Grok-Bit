@@ -47,7 +47,7 @@ close_app()
 save({"crewbit:apps": [APP], "crewbit:app:app_widget": {"rows": {"items": ROWS}, "kept": {}}})
 launch()
 tap(wait_for("the apps button", lambda: find(text="Your apps"), 60))
-wait_for("the list of apps", lambda: find(text="Build"), 30)
+wait_for("the apps", lambda: find(text="Find anything you've kept"), 30)
 for _ in range(8):  # below the day, which is long when there are events
     if find(text="Open Shopping"):
         break

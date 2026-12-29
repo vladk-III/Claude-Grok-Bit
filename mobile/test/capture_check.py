@@ -59,6 +59,12 @@ time.sleep(1)
 write("tomat")
 wait_for("the note is found", lambda: find(text="Note: Tomatoes might like the sunny corner"), 20)
 screenshot("find")
+# A question about the user's own numbers, answered in the same box.
+clear = "input keycombination 113 29; input keyevent 67"
+shell(clear)
+write("how many tasks do I have open")
+wait_for("the answer", lambda: not find(text="-") and "tasks open" in shell("cat /sdcard/ui.xml").replace("tasks do I have open", ""), 20)
+screenshot("ask")
 shell("input keyevent 4")
 time.sleep(1)
 if not find(text="What now?"):
@@ -85,7 +91,11 @@ screenshot("week")
 # A spreadsheet from the phone's downloads becomes an app.
 shell("printf 'Date,Shop,Amount\\n12/27/2026,Rewe,$12.50\\n12/28/2026,Aldi,$3\\n' > /sdcard/Download/household_costs.csv")
 shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/household_costs.csv")
-reach("Make one from a spreadsheet")
+for _ in range(12):
+    if find(text="Make one from a spreadsheet"):
+        break
+    shell("input swipe 500 1700 500 900 400")
+    time.sleep(1)
 tap(find(text="Make one from a spreadsheet"))
 time.sleep(4)
 screenshot("pick-file")

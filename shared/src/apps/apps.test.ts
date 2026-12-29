@@ -280,7 +280,7 @@ test("questions are answered from the stored data", async () => {
   const app = spending();
   await store.save(app);
   await store.handle(app.id, { op: "add", table: "expenses", values: { what: "Tea", amount: 4 } });
-  const r = await run("how much did I spend in my spending app?", ["You spent 4."], store);
+  const r = await run("what stands out in my spending app?", ["You spent 4."], store);
   assert.match(r.asked[0], /amount sum 4/);
 });
 

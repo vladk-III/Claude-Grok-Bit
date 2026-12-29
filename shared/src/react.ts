@@ -917,3 +917,10 @@ export function useSplit(app: Pick<CrewbitState, "appStore" | "homeReader" | "ag
   };
   return { can, status, added, start };
 }
+
+/** Goes up whenever an entry in one of the apps changes, for what counts or searches them. */
+export function useEntries(store: MiniAppStore): number {
+  const [version, again] = useState(0);
+  useEffect(() => store.subscribe(() => again((n) => n + 1)), [store]);
+  return version;
+}

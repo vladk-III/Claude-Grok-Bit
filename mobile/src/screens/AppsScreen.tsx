@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, BackHandler, Platform, ScrollView, Share, Switch, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { addSheet, appFromSheet, toCsv, canTalk, answerPage, appPage, APP_IDEAS, buildRequest, planningFor, readyApp, widgetChoices, widgetTitle, withEdits, withPlanning, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
-import type { CrewbitState } from "@crewbit/shared/react";
+import { useEntries, type CrewbitState } from "@crewbit/shared/react";
 import { homeWidgets } from "../../modules/home-widgets";
 import type { Nav } from "../nav";
 import { openTalk } from "../Talk";
@@ -31,6 +31,7 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
     }
   }, [nav]);
 
+  useEntries(app.appStore);
   const open = app.apps.find((a) => a.id === openId);
   if (open) return <OpenApp key={open.id} mini={open} app={app} store={app.appStore} nav={nav} adding={adding} onBack={() => { setOpenId(null); setAdding(0); }} />;
 
@@ -66,6 +67,23 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
       <Finder app={app} nav={nav} onOpen={setOpenId} />
       <Today app={app} nav={nav} onOpen={setOpenId} planning={planning} />
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "600", marginTop: 10 }}>Apps</Text>
+      {app.apps.length ? (
+        <View style={{ gap: 10 }}>
+          {app.apps.map((a) => {
+            const n = Object.values(app.appStore.dataOf(a.id).rows).reduce((sum, r) => sum + r.length, 0);
+            return (
+              <Press key={a.id} onPress={() => setOpenId(a.id)} label={`Open ${a.name}`} style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 14, borderColor: t.border, backgroundColor: t.panel }]}>
+                <Glyph icon={a.icon} color={t.text} size={24} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{a.name}</Text>
+                  <Text style={{ color: t.muted, fontSize: 13 }}>{a.tables.length === 0 ? "No stored entries" : `${n} ${n === 1 ? "entry" : "entries"}`}</Text>
+                </View>
+                <Icon name="next" color={t.muted} size={18} />
+              </Press>
+            );
+          })}
+        </View>
+      ) : null}
       <Text style={{ color: t.muted, lineHeight: 20 }}>Describe an app and your agents build it, with a place to store its data. Both stay on this device.</Text>
       <Input value={idea} onChangeText={setIdea} placeholder="An app that…" accessibilityLabel="What should the app do?" onSubmitEditing={buildIdea} returnKeyType="go" />
       <Button title="Build" kind="primary" disabled={!idea.trim() || app.running} onPress={buildIdea} />
@@ -76,21 +94,6 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
         ))}
       </Row>
       <Button title="Make one from a spreadsheet" onPress={() => void fromSheet()} />
-      <View style={{ gap: 10, marginTop: 8 }}>
-        {app.apps.map((a) => {
-          const n = Object.values(app.appStore.dataOf(a.id).rows).reduce((sum, r) => sum + r.length, 0);
-          return (
-            <Press key={a.id} onPress={() => setOpenId(a.id)} label={`Open ${a.name}`} style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 14, borderColor: t.border, backgroundColor: t.panel }]}>
-              <Glyph icon={a.icon} color={t.text} size={24} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{a.name}</Text>
-                <Text style={{ color: t.muted, fontSize: 13 }}>{a.tables.length === 0 ? "No stored entries" : `${n} ${n === 1 ? "entry" : "entries"}`}</Text>
-              </View>
-              <Icon name="next" color={t.muted} size={18} />
-            </Press>
-          );
-        })}
-      </View>
     </ScrollView>
   );
 }

@@ -288,3 +288,24 @@ test("what is over is no task, and an idea is a note", async () => {
   assert.match(String(rowsOf(s, "Notes")[0].note), /tomatoes by the shed\.\nfixed the door/);
   assert.ok(got.note);
 });
+
+test("chat: a question about the user's own numbers is answered by the app, without a model", async () => {
+  const s = await withApps("Spending tracker");
+  const app = s.list()[0];
+  for (const [what, amount] of [["Lunch", 12.5], ["Groceries", 60]] as const) await s.handle(app.id, { op: "add", table: "expenses", values: { what, amount, category: "Food", date: localDate() } });
+  const q = "How much did I spend on food today?";
+  const home = await talk(s, q);
+  assert.match(home.replies[0].text, /^\*\*.?72\.50 on food today\*\*/);
+  assert.equal(home.seen.length, 0);
+  // The second of a crew adds a word instead of saying it again.
+  const crew = await talk(s, q, { crew: 2 });
+  assert.equal(crew.seen.length, 1);
+  assert.equal(crew.replies[1].text, "Fine.");
+  // Online, only an agent that may gets the tool, and one that may not learns nothing.
+  const online = await talk(s, q, { online: true });
+  assert.ok(online.seen.length > 0);
+  assert.doesNotMatch(online.seen.join(), /72\.50|my_numbers/);
+  assert.match((await talk(s, q, { online: true, allowed: true })).seen.join(), /my_numbers/);
+  // Not one of theirs: the model answers.
+  assert.equal((await talk(s, "How much protein should I eat per day?")).replies[0].text, "Fine.");
+});

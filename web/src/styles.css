@@ -603,7 +603,7 @@ a.btn { text-decoration: none; text-align: center; }
 .app-idea input { flex: 1; min-width: 0; font: inherit; font-size: 1rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
 .app-idea input:focus { outline: none; border-color: var(--accent); }
 .app-ideas { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 28px; }
-.app-list { display: grid; gap: 10px; }
+.app-list { display: grid; gap: 10px; margin-bottom: 26px; }
 .app-card { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; cursor: pointer; }
 .app-card:hover { background: var(--panel-2); }
 .app-card > svg { color: var(--muted); flex-shrink: 0; }
@@ -626,6 +626,8 @@ a.btn { text-decoration: none; text-align: center; }
 .finder input, .day-card textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
 .finder input:focus, .day-card textarea:focus { outline: none; border-color: var(--accent); }
 .day-card textarea { resize: vertical; min-height: 110px; }
+.finder-answer { display: flex; flex-direction: column; gap: 4px; width: 100%; margin-top: 8px; padding: 14px; font: inherit; color: var(--text); text-align: left; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.finder-answer strong { font-size: 1.25rem; }
 .finder-hits { margin-top: 8px; }
 .finder-hits > p { padding: 4px 14px; }
 .finder-hits button { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 48px; padding: 8px 14px; font: inherit; color: var(--text); text-align: left; background: none; border: 0; border-top: 1px solid var(--border); cursor: pointer; }

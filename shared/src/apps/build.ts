@@ -2,6 +2,7 @@
 // Models that call tools hand in the whole design. Small on-device models are asked
 // for one short, fixed format at a time (first the tables, then which of the possible
 // widgets), and the app puts it together, so what comes out always works.
+import { answerText, askData } from "../ask";
 import { findAll, hitText } from "../find";
 import { weekOf, weekText } from "../week";
 import { putNote } from "./keep";
@@ -296,6 +297,14 @@ export const APP_TOOLS: ToolSpec[] = [
     label: (i: { query: string }) => `Looked back: ${i.query}`,
   }),
   spec({
+    name: "my_numbers",
+    description:
+      "Works out one question about the user's own entries exactly: sums, counts, averages, the biggest, when something last was or is next. " +
+      'Ask it in plain words from the user\'s side, like "how much did I spend on food last month", "how often did I run this week", "when did I last change the oil". Use it instead of adding up yourself.',
+    schema: z.object({ question: z.string() }),
+    label: () => "Worked it out from your entries",
+  }),
+  spec({
     name: "week_review",
     description: "The user's last seven days in numbers, already worked out: tasks done and left lying, spending, habits, focus time. Use it when they ask how their week went.",
     schema: z.object({}),
@@ -356,7 +365,7 @@ export function appToolTarget(name: string, input: unknown, access: AppAccess): 
   if (!app || !t || rows.length === 0) throw new Error("None of those entries are there. Read them with app_data first.");
   return `From ${app.name}:\n${rows.map((r) => `- ${rowText(t, r)}`).join("\n")}`;
 }
-const DATA_TOOLS = ["look_back", "week_review", "app_data", "app_add", "app_update", "app_delete", "app_use"];
+const DATA_TOOLS = ["look_back", "my_numbers", "week_review", "app_data", "app_add", "app_update", "app_delete", "app_use"];
 
 /** What a run may do with the user's apps. */
 export interface AppAccess {
@@ -413,6 +422,10 @@ export async function runAppTool(name: string, input: unknown, access: AppAccess
     const kept = store.kept?.();
     const hits = findAll((input as { query: string }).query, { store, ...(access.home && kept) }, { max: 12, room: 600 });
     return hitText(hits, 6000) || "Nothing in Crewbit matches. Try other words, or say it isn't there.";
+  }
+  if (name === "my_numbers") {
+    const answer = askData(String((input as { question: string }).question), store, { events: (await store.events?.().catch(() => undefined)) ?? [] });
+    return answer ? answerText(answer) : "That can't be worked out from here. Read the entries with app_data, or ask in simpler words.";
   }
   if (name === "week_review") return weekText(weekOf(store.list().map((a) => ({ app: a, rows: store.dataOf(a.id).rows }))), 12);
   if (name === "task_add") {

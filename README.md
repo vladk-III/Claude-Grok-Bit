@@ -293,6 +293,10 @@ icon puts Today on the home screen, where you tick, add and change tasks without
 - **Notes, and finding anything again.** *"Take a note: the gate code is 4411"*. The search box above Today looks through
   tasks, notes, app entries, chats and memories on this device. In a chat, *"what did I note about the garden?"* or *"when did I last…?"* looks
   there too. An online agent only gets that if you allowed it to use your apps.
+- **Your numbers, exactly.** Type a question into the same box, or ask an agent on your device: *"how much did I spend on
+  food this month?"*, *"how often did I run last week?"*, *"what was my biggest expense?"*, *"when did I last change the
+  oil?"*, *"how much do clients owe me?"*. Crewbit adds it up from your entries itself, at once and without a model, and
+  compares it with the time before. Online agents you allowed to use your apps get it as a tool.
 - **What now?** picks the one task that matters most and fits before your next appointment. **Start** runs a clock, and
   Crewbit learns how long such tasks really take you: the next draft of your day uses that instead of a guess.
 - **Split it up.** *"Break down the garage cleanup by Sunday"*, or **Split it up** under **What now?**: an agent names the
