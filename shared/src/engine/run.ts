@@ -26,6 +26,7 @@ import { logAll, logSaid } from "../apps/log";
 import { draftDay, draftText, planAsked, roughly, type DayDraft } from "../apps/schedule";
 import { addTask, putTask, taskSaid, type Added } from "../apps/tasks";
 import { dumpSaid, sortOut } from "../capture";
+import { AHEAD } from "../agenda";
 import { answerText, askData } from "../ask";
 import { findAll, hitText, recallAsked, recallQuery } from "../find";
 import { weekAsked, weekOf, weekText } from "../week";
@@ -923,7 +924,7 @@ async function stepwiseTurn(
   // "How much did I spend on food this month?": added up by the app, exactly and at once.
   if (helping?.mayRead) {
     const { store } = helping.access;
-    const answer = askData(newestAsk, store, { events: (await store.events?.().catch(() => undefined)) ?? [] });
+    const answer = askData(newestAsk, store, { events: await store.events?.(AHEAD).catch(() => undefined) });
     if (answer) {
       const text = answerText(answer);
       if (view[view.length - 1]?.role === "agent" && view.slice(-6).some((m) => m.role === "agent" && m.text === text)) return comment("The answer is in the chat already, worked out from the user's own entries. Don't repeat it. In one sentence, add something useful about it.", newestAsk);

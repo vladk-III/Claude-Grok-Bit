@@ -54,8 +54,20 @@ tap(wait_for("the offer to show the calendar", lambda: find(text="Show my calend
 tap(wait_for("Android asks", lambda: find(text="Allow"), 20))
 wait_for("the event", lambda: find(text="Lunch"), 30)
 assert find(text="Holiday"), "the all-day event isn't on its day"
+# Asked in the search box: answered from the calendar, without a model.
+tap(find(text="Find anything you've kept"))
+time.sleep(1)
+for question, answer in (("what do i have today", "2 things today"), ("am i free today at 12:30pm", "Not free today")):
+    shell("input keycombination 113 29; input keyevent 67")
+    shell("input text '" + question.replace(" ", "%s") + "'")
+    time.sleep(1)
+    wait_for(f"“{answer}”", lambda: not find(text="-") and answer in shell("cat /sdcard/ui.xml"), 20)
+screenshot("ask-day")
+shell("input keycombination 113 29; input keyevent 67; input keyevent 4")
+time.sleep(1)
+wait_for("the box for tasks", lambda: find(text="Add a task"), 10)
 for said in ("call mom at 11pm", "water plants"):
-    tap(find(**{"class": "android.widget.EditText"}))
+    tap(find(text="Add a task"))
     time.sleep(1)
     shell("input text '" + said.replace(" ", "%s") + "'; input keyevent 66")
     time.sleep(2)

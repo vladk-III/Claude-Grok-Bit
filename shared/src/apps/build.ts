@@ -2,6 +2,7 @@
 // Models that call tools hand in the whole design. Small on-device models are asked
 // for one short, fixed format at a time (first the tables, then which of the possible
 // widgets), and the app puts it together, so what comes out always works.
+import { AHEAD } from "../agenda";
 import { answerText, askData } from "../ask";
 import { findAll, hitText } from "../find";
 import { weekOf, weekText } from "../week";
@@ -424,7 +425,7 @@ export async function runAppTool(name: string, input: unknown, access: AppAccess
     return hitText(hits, 6000) || "Nothing in Crewbit matches. Try other words, or say it isn't there.";
   }
   if (name === "my_numbers") {
-    const answer = askData(String((input as { question: string }).question), store, { events: (await store.events?.().catch(() => undefined)) ?? [] });
+    const answer = askData(String((input as { question: string }).question), store, { events: await store.events?.(AHEAD).catch(() => undefined) });
     return answer ? answerText(answer) : "That can't be worked out from here. Read the entries with app_data, or ask in simpler words.";
   }
   if (name === "week_review") return weekText(weekOf(store.list().map((a) => ({ app: a, rows: store.dataOf(a.id).rows }))), 12);

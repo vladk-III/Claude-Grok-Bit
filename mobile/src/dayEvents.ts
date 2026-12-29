@@ -59,15 +59,15 @@ async function homeCalendar() {
   return all.find((c) => c.isPrimary && c.isVisible !== false) ?? all.find((c) => c.isPrimary) ?? all[0];
 }
 
-/** Today and the week after; undefined when Crewbit may not look. */
-export async function dayEvents(): Promise<DayEvent[] | undefined> {
+/** Today and the days after; undefined when Crewbit may not look. */
+export async function dayEvents(days = 7): Promise<DayEvent[] | undefined> {
   if (!(await calendarGranted())) return undefined;
   const now = new Date();
   const day = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
-  const { events } = await eventsIn(day(0), day(8));
+  const { events } = await eventsIn(day(0), day(days + 1));
   return events
     .map((e): DayEvent => ({ title: (e.title || "(no title)").slice(0, 120), start: startOf(e).getTime(), end: endOf(e).getTime(), ...(e.allDay && { allDay: true }), ...(e.location && { place: e.location.slice(0, 80) }) }))
     // An all-day event of yesterday, seen from west of Greenwich.
     .filter((e) => e.end > day(0).getTime() || e.start >= day(0).getTime())
-    .slice(0, 100);
+    .slice(0, days > 7 ? 1000 : 100);
 }

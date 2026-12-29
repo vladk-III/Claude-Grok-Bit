@@ -2,6 +2,7 @@
 // often did I run in December?", "when did I last change the oil?". Counted and added up here,
 // exactly and at once: small models are bad at sums, and none is needed. When a question
 // isn't clearly about something the user keeps, there is no answer and others may try.
+import { agenda } from "./agenda";
 import { notesOf } from "./apps/keep";
 import { isNumeric, localDate, type AppField, type AppTable, type MiniApp, type Row } from "./apps/spec";
 import type { MiniAppStore } from "./apps/store";
@@ -259,6 +260,8 @@ const ago = (day: string, now: Date) => {
 /** The answer to a question about the user's own entries, or null when it isn't one. */
 export function askData(message: string, store: MiniAppStore, o: { now?: Date; events?: DayEvent[] } = {}): Answer | null {
   const now = o.now ?? new Date();
+  const days = agenda(message, store, { now, events: o.events, sayDay });
+  if (days) return days;
   const ask = readAsk(message, now);
   if (!ask) return null;
   if (ask.kind === "last" || ask.kind === "next") return whenIs(ask, store, now, o.events ?? []);

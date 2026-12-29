@@ -31,6 +31,8 @@ on:
       - "mobile/src/screens/DayTools.tsx"
       - "shared/src/capture.ts"
       - "shared/src/screen.ts"
+      - "shared/src/ask.ts"
+      - "shared/src/agenda.ts"
       - "mobile/test/phone.py"
       - ".github/workflows/keyboard.yml"
   workflow_dispatch:
@@ -90,11 +92,12 @@ jobs:
           profile: pixel_7_pro
           script: |
             adb shell settings put global hide_error_dialogs 1
-            python3 check/mobile/test/keyboard_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
-            python3 check/mobile/test/app_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
-            python3 check/mobile/test/talk_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
-            python3 check/mobile/test/tasks_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
-            python3 check/mobile/test/today_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
-            python3 check/mobile/test/screen_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
-            python3 check/mobile/test/capture_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
-            python3 check/mobile/test/widget_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
+            python3 check/mobile/test/keyboard_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo keyboard >> failed.txt
+            python3 check/mobile/test/app_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo app >> failed.txt
+            python3 check/mobile/test/talk_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo talk >> failed.txt
+            python3 check/mobile/test/tasks_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo tasks >> failed.txt
+            python3 check/mobile/test/today_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo today >> failed.txt
+            python3 check/mobile/test/screen_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo screen >> failed.txt
+            python3 check/mobile/test/capture_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo capture >> failed.txt
+            python3 check/mobile/test/widget_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo widget >> failed.txt
+            ! cat failed.txt

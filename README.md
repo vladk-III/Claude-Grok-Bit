@@ -297,6 +297,8 @@ icon puts Today on the home screen, where you tick, add and change tasks without
   food this month?"*, *"how often did I run last week?"*, *"what was my biggest expense?"*, *"when did I last change the
   oil?"*, *"how much do clients owe me?"*. Crewbit adds it up from your entries itself, at once and without a model, and
   compares it with the time before. Online agents you allowed to use your apps get it as a tool.
+- **Your days, exactly.** *"What do I have on Friday?"*, *"any meetings next week?"*, *"am I free Thursday afternoon?"* or
+  *"when am I free?"* work the same way, from the phone's calendar and your lists, up to 60 days ahead.
 - **What now?** picks the one task that matters most and fits before your next appointment. **Start** runs a clock, and
   Crewbit learns how long such tasks really take you: the next draft of your day uses that instead of a guess.
 - **Split it up.** *"Break down the garage cleanup by Sunday"*, or **Split it up** under **What now?**: an agent names the

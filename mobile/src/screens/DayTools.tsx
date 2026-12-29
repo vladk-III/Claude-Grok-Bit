@@ -3,7 +3,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { askData, endFocus, findAll, localDate, startFocus, todoOf, type DayEvent, type Hit, type MiniAppStore } from "@crewbit/shared";
-import { useEntries, useFocus, useNext, useSplit, useWeek, type CrewbitState } from "@crewbit/shared/react";
+import { useCalendar, useEntries, useFocus, useNext, useSplit, useWeek, type CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../nav";
 import { AddedRows } from "./Today";
 import { Button, Input, Press, styles, useTheme } from "../ui";
@@ -17,7 +17,8 @@ export function Finder({ app, nav, onOpen }: { app: CrewbitState; nav: Nav; onOp
   const query = useDeferredValue(text.trim());
   const entries = useEntries(app.appStore);
   const hits = useMemo(() => (query.length < 2 ? null : findAll(query, { store: app.appStore, chats: app.conversations, memories: app.memories }, { typing: true, max: 12, room: 110 })), [query, app.apps, entries, app.conversations, app.memories]);
-  const answer = useMemo(() => (query.length < 8 ? null : askData(query, app.appStore)), [query, app.apps, entries]);
+  const events = useCalendar(app.appStore, text.length > 0);
+  const answer = useMemo(() => (query.length < 8 ? null : askData(query, app.appStore, { events })), [query, app.apps, entries, events]);
   const open = (h: Hit) => {
     if (h.app) return onOpen(h.app);
     if (h.kind === "memory") return nav.go("settings");

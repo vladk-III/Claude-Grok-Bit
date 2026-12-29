@@ -2,6 +2,7 @@
 // conversations, persistence, GitHub sync and running crews.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { applyRunEvent, runOnServer, type ServerSettings } from "./client";
+import { AHEAD } from "./agenda";
 import type { FetchLike } from "./engine/adapter";
 import type { Approval } from "./connectors";
 import { MAX_PICTURES } from "./engine/look";
@@ -916,6 +917,18 @@ export function useSplit(app: Pick<CrewbitState, "appStore" | "homeReader" | "ag
     }
   };
   return { can, status, added, start };
+}
+
+/** The calendar, read again each time `on` begins; undefined when there is none to look in. */
+export function useCalendar(store: MiniAppStore, on: boolean): DayEvent[] | undefined {
+  const [events, setEvents] = useState<DayEvent[]>();
+  useEffect(() => {
+    if (!on) return;
+    let gone = false;
+    void store.events?.(AHEAD).then((e) => gone || setEvents(e)).catch(() => {});
+    return () => void (gone = true);
+  }, [store, on]);
+  return events;
 }
 
 /** Goes up whenever an entry in one of the apps changes, for what counts or searches them. */
