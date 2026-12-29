@@ -67,12 +67,18 @@ function docs({ store, chats = [], memories = [], except }: FindIn): Doc[] {
 function around(text: string, wanted: string[], max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
+  // In a long text that's where most of the words are together, not where one is first.
+  const places = [...flat.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’]*/gu)].flatMap((m) => {
+    const w = wanted.findIndex((x) => stem(m[0].toLowerCase()).startsWith(x));
+    return w < 0 ? [] : [{ at: m.index, w }];
+  });
   let at = 0;
-  for (const m of flat.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’]*/gu))
-    if (wanted.some((w) => stem(m[0].toLowerCase()).startsWith(w))) {
-      at = m.index;
-      break;
-    }
+  let best = 0;
+  for (let i = 0; i < places.length && best < wanted.length; i++) {
+    const near = new Set<number>();
+    for (let j = i; j < places.length && places[j].at < places[i].at + max * 0.6; j++) near.add(places[j].w);
+    if (near.size > best) (best = near.size), (at = places[i].at);
+  }
   const from = at < max * 0.6 ? 0 : flat.indexOf(" ", at - Math.floor(max * 0.35)) + 1;
   return `${from ? "…" : ""}${flat.slice(from, from + max).replace(/\s+\S*$/, "")}${from + max < flat.length ? "…" : ""}`;
 }

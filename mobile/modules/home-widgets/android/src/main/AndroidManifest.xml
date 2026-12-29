@@ -79,7 +79,7 @@
         <action android:name="android.service.quicksettings.action.QS_TILE" />
       </intent-filter>
     </service>
-    <!-- In the phone's share list, for screenshots and text. -->
+    <!-- In the phone's share list, for screenshots, text and PDFs. -->
     <activity
       android:name=".ScreenActivity"
       android:exported="true"
@@ -94,6 +94,7 @@
         <category android:name="android.intent.category.DEFAULT" />
         <data android:mimeType="image/*" />
         <data android:mimeType="text/plain" />
+        <data android:mimeType="application/pdf" />
       </intent-filter>
     </activity>
   </application>

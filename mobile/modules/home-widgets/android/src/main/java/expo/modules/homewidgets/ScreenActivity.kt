@@ -8,7 +8,7 @@ import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 
-/** The box that opens when a screenshot or text is shared to Crewbit, over the app it came from. Drawn by mobile/src/Screen.tsx. */
+/** The box that opens when a screenshot, text or a PDF is shared to Crewbit, over the app it came from. Drawn by mobile/src/Screen.tsx. */
 class ScreenActivity : ReactActivity() {
   override fun getMainComponentName() = "screen"
 
@@ -18,7 +18,9 @@ class ScreenActivity : ReactActivity() {
   override fun createReactActivityDelegate(): ReactActivityDelegate =
     object : DefaultReactActivityDelegate(this, mainComponentName, true) {
       override fun getLaunchOptions() = Bundle().apply {
-        putString("uri", shared(intent)?.toString())
+        val uri = shared(intent)
+        putString("uri", uri?.toString())
+        putBoolean("pdf", uri != null && (intent.type ?: contentResolver.getType(uri)) == "application/pdf")
         putString("text", intent.getStringExtra(Intent.EXTRA_TEXT)?.take(20_000))
       }
     }

@@ -12,7 +12,7 @@ import { localDate } from "./apps/spec";
 import { putTask } from "./apps/tasks";
 import { dayLines } from "./apps/today";
 import { draftDay } from "./apps/schedule";
-import { dumpSaid, duties, pieces, sortOut } from "./capture";
+import { dumpSaid, duties, pieces, readPaper, sortOut } from "./capture";
 import { findAll, hitText, recallAsked, recallQuery } from "./find";
 import { weekAsked, weekOf, weekText } from "./week";
 
@@ -308,4 +308,34 @@ test("chat: a question about the user's own numbers is answered by the app, with
   assert.match((await talk(s, q, { online: true, allowed: true })).seen.join(), /my_numbers/);
   // Not one of theirs: the model answers.
   assert.equal((await talk(s, "How much protein should I eat per day?")).replies[0].text, "Fine.");
+});
+
+test("a letter: kept whole, and what it asks for is on the list", async () => {
+  const s = await withApps("Task tracker", "Spending tracker");
+  const letter = `Stadtwerke\nInvoice no. 4471\nDear customer,\nplease pay 84.20 for electricity by January 15.\nOur technician reads your meter on January 8 at 10am.\n${"General terms apply. ".repeat(400)}\nPets must be kept away from the meter.`;
+  const asked: string[] = [];
+  const got = await readPaper(letter, s, {
+    now: NOW,
+    ask: async (rules, text) => (asked.push(rules, text), "TASK | task: Pay electricity invoice | day: January 15 | time: 3pm\nEVENT | title: Technician reads your meter | day: January 8 | start: 10am"),
+  });
+  assert.match(asked[0], /shared a document/);
+  assert.equal(asked.length / 2, 3, "a long one is read in parts");
+  assert.deepEqual(rowsOf(s, "Task tracker").map((r) => [r.task, r.due, r.reminder]), [["Pay 84.20 for electricity", "2027-01-15", null]]);
+  assert.deepEqual(got.events, [{ title: "Technician reads your meter", start: "2027-01-08T10:00" }]);
+  assert.equal(got.note && rowsOf(s, "Notes")[0].title, "Stadtwerke");
+  assert.match(hitText(findAll("pets near the meter", { store: s }), 600), /Pets must be kept away/);
+  // Without an agent: the lines that name a day, to tap.
+  const alone = await readPaper(letter, await withApps("Task tracker"), { now: NOW });
+  assert.equal(alone.added.length, 1);
+  assert.ok(alone.suggest.some((x) => /technician/i.test(x)), alone.suggest.join(" / "));
+  assert.ok(!alone.suggest.some((x) => /pay 84/i.test(x)), "what is on the list isn't offered again");
+});
+
+test("notes: a budget is not an expense, a paid bill is", async () => {
+  const s = await withApps("Task tracker", "Spending tracker");
+  await sortOut("Kickoff notes.\nBudget is 4,000 for now. I paid 45 for the cake.\nThe new logo would cost 300.", s, {
+    now: NOW,
+    ask: async () => "ADD 3 | what: Budget | amount: 4,000\nADD 3 | what: Cake | amount: 45\nADD 3 | what: Logo | amount: 300",
+  });
+  assert.deepEqual(rowsOf(s, "Spending").map((r) => [r.what, r.amount]), [["Cake", 45]]);
 });

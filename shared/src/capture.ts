@@ -1,9 +1,10 @@
 // "Brain dump": whatever is on the user's mind, typed or spoken in one go, sorted into tasks,
 // appointments, app entries and notes. What is clear from the words is done here at once; an
 // agent only reads what is left, and nothing is ever lost: what nobody can place becomes a note.
-import { eventSaid, addTask, taskSaid, type Added } from "./apps/tasks";
+import { eventSaid, addTask, cap, putTask, taskSaid, type Added } from "./apps/tasks";
 import { logAll, logSaid } from "./apps/log";
 import { noteSaid, putNote } from "./apps/keep";
+import { localDate } from "./apps/spec";
 import type { MiniAppStore } from "./apps/store";
 import { dateIn, timeIn } from "./apps/when";
 import { readScreen, type ScreenFound, type ScreenOptions } from "./screen";
@@ -106,12 +107,7 @@ export async function sortOut(text: string, store: MiniAppStore, o: ScreenOption
     // A title is no task.
     const title = body.split("\n")[0];
     if (body.includes("\n") && title.length < 90 && !/[.!?;]$/.test(title) && !VERB.test(title) && !/^\W*(?:[-*•–]|\d+[.)]) /.test(title)) known.push(title);
-    const parts: string[] = [];
-    for (const line of body.split("\n").flatMap((l) => l.match(/[\s\S]{1,3000}(?:\s|$)|[\s\S]{1,3000}/g) ?? [])) {
-      if (!parts.length || parts[parts.length - 1].length + line.length > PART) parts.push(line);
-      else parts[parts.length - 1] += `\n${line}`;
-    }
-    for (const part of parts.slice(0, PARTS)) take(await readScreen(part, store, { ...o, from: "notes", known }));
+    for (const part of partsOf(body).slice(0, PARTS)) take(await readScreen(part, store, { ...o, from: "notes", known }));
     return out;
   }
 
@@ -159,6 +155,56 @@ export async function sortOut(text: string, store: MiniAppStore, o: ScreenOption
   const kept = [...plain, ...(placed < rest.length ? rest : [])];
   if (kept.length) await keep(kept.join("\n"));
   return out;
+}
+
+const ASKED = "pay|reply|respond|answer|rsvp|let us know|let me know|send|return|submit|sign|confirm|bring|register|renew|complete|fill (?:in|out)|contact|call|book|cancel|collect|pick up|apply|transfer";
+/** What a letter asks for by a day that is still ahead: "Please pay by January 15". */
+export function requests(text: string, now: Date): { what: string; due: string }[] {
+  return text.replace(/([^\n.!?:])\n(?=\p{Ll})/gu, "$1 ").split(/\n+|(?<=[\p{L}\p{N})][.!?])\s+(?=\p{Lu})/u).flatMap((raw) => {
+    const m = raw.trim().replace(/[.!]+$/, "").match(new RegExp(`(?:^|\\bplease (?:do )?|\\byou (?:must|have to|need to|should) |\\bto )((?:${ASKED})\\b.*)$`, "i"));
+    const by = m && /\b(?:by|before|until|no later than|not later than|on or before)\b/i.test(m[1]) && dateIn(m[1].replace(/\b(?:no|not) later than\b|\bon or before\b/i, "by"), true, now);
+    if (!by || by.date < localDate(now) || raw.length > 260) return [];
+    const what = by.rest.replace(/\s+(?:if|whether|and whether)\b.*$/i, "").replace(/^let (?:us|me) know\b/i, "Reply").replace(/[\s,;:]+$/, "").trim();
+    return what ? [{ what: cap(what).slice(0, 120), due: by.date }] : [];
+  });
+}
+
+/** A letter, a bill, an invitation: kept whole, so it can be found and asked about, and what matters goes where it belongs. */
+export async function readPaper(text: string, store: MiniAppStore, o: ScreenOptions = {}): Promise<Sorted> {
+  const out: Sorted = { added: [], events: [], already: [], suggest: [] };
+  const body = text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  if (!body) return out;
+  await store.ready;
+  out.note = await putNote(store, body, o.now);
+  const from = body.split("\n").map((l) => l.trim()).find((l) => /\p{L}{3}/u.test(l) && l.length <= 50);
+  const known: string[] = [];
+  for (const x of requests(body, o.now ?? new Date()).slice(0, 5)) {
+    const short = x.what.split(" ").length < 3 && from;
+    const got = await putTask(store, { title: `${x.what}${short ? `: ${from}` : ""}`.slice(0, 200), due: x.due, notes: "From a document" }, true);
+    known.push(got.title);
+    if (got.already) out.already.push(got.title);
+    else out.added.push({ app: got.app, table: got.table, row: got.row });
+  }
+  // What there is to do stands on the first pages.
+  for (const part of partsOf(body).slice(0, o.ask ? 3 : 1)) {
+    const found = await readScreen(part, store, { ...o, from: "document", known });
+    out.added.push(...found.added);
+    // Mentioned again on another page: once is enough.
+    out.events.push(...found.events.filter((e) => !out.events.some((x) => x.title === e.title && (x.start === e.start || e.start === x.start.slice(0, 10)))));
+    out.already.push(...found.already);
+    // Not what was put on the list above.
+    out.suggest.push(...found.suggest.filter((x) => !requests(x, o.now ?? new Date()).length));
+  }
+  return out;
+}
+/** Pieces a small model can read, cut between lines. */
+function partsOf(body: string): string[] {
+  const parts: string[] = [];
+  for (const line of body.split("\n").flatMap((l) => l.match(/[\s\S]{1,3000}(?:\s|$)|[\s\S]{1,3000}/g) ?? [])) {
+    if (!parts.length || parts[parts.length - 1].length + line.length > PART) parts.push(line);
+    else parts[parts.length - 1] += `\n${line}`;
+  }
+  return parts;
 }
 
 /** "Brain dump: …", "sort this out: …". */

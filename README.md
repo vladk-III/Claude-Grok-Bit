@@ -312,6 +312,9 @@ icon puts Today on the home screen, where you tick, add and change tasks without
   your calendar once you tap **Add to calendar**. Shared text works too. The picture button in Today does the
   same for a screenshot you took earlier, on an iPhone as well. The picture never leaves the phone. Its text goes to an
   agent on your phone or your own computer; Crewbit asks before an online one gets it.
+- **From a PDF.** Share a bill, a letter or an invitation to Crewbit the same way, or tap **Brain dump → Read a PDF**
+  (on an iPhone too). The first ten pages are read on the phone, scanned ones as well. The whole text becomes a note, so
+  *"what did the lease say about pets?"* finds it later, and tasks, appointments and amounts go where they belong.
 - **Habits, shopping and unpaid jobs** show in Today, its widget and the routine's report, from any app with a
   list like that. Habits tick there, with how many days in a row.
 - **Agents write down what you mention.** *"I ran 5k this morning"*, *"I spent $12 on lunch"* or *"we're out of milk"* goes

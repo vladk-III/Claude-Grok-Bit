@@ -1,12 +1,13 @@
-// The box that takes in a screenshot: its text is read on the phone, an agent says what
-// belongs where, and what was added shows with Undo. Opens over the app the screenshot was
+// The box that takes in a screenshot, a PDF or a text: its text is read on the phone, an agent says what
+// belongs where, and what was added shows with Undo. Opens over the app it was
 // shared from on Android (ScreenActivity.kt), and over Crewbit's own screens otherwise.
+import * as DocumentPicker from "expo-document-picker";
 import * as Picker from "expo-image-picker";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BackHandler, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import { addTask, clockHere, helperDeps, helperFor, putTask, readScreen, sortOut, timeText, type Sorted, type Added, type Agent, type NewEvent, type RoutineData } from "@crewbit/shared";
+import { addTask, clockHere, helperDeps, helperFor, putTask, readPaper, readScreen, sortOut, timeText, type Sorted, type Added, type Agent, type NewEvent, type RoutineData } from "@crewbit/shared";
 import { readSavedState, useAdded } from "@crewbit/shared/react";
 import { readPicture } from "../modules/read-picture";
 import { appStore } from "./appStore";
@@ -21,6 +22,8 @@ import { Appear, Button, Chip, IconButton, Input, Row, useTheme } from "./ui";
 
 export interface Shared {
   uri?: string;
+  /** What is at `uri` is a PDF, not a picture. */
+  pdf?: boolean;
   text?: string;
 }
 let open: Shared | null = null;
@@ -46,6 +49,13 @@ export async function pickScreenshot() {
   const picked = await Picker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
   const uri = picked.assets?.[0]?.uri;
   if (uri) set({ uri });
+}
+
+/** Lets the user pick a PDF and opens the box for it. */
+async function pickPaper() {
+  const picked = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true });
+  const uri = picked.assets?.[0]?.uri;
+  if (uri) set({ uri, pdf: true });
 }
 
 /** The window Android opens for something shared to Crewbit. */
@@ -79,9 +89,10 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
   const t = useTheme();
   /** Nothing was shared: the user says or types it here. */
   const own = !shared.uri && !shared.text;
+  const what = shared.pdf ? "document" : shared.uri ? "screenshot" : "text";
   const [dump, setDump] = useState("");
   const [asked, setAsked] = useState(own);
-  const [status, setStatus] = useState<string | null>(own ? null : "Reading the screenshot");
+  const [status, setStatus] = useState<string | null>(own ? null : `Reading the ${what}`);
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState("");
   const [added, setAdded] = useState<Added[]>([]);
@@ -101,19 +112,19 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
     setStatus(agent ? `${agent.name} is looking for what matters` : "Looking for what matters");
     const stop = new AbortController();
     controller.current = stop;
-    const task = begin(own ? "Brain dump" : "From a screenshot", () => stop.abort());
+    const task = begin(own ? "Brain dump" : `From a ${what}`, () => stop.abort());
     try {
       const deps = agent && data && helperDeps(agent, data, { store: appStore, fetch: streamingFetch, runOptions: { local: localRuntime, storage }, signal: stop.signal, ask: () => Promise.resolve(null), onStatus: (s) => (setStatus(s), task.status(s)) });
-      const found: Sorted = await (own ? sortOut : readScreen)(text, appStore, {
-        ...(deps && { ask: (rules, screen) => deps.generate({ system: rules, messages: [{ role: "user", content: `${own ? "## The text" : "## Text on the screen"}\n${screen}${deps.noThink ? "\n/no_think" : ""}` }], maxTokens: 500, temperature: 0.1 }) }),
+      const found: Sorted = await (own ? sortOut : shared.pdf ? readPaper : readScreen)(text, appStore, {
+        ...(deps && { ask: (rules, screen) => deps.generate({ system: rules, messages: [{ role: "user", content: `${own || shared.pdf ? "## The text" : "## Text on the screen"}\n${screen}${deps.noThink ? "\n/no_think" : ""}` }], maxTokens: 500, temperature: 0.1 }) }),
       });
       setAdded([...found.added, ...(found.note ? [found.note] : [])]);
       setEvents(found.events);
       setSuggest(found.suggest);
       if (own) return setNote([found.already.length > 0 && `Already there: ${found.already.join(", ")}.`, !agent && found.note && text.length > 700 && "With an agent on this phone, what's to do in it is found as well."].filter(Boolean).join(" "));
       const nothing = !found.added.length && !found.events.length;
-      setNote([found.already.length > 0 && `Already there: ${found.already.join(", ")}.`, nothing && !found.already.length && (agent ? "Nothing in it needs adding, as far as I can tell." : found.suggest.length ? "Tap what you want on your list." : "")].filter(Boolean).join(" "));
-      if (!agent && !found.suggest.length) setNote("Type what you want on your list.");
+      setNote([found.already.length > 0 && `Already there: ${found.already.join(", ")}.`, shared.pdf && found.note && "The whole text is in your notes, so you can find it or ask about it.", nothing && !found.already.length && (agent ? "Nothing in it needs adding, as far as I can tell." : found.suggest.length ? "Tap what you want on your list." : "")].filter(Boolean).join(" "));
+      if (!agent && !found.suggest.length && !shared.pdf) setNote("Type what you want on your list.");
     } catch (err) {
       setProblem(stop.signal.aborted ? "Stopped." : `That didn't work: ${err instanceof Error ? err.message : String(err)}`);
       if (own) {
@@ -136,13 +147,14 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
       if (own) return;
       if (shared.uri && !readPicture) throw new Error("This version of Crewbit can't read pictures.");
       const seen = shared.uri
-        ? await readPicture!.read(shared.uri).catch(() => {
+        ? await (shared.pdf ? readPicture!.readPdf(shared.uri) : readPicture!.read(shared.uri)).catch((err) => {
+            if (shared.pdf) throw err;
             throw new Error("This picture couldn't be opened. Share it again, or pick it with the picture button in Today.");
           })
         : "";
       const text = [shared.text, seen].filter(Boolean).join("\n").trim();
       if (!text) {
-        setNote("There's no text in this picture that I can read. Type what you want on your list.");
+        setNote(`There's no text in this ${shared.pdf ? "document" : "picture"} that I can read. Type what you want on your list.`);
         return setStatus(null);
       }
       const data = await readSavedState(storage);
@@ -208,7 +220,7 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
   return (
     <Appear rise={24} style={{ marginHorizontal: 10, flexShrink: 1, borderRadius: 22, paddingVertical: 12, gap: 10, backgroundColor: t.panel, borderWidth: 1, borderColor: t.border }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 18, paddingRight: 8 }}>
-        <Text style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 17 }}>{own ? "What's on your mind?" : shared.uri ? "From your screenshot" : "From what you shared"}</Text>
+        <Text style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 17 }}>{own ? "What's on your mind?" : shared.uri ? `From your ${what}` : "From what you shared"}</Text>
         <IconButton name="close" label="Close" color={t.muted} size={20} onPress={onClose} />
       </View>
       {asked && status === null ? (
@@ -224,9 +236,10 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
           />
           <VoiceAsk voice={voice} />
           {problem ? <Text style={{ color: t.danger }}>{problem}</Text> : null}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             <Button title="Sort it out" kind="primary" disabled={!dump.trim()} onPress={() => void sort()} />
             {voice.supported ? <Button title={listening ? "Stop listening" : "Speak"} onPress={() => (listening ? voice.stop() : void voice.start())} /> : null}
+            {open && canReadPictures ? <Button title="Read a PDF" onPress={() => void pickPaper().catch((err) => setProblem(err instanceof Error ? err.message : String(err)))} /> : null}
           </View>
         </View>
       ) : status !== null ? (
@@ -238,7 +251,7 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
         <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 18, gap: 8 }} keyboardShouldPersistTaps="handled">
           {ask ? (
             <>
-              <Text style={{ color: t.text, lineHeight: 21 }}>None of your agents runs on this phone. Which one may read this? The text of the screenshot is sent to its service.</Text>
+              <Text style={{ color: t.text, lineHeight: 21 }}>None of your agents runs on this phone. Which one may read this? The text of the {what} is sent to its service.</Text>
               <Row>
                 {ask.agents.map((a) => <Chip key={a.id} label={a.name} onPress={() => void work(ask.text, ask.data, a)} />)}
                 <Chip label="None of them" onPress={() => void work(ask.text, null, null)} />

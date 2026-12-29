@@ -78,9 +78,9 @@ print(shell("cmd package query-activities --brief -a android.intent.action.SEND 
 uri = f"content://media/external/images/media/{found.group(1)}"
 
 
-def share():
+def share(uri=uri, kind="image/png"):
     # Not as root, as adb runs here: Android lets root hand nothing over to an app.
-    print(shell(f"su shell am start -a android.intent.action.SEND -t image/png -d {uri} --grant-read-uri-permission -n {PKG}/expo.modules.homewidgets.ScreenActivity").strip())
+    print(shell(f"su shell am start -a android.intent.action.SEND -t {kind} -d {uri} --grant-read-uri-permission -n {PKG}/expo.modules.homewidgets.ScreenActivity").strip())
 
 
 agent_at("https://ai.example.com/v1")
@@ -105,4 +105,24 @@ assert tasks() == [("Send the signed lease to Sam", tomorrow, "15:00")], tasks()
 assert find(text="Add to calendar"), "the appointment isn't offered"
 tap(wait_for("Undo", lambda: find(text="Undo"), 10))
 wait_for("the task is gone again", lambda: tasks() == [], 20)
+tap(find(text="Done"))
+time.sleep(2)
+close_app()
+
+# The same as a scanned letter: two pages in a PDF. All of it is kept, and what matters is added.
+second = Image.new("RGB", (1080, 1600), "white")
+ImageDraw.Draw(second).text((60, 200), "Pets are allowed", fill="black", font=ImageFont.load_default(size=64))
+file = tempfile.mktemp(suffix=".pdf")
+picture.save(file, save_all=True, append_images=[second])
+adb("push", file, "/sdcard/Download/letter.pdf")
+shell("content call --uri content://media/ --method scan_file --arg /storage/emulated/0/Download/letter.pdf")
+found = wait_for("the letter in the downloads", lambda: re.search(r"_id=(\d+)", shell("content query --uri content://media/external/file --projection _id --where \"_display_name='letter.pdf'\"")), 30)
+requests.clear()
+share(f"content://media/external/file/{found.group(1)}", "application/pdf")
+wait_for("what was added from the letter", lambda: find(text="Send the signed lease to Sam"), 90)
+screenshot("pdf-added")
+assert "Pets are allowed" in requests[0] and "Luigi" in requests[0], "not every page was read"
+assert tasks() == [("Send the signed lease to Sam", tomorrow, "15:00")], tasks()
+notes = next(a for a in saved("crewbit:apps") if a["name"] == "Notes")
+assert "Pets are allowed" in saved(f"crewbit:app:{notes['id']}")["rows"][notes["tables"][0]["name"]][0]["note"], "the letter isn't in the notes"
 print("PASS")

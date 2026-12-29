@@ -44,7 +44,7 @@ export { logSaid } from "./apps/log";
 export { readScreen, type ScreenFound } from "./screen";
 export { readSteps, splitSaid, splitTask } from "./apps/steps";
 export { addSheet, appFromSheet, readSheet, toCsv } from "./apps/sheet";
-export { dumpSaid, sortOut, type Sorted } from "./capture";
+export { dumpSaid, readPaper, sortOut, type Sorted } from "./capture";
 export { answerText, askData, type Answer } from "./ask";
 export { findAll, recallAsked, type FindIn, type Hit } from "./find";
 export { weekAsked, weekOf, weekText, type Week } from "./week";
