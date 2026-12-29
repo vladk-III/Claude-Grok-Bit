@@ -77,7 +77,7 @@ export function Today({ app, nav, onOpen }: { app: CrewbitState; nav: Nav; onOpe
         ))}
       </div>
       {tool === "dump" && <Dump app={app} onOpen={onOpen} onClose={() => setTool(null)} />}
-      <FocusCard store={store} asked={tool === "now"} onClose={() => setTool(null)} onSaid={setAdded} />
+      <FocusCard app={app} onOpen={onOpen} asked={tool === "now"} onClose={() => setTool(null)} onSaid={setAdded} />
       {tool === "week" && <WeekCard store={store} onAsk={askWeek} />}
       {now.length === 0 && <p className="muted">Nothing due today.</p>}
       {now.map((l) => <Line key={l.task!.row.id} line={l} many={many} store={store} onOpen={onOpen} />)}

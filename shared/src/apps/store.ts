@@ -232,6 +232,17 @@ export class MiniAppStore {
     return row;
   }
 
+  /** Many entries at once, checked before: all of them, or none when they don't fit. */
+  async fill(id: string, table: string, values: Record<string, unknown>[]) {
+    await this.ready;
+    const fields = this.get(id)?.tables.find((t) => t.name === table)?.fields;
+    if (!fields) throw new Error("This app was deleted.");
+    const data = this.dataOf(id);
+    const at = Date.now();
+    const rows = values.map((v, i) => ({ ...this.check(fields, v, true), id: `${newId("row")}${i.toString(36)}`, at: at + i }) as Row);
+    if (rows.length) await this.setData(id, { ...data, rows: { ...data.rows, [table]: [...(data.rows[table] ?? []), ...rows] } });
+  }
+
   /** Everything, for the backup file. */
   dump = () => this.apps.map((app) => ({ app, data: this.dataOf(app.id) }));
   /** Adds the apps of a backup that aren't here. */

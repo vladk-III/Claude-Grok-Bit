@@ -3,8 +3,9 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { endFocus, findAll, localDate, startFocus, todoOf, type DayEvent, type Hit, type MiniAppStore } from "@crewbit/shared";
-import { useFocus, useNext, useWeek, type CrewbitState } from "@crewbit/shared/react";
+import { useFocus, useNext, useSplit, useWeek, type CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../nav";
+import { AddedRows } from "./Today";
 import { Button, Input, Press, styles, useTheme } from "../ui";
 
 const KIND: Record<Hit["kind"], string> = { task: "Task", note: "Note", entry: "Entry", chat: "Chat", memory: "Memory" };
@@ -38,9 +39,11 @@ export function Finder({ app, nav, onOpen }: { app: CrewbitState; nav: Nav; onOp
 const long = (n: number) => (n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60} min` : ""}`);
 
 /** The one thing to do now, and the clock while the user is on it. `asked`: they tapped "What now?". */
-export function FocusCard({ store, events, asked, onClose, onSaid }: { store: MiniAppStore; events: DayEvent[]; asked: boolean; onClose: () => void; onSaid: (text: string) => void }) {
+export function FocusCard({ app, events, asked, onClose, onSaid, onOpen }: { app: CrewbitState; onOpen: (app: string) => void; events: DayEvent[]; asked: boolean; onClose: () => void; onSaid: (text: string) => void }) {
   const t = useTheme();
+  const store = app.appStore;
   const { focus, minutes } = useFocus(store);
+  const split = useSplit(app, onSaid);
   const [skip, setSkip] = useState<string[]>([]);
   const next = useNext(store, events, skip);
   const card = [styles.card, { gap: 6, marginVertical: 6, borderColor: t.border, backgroundColor: t.panel2 }];
@@ -70,8 +73,11 @@ export function FocusCard({ store, events, asked, onClose, onSaid }: { store: Mi
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             <Button title="Start" kind="primary" onPress={() => void startFocus(store, next)} />
             <Button title="Another one" onPress={() => setSkip((s) => [...s, next.row])} />
+            {split.can ? <Button title="Split it up" disabled={!!split.status} onPress={() => void split.start(next)} /> : null}
             <Button title="Not now" onPress={onClose} />
           </View>
+          {split.status ? <Text style={small}>{split.status}…</Text> : null}
+          {split.added.length ? <AddedRows store={store} added={split.added} onOpen={onOpen} /> : null}
         </>
       ) : (
         <>

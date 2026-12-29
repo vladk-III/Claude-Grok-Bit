@@ -120,7 +120,7 @@ test("the one thing to do now", async () => {
   await putTask(s, { title: "Write the report", due: back(0) });
   await putTask(s, { title: "Pay the rent", due: back(2) });
   await putTask(s, { title: "File taxes", due: back(0), priority: "High" });
-  await putTask(s, { title: "Later today", due: back(0) });
+  await putTask(s, { title: "Later today", due: back(0), time: "18:00" });
   const lines = dayLines(lists(s), [{ title: "Standup", start: NOW.getTime() + 40 * 60_000, end: NOW.getTime() + 60 * 60_000 }], NOW.getTime());
   const long = (t: string) => (t === "File taxes" ? 120 : 20);
   const next = nextUp(lines, long, NOW)!;
@@ -243,4 +243,15 @@ test("chat: what now, and the week with the model's word on it", async () => {
   const w = await talk(s, "Review my week", { say: "Good going." });
   assert.match(w.replies[0].text, /1 task done[\s\S]*Good going\.$/);
   assert.match(w.seen[0], /Don't repeat the numbers/);
+});
+
+test("chat: a big task is split into steps on the list", async () => {
+  const s = await withApps("Task tracker");
+  const r = await talk(s, "Break down the garage cleanup into steps", { say: "STEP Sort one shelf\nSTEP Bring the boxes to the attic\nSTEP Sweep the floor", crew: 2 });
+  assert.deepEqual(rowsOf(s, "Task tracker").map((x) => x.task), ["Sweep the floor", "Bring the boxes to the attic", "Sort one shelf"]);
+  const lines = dayLines(lists(s), [], Date.now());
+  assert.deepEqual(lines.map((l) => l.task?.title), ["Sort one shelf", "Bring the boxes to the attic", "Sweep the floor"]);
+  assert.equal(nextUp(lines, (t) => (t.startsWith("Sweep") ? 5 : 30))!.title, "Sort one shelf");
+  assert.match(r.replies[0].text, /^\*\*Garage cleanup\*\* in 3 steps/);
+  assert.equal(r.replies[0].added?.length, 3);
 });

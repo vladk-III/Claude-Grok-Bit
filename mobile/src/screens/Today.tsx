@@ -125,7 +125,7 @@ export function Today({ app, nav, onOpen, planning }: { app: CrewbitState; nav: 
         <Chip label="What now?" selected={asking} onPress={() => setAsking(!asking)} />
         <Chip label="My week" selected={week} onPress={() => setWeek(!week)} />
       </Row>
-      <FocusCard store={store} events={events ?? NONE} asked={asking} onClose={() => setAsking(false)} onSaid={setAdded} />
+      <FocusCard app={app} onOpen={onOpen} events={events ?? NONE} asked={asking} onClose={() => setAsking(false)} onSaid={setAdded} />
       {week ? <WeekCard store={store} onClose={() => setWeek(false)} onAsk={askWeek} /> : null}
       {now.length === 0 ? <Text style={{ color: t.muted, paddingVertical: 8 }}>Nothing due today.</Text> : null}
       {shown.map((l, i) => <Line key={l.task?.row.id ?? `e${i}`} line={l} many={many} store={store} onOpen={onOpen} />)}

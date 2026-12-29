@@ -5,6 +5,7 @@ import type { DayEvent, DayLine } from "./today";
 import type { MiniAppStore } from "./store";
 import { localDate, type AppField, type AppTable, type MiniApp, type Row } from "./spec";
 import { cap, nameOf, type Added } from "./tasks";
+import { stepOf } from "./steps";
 import { todoOf } from "./todo";
 import type { Guess } from "./schedule";
 
@@ -88,10 +89,17 @@ export function nextUp(lines: DayLine[], long: (title: string) => number, now = 
   const event = lines.map((l) => l.event).filter((e): e is DayEvent => !!e && !e.allDay && e.start > now.getTime() && localDate(new Date(e.start)) === today).sort((a, b) => a.start - b.start)[0];
   const free = event && Math.floor((event.start - now.getTime()) / 60_000);
   const open = lines.flatMap((l) => (l.task && (l.group === "late" || l.group === "today") && !skip.includes(l.task.row.id) ? [{ l, task: l.task, minutes: long(l.task.title) }] : []));
+  // A step waits for the ones before it, and a task that was split for its steps.
+  const steps = lines.flatMap((l) => (l.task && l.group !== "done" ? [stepOf(l.task.row)] : [])).filter((s) => !!s);
+  const waits = (x: (typeof open)[number]) => {
+    const step = stepOf(x.task.row);
+    return steps.some((s) => (step ? s.of === step.of && s.n < step.n : s.of === x.task.title));
+  };
   const due = (x: (typeof open)[number]) => x.l.day === today && !!x.l.time && of(x.l.time) <= clock + 10;
   const can = open
     // Set for later today: its time will come.
     .filter((x) => x.l.day < today || !x.l.time || due(x))
+    .filter((x) => !waits(x))
     .map((x) => ({ ...x, now: due(x) ? 0 : 1, fits: free === undefined || x.minutes <= free ? 0 : 1, rank: RANK[x.task.priority.toLowerCase()] ?? 1.5 }))
     .sort((a, b) => a.now - b.now || a.fits - b.fits || a.rank - b.rank || (a.l.day < b.l.day ? -1 : a.l.day > b.l.day ? 1 : 0) || a.minutes - b.minutes);
   const [x] = can;

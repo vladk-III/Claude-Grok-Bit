@@ -1,8 +1,9 @@
+import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, BackHandler, Platform, ScrollView, Share, Switch, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { canTalk, answerPage, appPage, APP_IDEAS, buildRequest, planningFor, readyApp, widgetChoices, widgetTitle, withEdits, withPlanning, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
+import { addSheet, appFromSheet, toCsv, canTalk, answerPage, appPage, APP_IDEAS, buildRequest, planningFor, readyApp, widgetChoices, widgetTitle, withEdits, withPlanning, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { homeWidgets } from "../../modules/home-widgets";
 import type { Nav } from "../nav";
@@ -48,6 +49,18 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
     void app.appStore.save(made).then(() => setOpenId(made.id));
   };
 
+  const fromSheet = async () => {
+    try {
+      const file = await pickSheet();
+      if (!file) return;
+      const got = await appFromSheet(app.appStore, file.name, file.text);
+      setOpenId(got.app.id);
+      if (got.left) Alert.alert("Not everything fit", `The first ${got.rows} rows are in ${got.app.name}; ${got.left} are left out.`);
+    } catch (err) {
+      Alert.alert("Couldn't read it", say(err));
+    }
+  };
+
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
       <Finder app={app} nav={nav} onOpen={setOpenId} />
@@ -62,6 +75,7 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           <Chip key={x.name} label={`${x.icon} ${x.name}`} onPress={() => addReady(x)} />
         ))}
       </Row>
+      <Button title="Make one from a spreadsheet" onPress={() => void fromSheet()} />
       <View style={{ gap: 10, marginTop: 8 }}>
         {app.apps.map((a) => {
           const n = Object.values(app.appStore.dataOf(a.id).rows).reduce((sum, r) => sum + r.length, 0);
@@ -79,6 +93,36 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
       </View>
     </ScrollView>
   );
+}
+
+const say = (err: unknown) => (err instanceof Error ? err.message : String(err));
+/** Lets the user pick a CSV file; null when they changed their mind. */
+async function pickSheet(): Promise<{ name: string; text: string } | null> {
+  const res = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+  if (res.canceled) return null;
+  const { name, uri } = res.assets[0];
+  if (/\.(xlsx?|ods|numbers)$/i.test(name)) throw new Error("Save it as CSV first: in Google Sheets, Excel or Numbers, choose Download, Export or Save as, then CSV.");
+  const text = await new File(uri).text();
+  if (text.includes("\u0000")) throw new Error("This isn't a text file. Save the spreadsheet as CSV first.");
+  return { name, text };
+}
+/** Writes a file to a folder the user picks; on an iPhone they choose where it goes. */
+async function saveTo(fileName: string, mime: string, text: string, about: string) {
+  try {
+    if (Platform.OS === "ios") {
+      const file = new File(Paths.cache, fileName);
+      file.create({ overwrite: true });
+      file.write(text);
+      await Share.share({ url: file.uri });
+      return;
+    }
+    const folder = await Directory.pickDirectoryAsync().catch(() => null);
+    if (!folder) return;
+    folder.createFile(fileName, mime).write(text);
+    Alert.alert("Saved", `${fileName} is in the folder you picked. ${about}`);
+  } catch (err) {
+    Alert.alert("Couldn't save it", say(err));
+  }
 }
 
 /** Android places the widget itself; on an iPhone only the user can. */
@@ -199,22 +243,20 @@ function EditApp({ mini, app, store, onDone, onDeleted }: { mini: MiniApp; app: 
 
   const saveFile = async () => {
     const html = appPage(mini, store.dataOf(mini.id), { standalone: true });
-    const fileName = `${mini.name.replace(/[^\p{L}\p{N}]+/gu, "-")}.html`;
+    await saveTo(`${mini.name.replace(/[^\p{L}\p{N}]+/gu, "-")}.html`, "text/html", html, "It opens in any browser and holds the entries you have now.");
+  };
+  const saveSheet = async (table: MiniApp["tables"][number]) => {
+    const name = mini.tables.length > 1 ? `${mini.name} ${table.name}` : mini.name;
+    await saveTo(`${name.replace(/[^\p{L}\p{N}]+/gu, "-")}.csv`, "text/csv", toCsv(table, store.dataOf(mini.id).rows[table.name] ?? []), "It opens in any spreadsheet app.");
+  };
+  const readSheetIn = async () => {
     try {
-      if (Platform.OS === "ios") {
-        const file = new File(Paths.cache, fileName);
-        file.create({ overwrite: true });
-        file.write(html);
-        await Share.share({ url: file.uri });
-        return;
-      }
-      const folder = await Directory.pickDirectoryAsync().catch(() => null);
-      if (!folder) return;
-      const file = folder.createFile(fileName, "text/html");
-      file.write(html);
-      Alert.alert("Saved", `${fileName} is in the folder you picked. It opens in any browser and holds the entries you have now.`);
+      const file = await pickSheet();
+      if (!file) return;
+      const got = await addSheet(store, mini.id, file.text);
+      Alert.alert(got.added === 1 ? "1 entry added" : `${got.added} entries added`, [got.skipped && `${got.skipped} were here already.`, got.ignored.length && `This app has no place for: ${got.ignored.join(", ")}.`].filter(Boolean).join(" ") || undefined);
     } catch (err) {
-      Alert.alert("Couldn't save it", err instanceof Error ? err.message : String(err));
+      Alert.alert("Couldn't add it", say(err));
     }
   };
 
@@ -254,6 +296,8 @@ function EditApp({ mini, app, store, onDone, onDeleted }: { mini: MiniApp; app: 
             }}
           />
         ) : null}
+        {mini.tables.length ? <Button title="Add entries from a spreadsheet" onPress={() => void readSheetIn()} /> : null}
+        {mini.tables.map((x) => <Button key={x.name} title={mini.tables.length > 1 ? `Save ${x.name} as a spreadsheet` : "Save as a spreadsheet"} onPress={() => void saveSheet(x)} />)}
         <Button title="Save as web page" onPress={() => void saveFile()} />
         <Button
           title="Delete"

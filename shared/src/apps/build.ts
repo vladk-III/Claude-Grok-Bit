@@ -44,6 +44,11 @@ export function readyApp(idea: (typeof APP_IDEAS)[number], taken: string[] = [])
   return { ...base, ...plan, name };
 }
 
+/** An app for tables that are known already, showing what suits them. */
+export function readyParts(name: string, tables: AppTable[], currency?: string): MiniApp {
+  return makeApp({ name, tables, currency, widgets: widgetsFor(name, tables) as unknown as Record<string, unknown>[] }).app;
+}
+
 /** What the Apps screen sends for an idea typed there, worded so it is always taken as a request to build. */
 export function buildRequest(idea: string): string {
   const what = idea.trim().replace(/^(?:please )?(?:build|make|create)(?: me)? /i, "");

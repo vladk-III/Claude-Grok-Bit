@@ -295,6 +295,11 @@ icon puts Today on the home screen, where you tick, add and change tasks without
   there too. An online agent only gets that if you allowed it to use your apps.
 - **What now?** picks the one task that matters most and fits before your next appointment. **Start** runs a clock, and
   Crewbit learns how long such tasks really take you: the next draft of your day uses that instead of a guess.
+- **Split it up.** *"Break down the garage cleanup by Sunday"*, or **Split it up** under **What now?**: an agent names the
+  steps and they go on your list, spread over the days until then.
+- **Spreadsheets.** **Make one from a spreadsheet** turns a CSV file into an app with totals, charts and a widget, with
+  each column's kind worked out from its values. **Edit** in an app adds entries from another file, without
+  doubling what is there, and saves the app as a CSV file. No AI model is involved.
 - **My week** shows what you got done each day, your apps' numbers next to the week before, and what is left
   lying. Your routine's report has the short version on Mondays, and *"review my week"* works in a chat.
 - **From a screenshot.** On Android, take one, tap **Share** and pick **Add to Crewbit**: a box opens over the app you're in.

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { answerPage, appPage, APP_IDEAS, buildRequest, planningFor, readyApp, widgetChoices, widgetTitle, withEdits, withPlanning, type MiniApp, type MiniAppStore, type PageColors, type PageReply } from "@crewbit/shared";
+import { addSheet, appFromSheet, toCsv, answerPage, appPage, APP_IDEAS, buildRequest, planningFor, readyApp, widgetChoices, widgetTitle, withEdits, withPlanning, type MiniApp, type MiniAppStore, type PageColors, type PageReply } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../shells/common";
 import { Icon, Glyph } from "./Icon";
@@ -10,6 +10,7 @@ import { Today } from "./Today";
 export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [idea, setIdea] = useState("");
+  const [problem, setProblem] = useState("");
   useEffect(() => {
     if (nav.intent?.kind === "app") {
       setOpenId(nav.intent.id);
@@ -30,6 +31,16 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const addReady = (x: (typeof APP_IDEAS)[number]) => {
     const made = readyApp(x, app.apps.map((a) => a.name));
     void app.appStore.save(made).then(() => setOpenId(made.id));
+  };
+
+  const fromSheet = async (file: File) => {
+    try {
+      const got = await appFromSheet(app.appStore, file.name, await sheetText(file));
+      setProblem(got.left ? `The first ${got.rows} rows are in ${got.app.name}; ${got.left} didn't fit.` : "");
+      setOpenId(got.app.id);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+    }
   };
 
   return (
@@ -59,6 +70,8 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
           </button>
         ))}
       </div>
+      <SheetButton title="Make one from a spreadsheet" onFile={(f) => void fromSheet(f)} />
+      {problem && <p className="muted" role="status">{problem}</p>}
       {app.apps.length > 0 && (
         <div className="app-list">
           {app.apps.map((a) => (
@@ -76,6 +89,42 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
     </div>
   );
 }
+
+async function sheetText(file: File): Promise<string> {
+  const text = await file.text();
+  if (/\.(xlsx?|ods|numbers)$/i.test(file.name) || text.includes("\u0000")) throw new Error("Save it as CSV first: in Google Sheets, Excel or Numbers, choose Download, Export or Save as, then CSV.");
+  return text;
+}
+function SheetButton({ title, onFile }: { title: string; onFile: (file: File) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button type="button" className="btn" onClick={() => ref.current?.click()}>
+        {title}
+      </button>
+      <input
+        ref={ref}
+        type="file"
+        hidden
+        aria-label={title}
+        accept=".csv,.tsv,.txt,text/csv"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          // The same file can be picked again.
+          e.target.value = "";
+          if (file) onFile(file);
+        }}
+      />
+    </>
+  );
+}
+const download = (name: string, type: string, text: string) => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 
 function summary(a: MiniApp, store: MiniAppStore): string {
   const n = Object.values(store.dataOf(a.id).rows).reduce((sum, r) => sum + r.length, 0);
@@ -99,11 +148,7 @@ function OpenApp({ mini, store, nav, onBack }: { mini: MiniApp; store: MiniAppSt
   const change = (text: string) => nav.go("chat", { kind: "draft", text });
 
   const saveFile = () => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([appPage(mini, store.dataOf(mini.id), { standalone: true })], { type: "text/html" }));
-    a.download = `${mini.name.replace(/[^\p{L}\p{N}]+/gu, "-")}.html`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    download(`${mini.name.replace(/[^\p{L}\p{N}]+/gu, "-")}.html`, "text/html", appPage(mini, store.dataOf(mini.id), { standalone: true }));
   };
 
   return (
@@ -144,6 +189,7 @@ function OpenApp({ mini, store, nav, onBack }: { mini: MiniApp; store: MiniAppSt
       {editing ? (
         <EditApp
           mini={mini}
+          store={store}
           onSave={(next) => {
             void store.save(next);
             setEditing(false);
@@ -195,9 +241,18 @@ function AppFrame({ mini, store, onProblem }: { mini: MiniApp; store: MiniAppSto
   return <iframe ref={ref} className="app-frame" title={mini.name} sandbox="allow-scripts allow-forms" srcDoc={html} />;
 }
 
-function EditApp({ mini, onSave, onUndo, onSaveFile, onDelete }: { mini: MiniApp; onSave(next: MiniApp): void; onUndo(): void; onSaveFile(): void; onDelete(): void }) {
+function EditApp({ mini, store, onSave, onUndo, onSaveFile, onDelete }: { mini: MiniApp; store: MiniAppStore; onSave(next: MiniApp): void; onUndo(): void; onSaveFile(): void; onDelete(): void }) {
   const [name, setName] = useState(mini.name);
   const [choices, setChoices] = useState(() => widgetChoices(mini));
+  const [told, setTold] = useState("");
+  const add = async (file: File) => {
+    try {
+      const got = await addSheet(store, mini.id, await sheetText(file));
+      setTold([got.added === 1 ? "1 entry added." : `${got.added} entries added.`, got.skipped && `${got.skipped} were here already.`, got.ignored.length && `This app has no place for: ${got.ignored.join(", ")}.`].filter(Boolean).join(" "));
+    } catch (err) {
+      setTold(err instanceof Error ? err.message : String(err));
+    }
+  };
   return (
     <div className="page">
       <label className="field">
@@ -230,6 +285,20 @@ function EditApp({ mini, onSave, onUndo, onSaveFile, onDelete }: { mini: MiniApp
           Delete
         </button>
       </div>
+      {mini.tables.length > 0 && (
+        <>
+          <h3>Spreadsheets</h3>
+          <div className="actions">
+            <SheetButton title="Add entries from a spreadsheet" onFile={(f) => void add(f)} />
+            {mini.tables.map((t) => (
+              <button key={t.name} className="btn" onClick={() => download(`${(mini.tables.length > 1 ? `${mini.name} ${t.name}` : mini.name).replace(/[^\p{L}\p{N}]+/gu, "-")}.csv`, "text/csv", toCsv(t, store.dataOf(mini.id).rows[t.name] ?? []))}>
+                {mini.tables.length > 1 ? `Save ${t.name} as a spreadsheet` : "Save as a spreadsheet"}
+              </button>
+            ))}
+          </div>
+          {told && <p className="muted" role="status">{told}</p>}
+        </>
+      )}
     </div>
   );
 }

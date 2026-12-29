@@ -29,6 +29,8 @@ import { DEFAULT_PROVIDERS, PRESET_AGENTS, dropBuiltInCrews, newId, normalizeAge
 import { addToInbox, progressText, readInbox, removeFromInbox, type Routine } from "./routines";
 import { MiniAppStore, type AppData } from "./apps/store";
 import { dayExtras, habitsOf, type Extra } from "./apps/also";
+import { splitTask } from "./apps/steps";
+import { todoOf } from "./apps/todo";
 import { focusNow, learned, nextUp, type Focus, type NextUp } from "./apps/keep";
 import { acceptDraft, clockAt, draftNow, roughly, undoDraft, type DayDraft } from "./apps/schedule";
 import { helperDeps, helperFor } from "./apps/talk";
@@ -885,4 +887,33 @@ export function useAdded(store: MiniAppStore, added: Added[]): { entry: Added; t
     const row = table && store.dataOf(entry.app).rows[table.name]?.find((r) => r.id === entry.row);
     return app && table && row ? [{ entry, title: nameOf(table, row), detail: detail(app, table, row).trim().split("\n").filter((x) => !x.toLowerCase().endsWith(`: ${nameOf(table, row).toLowerCase()}`)).join(" · ") }] : [];
   });
+}
+
+/** Splits a task into steps with an agent on the user's own devices, if there is one. */
+export function useSplit(app: Pick<CrewbitState, "appStore" | "homeReader" | "agents" | "providers">, onProblem: (text: string) => void) {
+  const [status, setStatus] = useState("");
+  const [added, setAdded] = useState<Added[]>([]);
+  const stop = useRef<AbortController | null>(null);
+  useEffect(() => () => stop.current?.abort(), []);
+  const can = useMemo(() => !!app.homeReader(new AbortController().signal), [app.agents, app.providers]);
+  const start = async (task: { app: string; table: string; row: string; title: string }) => {
+    const control = (stop.current = new AbortController());
+    const reader = app.homeReader(control.signal, (s) => setStatus(s.replace(/…$/, "")));
+    if (!reader) return;
+    setStatus("Finding the steps");
+    setAdded([]);
+    try {
+      const table = app.appStore.get(task.app)?.tables.find((t) => t.name === task.table);
+      const due = table && todoOf(table)?.due.name;
+      const row = app.appStore.dataOf(task.app).rows[task.table]?.find((r) => r.id === task.row);
+      const got = await splitTask(app.appStore, { title: task.title, ...(due && row?.[due] ? { due: String(row[due]) } : {}) }, reader.ask);
+      setAdded(got);
+      if (!got.length) onProblem("Your agent found no steps for that one.");
+    } catch (err) {
+      if (!control.signal.aborted) onProblem(`Splitting it up didn't work: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setStatus("");
+    }
+  };
+  return { can, status, added, start };
 }

@@ -28,6 +28,7 @@ import { addTask, putTask, taskSaid, type Added } from "../apps/tasks";
 import { dumpSaid, sortOut } from "../capture";
 import { findAll, hitText, recallAsked, recallQuery } from "../find";
 import { weekAsked, weekOf, weekText } from "../week";
+import { splitSaid, splitTask } from "../apps/steps";
 import { learned, nextUp, noteSaid, nowAsked, putNote } from "../apps/keep";
 import { dayLines } from "../apps/today";
 import { missionAsk, missionRoles, readTime, runMission, savedMission, DEFAULT_HOURS } from "./mission";
@@ -880,6 +881,22 @@ async function stepwiseTurn(
     const n = got.added.length;
     const there = [...got.already, ...extra];
     input.onText([n > 0 ? `Sorted: ${n === 1 ? "one thing is" : `${n} things are`} in your lists now.` : "", got.note ? (n ? "The rest is in your notes." : "I kept it in your notes.") : "", there.length ? `Already there: ${there.join(", ")}.` : ""].filter(Boolean).join(" ") || "There was nothing in it to add.");
+    return done();
+  }
+
+  // "Break down the garage cleanup": the model names the steps, the app puts them on the list.
+  const big = helping && splitSaid(newestAsk);
+  if (helping && big) {
+    if (helping.access.sorted) return comment("The steps are on the user's list already; they see them. Don't repeat them. In one sentence, add a tip for getting started.", newestAsk);
+    helping.access.sorted = true;
+    input.onStatus?.("Finding the steps");
+    const got = await splitTask(helping.access.store, big, async (rules, text) => {
+      const r = await generate({ system: rules, messages: [{ role: "user", content: text + (/qwen3/i.test(input.agent.model) ? "\n/no_think" : "") }], maxTokens: Math.min(400, answerTokens), temperature: 0.3 });
+      usage = { inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
+      return r.text;
+    });
+    for (const entry of got) helping.onAdded(entry);
+    input.onText(got.length ? `**${big.title}** in ${got.length === 1 ? "one step" : `${got.length} steps`}, on your list${big.due ? ` up to ${big.due}` : " for today"}. Undo what doesn't fit.` : "I couldn't split that into steps. Say a bit more about what has to be done.");
     return done();
   }
 

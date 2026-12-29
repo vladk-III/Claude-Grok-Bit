@@ -2,7 +2,7 @@
 // what's on their mind, the one thing to do now with a clock on it, and the week in numbers.
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { clockHere, endFocus, findAll, localDate, putTask, sortOut, startFocus, timeText, todoOf, type Added, type DayEvent, type Hit, type MiniAppStore, type NewEvent } from "@crewbit/shared";
-import { useFocus, useNext, useWeek, type CrewbitState } from "@crewbit/shared/react";
+import { useFocus, useNext, useSplit, useWeek, type CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../shells/common";
 import { useVoice } from "../voice";
 import { AddedRows } from "./Today";
@@ -133,8 +133,10 @@ export function Dump({ app, onOpen, onClose }: { app: CrewbitState; onOpen: (app
 }
 
 /** The one thing to do now, and the clock while the user is on it. `asked`: they chose "What now?". */
-export function FocusCard({ store, asked, onClose, onSaid }: { store: MiniAppStore; asked: boolean; onClose: () => void; onSaid: (text: string) => void }) {
+export function FocusCard({ app, asked, onClose, onSaid, onOpen }: { app: CrewbitState; onOpen: (app: string) => void; asked: boolean; onClose: () => void; onSaid: (text: string) => void }) {
+  const store = app.appStore;
   const { focus, minutes } = useFocus(store);
+  const split = useSplit(app, onSaid);
   const [skip, setSkip] = useState<string[]>([]);
   const next = useNext(store, NONE, skip);
   if (focus) {
@@ -170,7 +172,14 @@ export function FocusCard({ store, asked, onClose, onSaid }: { store: MiniAppSto
             <button className="btn" onClick={() => setSkip((s) => [...s, next.row])}>
               Another one
             </button>
+            {split.can && (
+              <button className="btn" disabled={!!split.status} onClick={() => void split.start(next)}>
+                Split it up
+              </button>
+            )}
           </div>
+          {split.status && <p className="muted small" role="status">{split.status}…</p>}
+          <AddedRows store={store} added={split.added} onOpen={onOpen} by="Step" />
         </>
       ) : (
         <>

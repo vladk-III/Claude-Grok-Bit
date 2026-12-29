@@ -42,6 +42,8 @@ export { dayNotices, moveOpen, openTasks } from "./apps/notices";
 export { acceptDraft, clockAt, draftDay, draftNow, draftText, planAsked, undoDraft, type DayDraft, type DraftSlot } from "./apps/schedule";
 export { logSaid } from "./apps/log";
 export { readScreen, type ScreenFound } from "./screen";
+export { readSteps, splitSaid, splitTask } from "./apps/steps";
+export { addSheet, appFromSheet, readSheet, toCsv } from "./apps/sheet";
 export { dumpSaid, sortOut, type Sorted } from "./capture";
 export { findAll, recallAsked, type FindIn, type Hit } from "./find";
 export { weekAsked, weekOf, weekText, type Week } from "./week";
