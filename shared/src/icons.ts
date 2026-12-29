@@ -24,6 +24,12 @@ export const ICONS = {
   close: "M6 6l12 12M18 6 6 18",
   back: "M14.5 6l-6 6 6 6",
   next: "M9.5 6l6 6-6 6",
+  choose: "M7 10l5 5 5-5",
+  work: "M4 4.5h4.5v15H4ZM12 4.5h8v6.5h-8ZM12 14.5h8v5h-8Z",
+  today: "M4 6h16v14H4ZM4 10.5h16M8 3.5v4M16 3.5v4",
+  good: "M7 10.5V20H4v-9.5ZM7 10.5l4-7a2 2 0 0 1 2 2.3l-.6 3.7H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7",
+  bad: "M7 13.5V4H4v9.5ZM7 13.5l4 7a2 2 0 0 0 2-2.3l-.6-3.7H18a2 2 0 0 0 2-2.4l-1.2-6A2 2 0 0 0 16.8 4H7",
+  check: "M5 12.5l4.5 4.5L19 7.5",
   bolt: "M13 3 5 14h6l-1 7 8-11h-6l1-7Z",
 } as const;
 

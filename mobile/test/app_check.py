@@ -24,7 +24,7 @@ def entries():
 
 
 def open_app():
-    tap(wait_for("the apps button", lambda: find(text="Your apps"), 60))
+    tap(wait_for("the Today tab", lambda: find(text="Today"), 60))
     tap(wait_for("the app in the list", lambda: find(text="Open Spending"), 30))
     return wait_for("the app's page", lambda: find(text="Add"), 40)
 

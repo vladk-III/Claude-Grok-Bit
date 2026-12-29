@@ -7,7 +7,7 @@ point to the matching part of the video.
 
 ## 1. What the cluster does (▶ 0:00 – 0:26)
 
-The Android app's Local AI tab runs GGUF models with llama.cpp. When a model doesn't fit in one
+The Android app's Local AI page (under Settings) runs GGUF models with llama.cpp. When a model doesn't fit in one
 phone's memory, the main phone (the one you chat on) uses llama.cpp's **RPC backend** (`ggml-rpc`) to
 place some of the model's layers on helper phones:
 

@@ -120,7 +120,7 @@ export function PickCard({
         alignItems: "center",
         gap: wide ? 12 : 6,
         padding: 12,
-        borderRadius: 12,
+        borderRadius: t.r,
         borderWidth: 1,
         borderStyle: dashed ? "dashed" : "solid",
         borderColor: selected ? t.accent : t.border,
@@ -147,7 +147,7 @@ export function PickCard({
             right: wide ? undefined : 6,
             width: 24,
             height: 24,
-            borderRadius: 12,
+            borderRadius: t.r,
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: selected ? t.accentFill : "transparent",
@@ -155,7 +155,7 @@ export function PickCard({
             borderColor: selected ? t.accent : t.border,
           }}
         >
-          <Text style={{ color: selected ? "#fff" : t.muted, fontWeight: "600", fontSize: 12 }}>{badge}</Text>
+          <Text style={{ color: selected ? t.onAccent : t.muted, fontWeight: "600", fontSize: 12 }}>{badge}</Text>
         </View>
       )}
     </Pressable>
@@ -170,7 +170,7 @@ export function CardGrid({ children }: { children: ReactNode }) {
 export function CheckRow({ ok, title, help, action, onPress }: { ok: boolean; title: string; help: string; action?: string; onPress?: () => void }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: t.r, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
       <Text style={{ fontSize: 18, color: ok ? t.ok : t.warn, fontWeight: "600" }}>{ok ? "✓" : "!"}</Text>
       <View style={{ flex: 1 }}>
         <Text style={{ color: t.text, fontWeight: "600" }}>{title}</Text>

@@ -1,48 +1,82 @@
-// Theme and small building blocks for the mobile app. Same colours as web/src/styles.css.
+// Theme and small building blocks for the mobile app. The colours are in shared/src/looks.ts.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, Text, TextInput, View, useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { AGENT_EMOJIS, glyphName, glyphPath, ICONS, splitGlyph, type IconName } from "@crewbit/shared";
+import { AGENT_EMOJIS, glyphName, glyphPath, ICONS, lookOf, soft, splitGlyph, type Colors, type IconName, type Look } from "@crewbit/shared";
+import { onLook, useLook } from "./look";
 
-const dark = {
-  // Surfaces, from back to front. Neutral, so colour always means something.
-  bg: "#0f1012",
-  panel: "#17181b",
-  panel2: "#212327",
-  border: "#2a2c31",
-  text: "#ededef",
-  muted: "#a0a2a9",
-  // The main action, where you are, and links. Nothing else.
-  accent: "#fb923c",
-  accentFill: "#c2410c",
-  accentSoft: "#fb923c21",
-  // States.
-  ok: "#34d399",
-  warn: "#fbbf24",
-  warnSoft: "#fbbf241a",
-  danger: "#f87171",
-  dangerSoft: "#f871711f",
+export interface Theme extends Colors {
+  /** Faint tints, as backgrounds. */
+  accentSoft: string;
+  warnSoft: string;
+  dangerSoft: string;
+  dark: boolean;
+  /** Corners of cards, and of buttons and boxes. */
+  r: number;
+  rb: number;
+  /** How headings are written. */
+  head: TextStyle;
+  look: Look;
+}
+
+const FAMILY = {
+  sans: undefined,
+  serif: Platform.select({ ios: "Georgia", default: "serif" }),
+  mono: Platform.select({ ios: "Menlo", default: "monospace" }),
 };
-const light: typeof dark = {
-  bg: "#fafafa",
-  panel: "#ffffff",
-  panel2: "#f0f0f2",
-  border: "#e6e6e9",
-  text: "#18181b",
-  muted: "#5f6068",
-  accent: "#c2410c",
-  accentFill: "#c2410c",
-  accentSoft: "#c2410c14",
-  ok: "#047857",
-  warn: "#92400e",
-  warnSoft: "#d977061a",
-  danger: "#c81e1e",
-  dangerSoft: "#c81e1e12",
-};
-export type Theme = typeof dark;
+const made = new Map<string, Theme>();
+/** Always the same object for the same look, so nothing is drawn again without need. */
+export function themeOf(look: Look, dark: boolean): Theme {
+  const key = `${look.id} ${dark}`;
+  let t = made.get(key);
+  if (!t) {
+    const c = dark ? look.dark : look.light;
+    const { family, weight, spacing, upper } = look.head;
+    t = {
+      ...c,
+      accentSoft: soft(c.accent),
+      warnSoft: soft(c.warn),
+      dangerSoft: soft(c.danger),
+      dark,
+      r: look.card,
+      rb: look.button,
+      head: { fontFamily: FAMILY[family], fontWeight: weight, letterSpacing: spacing, ...(upper && { textTransform: "uppercase" }) },
+      look,
+    };
+    made.set(key, t);
+  }
+  return t;
+}
 
 export function useTheme(): Theme {
-  return useColorScheme() === "light" ? light : dark;
+  return themeOf(useLook(), useColorScheme() !== "light");
+}
+
+/** The name of a screen. */
+export function Title({ children, size = 26, style }: { children: ReactNode; size?: number; style?: StyleProp<TextStyle> }) {
+  const t = useTheme();
+  return (
+    <Text accessibilityRole="header" style={[{ color: t.text, fontSize: size }, t.head, style]}>
+      {children}
+    </Text>
+  );
+}
+
+/** A card in the style of the look. `mark`: the colour of its state. */
+export function Card({ children, onPress, label, mark, style }: { children: ReactNode; onPress?: () => void; label?: string; mark?: string; style?: StyleProp<ViewStyle> }) {
+  const t = useTheme();
+  const kind = t.look.cards;
+  const box: ViewStyle =
+    kind === "rule"
+      ? { borderTopWidth: 1, borderColor: t.border, paddingVertical: 14 }
+      : { borderRadius: t.r, padding: 14, backgroundColor: t.panel, borderWidth: kind === "fill" ? 0 : 1, borderColor: t.border, ...(kind === "stripe" && mark ? { borderLeftWidth: 4, borderLeftColor: mark } : {}) };
+  return onPress ? (
+    <Press onPress={onPress} label={label} style={[box, style]}>
+      {children}
+    </Press>
+  ) : (
+    <View style={[box, style]}>{children}</View>
+  );
 }
 
 export function Icon({ name, color, size = 22, fill }: { name: IconName; color: string; size?: number; fill?: boolean }) {
@@ -121,7 +155,7 @@ export function IconButton({ name, label, onPress, color, size }: { name: IconNa
 export function Avatar({ emoji, color, size = 36 }: { emoji: string; color: string; size?: number }) {
   const t = useTheme();
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: /^#[0-9a-f]{6}$/i.test(color) ? `${color}38` : color, alignItems: "center", justifyContent: "center" }}>
+    <View style={{ width: size, height: size, borderRadius: size * t.look.avatar, backgroundColor: /^#[0-9a-f]{6}$/i.test(color) ? `${color}38` : color, alignItems: "center", justifyContent: "center" }}>
       <Glyph icon={emoji} color={t.text} size={size * 0.55} />
     </View>
   );
@@ -141,11 +175,11 @@ export function Appear({ children, style, rise = 8 }: { children: ReactNode; sty
 }
 
 /** Gives a little under the finger. */
-export function Press({ onPress, disabled, style, children, label, selected }: { onPress?: () => void; disabled?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode; label?: string; selected?: boolean }) {
+export function Press({ onPress, disabled, style, children, label, selected, grow }: { grow?: boolean; onPress?: () => void; disabled?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode; label?: string; selected?: boolean }) {
   const scale = useRef(new Animated.Value(1)).current;
   const to = (toValue: number) => !calm && Animated.timing(scale, { toValue, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
   return (
-    <Pressable onPress={onPress} disabled={disabled} onPressIn={() => to(0.98)} onPressOut={() => to(1)} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, selected }}>
+    <Pressable onPress={onPress} disabled={disabled} onPressIn={() => to(0.98)} onPressOut={() => to(1)} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, selected }} style={grow && { flex: 1 }}>
       <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
     </Pressable>
   );
@@ -165,7 +199,7 @@ export function Button({
   const t = useTheme();
   const main = kind === "primary" && !disabled;
   const bg = main ? t.accentFill : kind === "danger" ? "transparent" : t.panel2;
-  const color = main ? "#fff" : kind === "danger" ? t.danger : disabled ? t.muted : t.text;
+  const color = main ? t.onAccent : kind === "danger" ? t.danger : disabled ? t.muted : t.text;
   return (
     <Press onPress={onPress} disabled={disabled} style={[styles.button, { backgroundColor: bg }]}>
       <Text style={{ color, fontWeight: "600" }}>{title}</Text>
@@ -247,10 +281,13 @@ export function CreateCard({ title, subtitle, onPress }: { title: string; subtit
   );
 }
 
-export const styles = StyleSheet.create({
-  button: { paddingVertical: 11, paddingHorizontal: 16, borderRadius: 12, alignItems: "center" },
-  chip: { paddingVertical: 7, paddingHorizontal: 13, borderRadius: 999 },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, fontSize: 16 },
-  card: { padding: 16, borderRadius: 14, borderWidth: 1 },
+const shapes = (l: Look) => ({
+  button: { paddingVertical: 11, paddingHorizontal: 16, borderRadius: l.button, alignItems: "center" },
+  chip: { paddingVertical: 7, paddingHorizontal: 13, borderRadius: l.button ? 999 : 0 },
+  input: { borderWidth: 1, borderRadius: Math.min(l.button, 16), paddingHorizontal: 14, paddingVertical: 11, fontSize: 16 },
+  card: { padding: 16, borderRadius: l.card, borderWidth: 1 },
   icon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
-});
+}) as const;
+/** Follow the look: screens are drawn again when it changes, as they use the theme too. */
+export let styles = shapes(lookOf(null));
+onLook((l) => (styles = shapes(l)));

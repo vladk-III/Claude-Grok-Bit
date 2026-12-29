@@ -176,7 +176,7 @@ function Also({ x, store, onOpen }: { x: Extra; store: MiniAppStore; onOpen: (ap
       <Press onPress={ticks ? () => void tickHabit(store, x) : undefined} disabled={!ticks} label={ticks ? `${done ? "Untick" : "Tick"} ${x.title}` : x.appName} style={{ width: 40, height: 48, justifyContent: "center" }}>
         {ticks ? (
           <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: done ? 0 : 2, borderColor: t.muted, backgroundColor: done ? t.accentFill : "transparent", alignItems: "center", justifyContent: "center" }}>
-            {done ? <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700", lineHeight: 18 }}>✓</Text> : null}
+            {done ? <Text style={{ color: t.onAccent, fontSize: 14, fontWeight: "700", lineHeight: 18 }}>✓</Text> : null}
           </View>
         ) : null}
       </Press>
@@ -208,7 +208,7 @@ function Line({ line: { group, day, time, task, event }, many, store, onOpen }: 
       >
         {task ? (
           <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: done ? 0 : 2, borderColor: t.muted, backgroundColor: done ? t.accentFill : "transparent", alignItems: "center", justifyContent: "center" }}>
-            {done ? <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700", lineHeight: 18 }}>✓</Text> : null}
+            {done ? <Text style={{ color: t.onAccent, fontSize: 14, fontWeight: "700", lineHeight: 18 }}>✓</Text> : null}
           </View>
         ) : (
           <View style={{ width: 4, height: 30, marginLeft: 9, borderRadius: 2, backgroundColor: t.accent }} />

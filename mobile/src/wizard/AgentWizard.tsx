@@ -208,7 +208,7 @@ export function AgentWizard({
                     ))}
                   </Row>
                 ) : (
-                  <Text style={{ color: t.accent }}>No models yet. Download one in the Local AI tab.</Text>
+                  <Text style={{ color: t.accent }}>No models yet. Download one under Settings, Local AI.</Text>
                 )
               ) : (
                 <Input
@@ -237,7 +237,7 @@ export function AgentWizard({
               style={{
                 gap: 4,
                 padding: 12,
-                borderRadius: 12,
+                borderRadius: t.r,
                 borderWidth: 1,
                 borderColor: t.border,
                 backgroundColor: t.panel,

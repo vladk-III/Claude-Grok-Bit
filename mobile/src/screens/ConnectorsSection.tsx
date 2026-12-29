@@ -537,7 +537,7 @@ function ConnectService({ service, onDone }: { service?: AppService; onDone(): v
   };
 
   return (
-    <View style={{ gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: t.accent }}>
+    <View style={{ gap: 10, padding: 12, borderRadius: t.r, borderWidth: 1, borderColor: t.accent }}>
       <IconText icon={service?.icon ?? "🔌"} style={{ color: t.text, fontWeight: "600" }}>
         {service?.name ?? "Another service"}
       </IconText>

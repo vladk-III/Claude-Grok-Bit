@@ -45,7 +45,7 @@ Open the app → **Settings → AI providers**. Edit **Anthropic (Claude)** and 
 **Add a provider** for any other service. Keys are stored **only in that browser** and are sent
 only to that provider. They are never uploaded to GitHub. Each device needs its own keys.
 
-Then go to **Agents**, open an agent, and pick its **provider** and **model**. For non-Claude
+Then go to **Team**, open an agent, click **Edit**, and pick its **provider** and **model**. For non-Claude
 providers, **Load list** fetches the provider's available models.
 
 ### 3. Sync your phone and computer, without a cloud
@@ -102,6 +102,20 @@ crewbit/
 You can edit these files on GitHub (for example, to tweak a personality) and the app picks up
 the change on the next sync. **Settings → Backup** downloads everything as one JSON file.
 
+## Work and Team
+
+- **Work** is the board: what needs you, what agents are working on, and what's done. Give a job at the
+  bottom, to one agent or a whole crew. One job runs at a time; the rest wait in line and start by themselves.
+- **Chat** keeps a conversation separate from the board. Switch the box from *Job* to *Chat*, or open someone
+  under Team and start a new chat. All chats with them are listed there.
+- **Team** shows everyone, best first. Rate answers with the thumbs under them; for a bad one, say what was
+  wrong. The last ten ratings count.
+- **Letting someone go**: once half or more of an agent's recent answers are rated bad (after at least four), Crewbit
+  suggests a replacement. It takes over the job, crews and chats, its instructions include what went
+  wrong before, and it uses the model of your best-rated agent if that one is different. Nothing happens
+  without your tap, and you can bring anyone back. Ratings sync between your own devices; AI services never see them.
+- **Look**: five designs, each dark and light, under Settings → Look.
+
 ## Providers and privacy
 
 | Provider | Notes |
@@ -146,7 +160,7 @@ Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-ap
 ## Web search and research
 
 Turn on **Search the web** (and **Research papers & Wikipedia**) for an agent in its setup
-wizard's **Tools** box or under **Agents**. Settings → **Web & research** picks the service.
+wizard's **Tools** box or under **Team** → the agent → **Edit**. Settings → **Web & research** picks the service.
 
 | Tool | How it works |
 |---|---|
@@ -281,7 +295,7 @@ delete the data repository and connect a new one.
 
 ## Your day
 
-**Apps** opens with **Today**: everything due from all your lists, what's overdue, and the next days.
+**Today** starts with your day: everything due from all your lists, what's overdue, and the next days.
 Type *"call mom tomorrow at 3pm"* or *"water plants every Monday"* and the day, time and repeat are read off
 your words. On the phone, **Show my calendar here** adds the events of your phone's calendars, and the widget
 icon puts Today on the home screen, where you tick, add and change tasks without opening Crewbit.
@@ -367,8 +381,7 @@ If you have no list yet, the first task makes one.
 
 ## Apps your agents build
 
-Ask for something like *"Build me a spending tracker with a monthly total"*, or open **Apps**
-(the grid icon in the chat, or the sidebar). The agent designs the app and it
+Ask for something like *"Build me a spending tracker with a monthly total"*, or open **Today**. The agent designs the app and it
 runs right there, on your phone or in the browser, with nothing to install or publish.
 
 **Ready-made apps** are one tap away in the same place: a task tracker (task, due date, priority,
@@ -518,14 +531,14 @@ token is only needed for gated models.
 
 ### In the Android app (native, faster)
 
-The Android app has its own **Local AI** tab that runs GGUF models with
+The Android app has its own **Local AI** page under Settings that runs GGUF models with
 [llama.cpp](https://github.com/ggml-org/llama.cpp) directly on the phone's CPU: pick a suggested
 model (Llama 3.2, Gemma 3, Qwen3) or search Hugging Face, tap **Download**, then **New agent**.
 Small models (1–2 GB) run well on most phones; 3–4 GB models need a phone with 8 GB+ of memory.
 
 ### Phone cluster
 
-The Local AI tab can also spread one model across several phones, using llama.cpp's RPC backend,
+Local AI can also spread one model across several phones, using llama.cpp's RPC backend,
 so together they run models too big for any one phone (the suggested list marks those "cluster").
 No router is needed: the main phone can make its own private Wi-Fi network.
 

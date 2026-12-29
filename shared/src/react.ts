@@ -32,6 +32,9 @@ import { MiniAppStore, type AppData } from "./apps/store";
 import { dayExtras, habitsOf, type Extra } from "./apps/also";
 import { peopleOf, touched } from "./apps/people";
 import { splitTask } from "./apps/steps";
+import { boardOf, contacts, type Board, type Contact } from "./board";
+import { bringBack, letGo, withVerdict } from "./team";
+import { soloCrew } from "./wizard";
 import { todoOf } from "./apps/todo";
 import { focusNow, learned, nextUp, type Focus, type NextUp } from "./apps/keep";
 import { acceptDraft, clockAt, draftNow, roughly, undoDraft, type DayDraft } from "./apps/schedule";
@@ -42,7 +45,7 @@ import { stateSource } from "./sync/state";
 import { localDate, type MiniApp } from "./apps/spec";
 import { detail, nameOf, type Added } from "./apps/tasks";
 import { dayLines, type DayEvent, type DayLine } from "./apps/today";
-import type { Agent, ChatMessage, Conversation, Crew, Memory, Picture, Provider, RunEvent, RunRequest } from "./types";
+import type { Agent, ChatMessage, Conversation, Crew, Memory, Picture, Provider, RunEvent, RunRequest, FormerAgent } from "./types";
 
 /** localStorage on web, AsyncStorage on mobile. */
 export interface KeyValueStorage {
@@ -88,6 +91,8 @@ export interface PersistedState {
   runMode: RunMode;
   server: ServerSettings;
   github: GitHubSettings;
+  /** Agents the user let go. They stay on this device, to bring back. */
+  former: FormerAgent[];
   /** Built-in agents this device has already been offered (so deleted ones stay deleted). */
   seenPresets?: string[];
   /** Scheduled lookups. They belong to this device and aren't synced. */
@@ -107,11 +112,11 @@ export interface SyncStatus {
 const STORAGE_KEY = "crewbit:v1";
 const SHAS_KEY = "crewbit:github-shas";
 
-const pictureIds = (c: Conversation) => c.messages.flatMap((m) => m.pictures?.map((p) => p.id) ?? []);
+const pictureIds = (c: Conversation) => [...c.messages, c.waiting].flatMap((m) => m?.pictures?.map((p) => p.id) ?? []);
 
-function freshConversation(crewId: string): Conversation {
+function freshConversation(crewId: string, kind: "job" | "chat" = "chat"): Conversation {
   const now = Date.now();
-  return { id: newId("chat"), title: "New chat", crewId, messages: [], createdAt: now, updatedAt: now };
+  return { id: newId("chat"), title: "New chat", crewId, messages: [], createdAt: now, updatedAt: now, kind, seen: 0 };
 }
 
 // Presets that existed before seenPresets was tracked.
@@ -139,6 +144,7 @@ const initialState = (runMode: RunMode = "direct", serverUrl = ""): PersistedSta
   agents: PRESET_AGENTS,
   crews: [],
   providers: DEFAULT_PROVIDERS,
+  former: [],
   conversations: [],
   activeId: null,
   runMode,
@@ -203,6 +209,11 @@ export function useCrewbit(options: {
     answersRef.current.delete(id);
   }, []);
   const abortRef = useRef<AbortController | null>(null);
+  /** The chat agents are writing in; known at once, unlike runningId. */
+  const busyRef = useRef<string | null>(null);
+  /** What starts when that is done, in order. */
+  const queueRef = useRef<{ conv: Conversation; crew: Crew }[]>([]);
+  const [queue, setQueue] = useState<string[]>([]);
   const pictureStore = options.pictures;
   /** Pictures waiting to be sent with the next message. */
   const [attached, setAttached] = useState<Picture[]>([]);
@@ -420,7 +431,7 @@ export function useCrewbit(options: {
     receivedRef.current.push(...waiting.map((c) => c.id));
     setState((s) => {
       const byId = new Map(s.conversations.map((c) => [c.id, c]));
-      for (const c of waiting) byId.set(c.id, c);
+      for (const c of waiting) byId.set(c.id, { ...c, kind: c.kind ?? "job", seen: c.seen ?? 0 });
       return { ...s, conversations: [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt) };
     });
   }, [storage]);
@@ -515,25 +526,22 @@ export function useCrewbit(options: {
     [pictureStore],
   );
 
-  const send = useCallback(
-    async (text: string) => {
+  /** Sends what is written to a chat's crew; while agents are busy elsewhere, it waits for its turn. */
+  const deliver = useCallback(
+    async (conv: Conversation, crew: Crew, text: string, pictures: Picture[]) => {
       const s = stateRef.current;
-      const pictures = attachedRef.current;
       const trimmed = text.trim() || (pictures.length > 1 ? "What do you see in these pictures?" : pictures.length > 0 ? "What do you see in this picture?" : "");
-      if (!trimmed || runningId) return;
+      if (!trimmed || busyRef.current === conv.id) return;
       setError(null);
-
-      let conv = s.conversations.find((c) => c.id === s.activeId) ?? null;
-      if (!conv) {
-        const created = freshConversation(activeCrew?.id ?? s.crews[0]?.id ?? "");
-        conv = created;
-        setState((x) => ({ ...x, conversations: [created, ...x.conversations], activeId: created.id }));
-      }
-      const crew = s.crews.find((c) => c.id === conv.crewId) ?? activeCrew;
-      if (!crew) {
-        setError("Set up a crew first, so someone can answer.");
+      if (busyRef.current) {
+        const waiting = { text: trimmed, ...(pictures.length > 0 && { pictures }) };
+        const title = conv.messages.length === 0 ? trimmed.slice(0, 60) : conv.title;
+        queueRef.current = [...queueRef.current.filter((q) => q.conv.id !== conv.id), { conv: { ...conv, title, waiting }, crew }];
+        setQueue(queueRef.current.map((q) => q.conv.id));
+        patchConversation(conv.id, (c) => ({ ...c, waiting, title, away: false, updatedAt: Date.now() }));
         return;
       }
+      busyRef.current = conv.id;
 
       // "Remember that…" is kept right away, so this very answer knows it too.
       const told = toldToRemember(trimmed);
@@ -543,8 +551,6 @@ export function useCrewbit(options: {
       const memories = memory ? [...s.memories, memory] : s.memories;
 
       const userMsg: ChatMessage = { id: newId("msg"), role: "user", text: trimmed, ...(pictures.length > 0 && { pictures }), createdAt: Date.now() };
-      attachedRef.current = [];
-      setAttached([]);
       const history = [...conv.messages, userMsg];
       const convId = conv.id;
       patchConversation(convId, (c) => ({
@@ -552,13 +558,17 @@ export function useCrewbit(options: {
         messages: history,
         title: c.messages.length === 0 ? trimmed.slice(0, 60) : c.title,
         updatedAt: Date.now(),
+        seen: history.length,
+        away: false,
+        waiting: undefined,
       }));
 
       const needed = new Set([...crew.agentIds, ...(crew.synthesizerId ? [crew.synthesizerId] : [])]);
       const agents = s.agents.filter((a) => needed.has(a.id));
       const usedProviders = new Set(agents.map((a) => a.provider));
       const request: RunRequest = {
-        agents,
+        // What the user thinks of them is nobody else's business.
+        agents: agents.map(({ record: _r, spared: _s, ...a }) => a),
         providers: s.providers.filter((p) => usedProviders.has(p.id)),
         crew: {
           agentIds: crew.agentIds.filter((id) => agents.some((a) => a.id === id)),
@@ -622,6 +632,7 @@ export function useCrewbit(options: {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
       } finally {
         abortRef.current = null;
+        busyRef.current = null;
         setRunningId(null);
         // Stopped while a question was open: the answer is no.
         for (const answer of answersRef.current.values()) answer(false);
@@ -637,10 +648,18 @@ export function useCrewbit(options: {
             await storage.setItem(STORAGE_KEY, JSON.stringify({ ...now, conversations }));
           } else {
             // The app was swiped away meanwhile: leave the chat for when it's opened again.
-            await addToInbox(storage, { ...conv, title, messages, updatedAt });
+            await addToInbox(storage, { ...conv, title, messages, updatedAt, seen: history.length, waiting: undefined });
           }
         } catch {
           /* storage full or unavailable */
+        }
+        // The next one begins before this one counts as finished, or a locked phone would end the work in between.
+        const next = queueRef.current.shift();
+        if (next) {
+          setQueue(queueRef.current.map((q) => q.conv.id));
+          const now = stateRef.current.conversations.find((c) => c.id === next.conv.id);
+          const w = next.conv.waiting!;
+          void deliverRef.current({ ...next.conv, ...now }, stateRef.current.crews.find((c) => c.id === next.crew.id) ?? next.crew, w.text, w.pictures ?? []);
         }
         const reply = messages.slice(history.length).filter((m) => m.text.trim()).pop()?.text ?? "";
         watched?.finish({ reply, stopped: controller.signal.aborted });
@@ -649,8 +668,94 @@ export function useCrewbit(options: {
         }
       }
     },
-    [activeCrew, appStore, fetchImpl, lookForMemories, patchConversation, pictureStore, runningId, storage],
+    [appStore, fetchImpl, lookForMemories, patchConversation, pictureStore, storage],
   );
+  const deliverRef = useRef(deliver);
+  deliverRef.current = deliver;
+
+  const takeAttached = () => {
+    const pictures = attachedRef.current;
+    attachedRef.current = [];
+    setAttached([]);
+    return pictures;
+  };
+
+  /** Writes in the open chat. */
+  const send = useCallback(
+    async (text: string) => {
+      const s = stateRef.current;
+      if ((!text.trim() && attachedRef.current.length === 0) || (busyRef.current && busyRef.current === s.activeId)) return;
+      let conv = s.conversations.find((c) => c.id === s.activeId) ?? null;
+      const crew = s.crews.find((c) => c.id === conv?.crewId) ?? activeCrew;
+      if (!crew) {
+        setError("Set up a crew first, so someone can answer.");
+        return;
+      }
+      if (!conv) {
+        const created = freshConversation(crew.id);
+        conv = created;
+        setState((x) => ({ ...x, conversations: [created, ...x.conversations], activeId: created.id }));
+      }
+      await deliver(conv, crew, text, takeAttached());
+    },
+    [activeCrew, deliver],
+  );
+
+  /** The crew behind an agent or crew someone picked; an agent's own is made when it has none yet. */
+  const crewFor = useCallback((who: Pick<Contact, "agent" | "crew">): Crew => {
+    if (who.crew) return who.crew;
+    const { crew, isNew } = soloCrew(who.agent!, stateRef.current.crews, newId("crew"));
+    if (isNew) {
+      stateRef.current = { ...stateRef.current, crews: [...stateRef.current.crews, crew] };
+      setState((s) => ({ ...s, crews: s.crews.some((c) => c.id === crew.id) ? s.crews : [...s.crews, crew] }));
+    }
+    return crew;
+  }, []);
+
+  /** Gives someone a job for the board. Resolves when it is over, or in line. */
+  const startJob = useCallback(
+    (who: Pick<Contact, "agent" | "crew">, text: string) => {
+      const crew = crewFor(who);
+      const conv = freshConversation(crew.id, "job");
+      setState((s) => ({ ...s, conversations: [conv, ...s.conversations] }));
+      return deliver(conv, crew, text, []);
+    },
+    [crewFor, deliver],
+  );
+  /** Opens an empty chat with someone. */
+  const chatWith = useCallback(
+    (who: Pick<Contact, "agent" | "crew">) => {
+      const conv = freshConversation(crewFor(who).id);
+      setState((s) => ({ ...s, conversations: [conv, ...s.conversations.filter((c) => c.messages.length > 0 || c.waiting)], activeId: conv.id }));
+      return conv.id;
+    },
+    [crewFor],
+  );
+  /** Starts what was left waiting when the app was closed. */
+  const startWaiting = useCallback(
+    (id: string) => {
+      const s = stateRef.current;
+      const conv = s.conversations.find((c) => c.id === id);
+      const crew = s.crews.find((c) => c.id === conv?.crewId) ?? s.crews[0];
+      if (conv?.waiting && crew) void deliver(conv, crew, conv.waiting.text, conv.waiting.pictures ?? []);
+    },
+    [deliver],
+  );
+
+  /** Marks a chat as read. */
+  const see = useCallback(
+    (id: string) => {
+      const c = stateRef.current.conversations.find((x) => x.id === id);
+      if (c && c.seen !== c.messages.length) patchConversation(id, (x) => ({ ...x, seen: x.messages.length }));
+    },
+    [patchConversation],
+  );
+
+  const board: Board = useMemo(
+    () => boardOf({ conversations: state.conversations, crews: state.crews, agents: state.agents, runningId, queue, approvals }),
+    [state.conversations, state.crews, state.agents, runningId, queue, approvals],
+  );
+  const people = useMemo(() => contacts({ agents: state.agents, crews: state.crews }), [state.agents, state.crews]);
 
   // How full the open chat is.
   const context = useMemo(() => {
@@ -684,6 +789,45 @@ export function useCrewbit(options: {
     active,
     activeCrew,
     running: runningId !== null,
+    /** The chat agents are writing in. */
+    runningId,
+    /** Chats whose turn comes next. */
+    queue,
+    board,
+    /** Everyone to talk to. */
+    people,
+    startJob,
+    chatWith,
+    startWaiting,
+    /** Takes something out of the line: a new job goes away, a message in a chat goes unsent. */
+    cancelWaiting: (id: string) => {
+      queueRef.current = queueRef.current.filter((q) => q.conv.id !== id);
+      setQueue(queueRef.current.map((q) => q.conv.id));
+      setState((s) => ({ ...s, conversations: s.conversations.flatMap((c) => (c.id !== id ? [c] : c.messages.length ? [{ ...c, waiting: undefined }] : [])) }));
+    },
+    see,
+    /** Takes a job off the board; it stays among the chats. */
+    putAway: (id: string) => patchConversation(id, (c) => ({ ...c, away: true, seen: c.messages.length })),
+    /** The user's opinion of an answer; null takes it back. */
+    rate: (chatId: string, messageId: string, good: boolean | null, why?: string) =>
+      setState((s) => {
+        const chat = s.conversations.find((c) => c.id === chatId);
+        const message = chat?.messages.find((m) => m.id === messageId);
+        if (!chat || !message) return s;
+        const verdict = good === null ? null : { at: message.createdAt, good, crew: chat.crewId, ...(why && { why }) };
+        return {
+          ...s,
+          conversations: s.conversations.map((c) => (c === chat ? { ...c, messages: c.messages.map((m) => (m === message ? { ...m, rating: good === null ? undefined : good ? ("good" as const) : ("bad" as const) } : m)) } : c)),
+          agents: s.agents.map((a) => (a.id === message.agentId ? withVerdict(a, messageId, verdict) : a)),
+        };
+      }),
+    former: state.former,
+    letGo: (id: string, next?: Agent) => setState((s) => letGo(s, id, next)),
+    bringBack: (id: string) => setState((s) => bringBack(s, id)),
+    /** Removes a former agent for good. */
+    forget: (id: string) => setState((s) => ({ ...s, former: s.former.filter((f) => f.id !== id) })),
+    /** Earlier answers no longer count against it. */
+    spare: (id: string) => setState((s) => ({ ...s, agents: s.agents.map((a) => (a.id === id ? { ...a, spared: Date.now() } : a)) })),
     error,
     /** Actions waiting for the user's OK, oldest first. */
     approvals,
@@ -758,6 +902,9 @@ export function useCrewbit(options: {
     deleteConversation: (id: string) => {
       const gone = stateRef.current.conversations.find((c) => c.id === id);
       if (gone) void pictureStore?.remove(pictureIds(gone)).catch(() => {});
+      queueRef.current = queueRef.current.filter((q) => q.conv.id !== id);
+      setQueue(queueRef.current.map((q) => q.conv.id));
+      if (busyRef.current === id) abortRef.current?.abort();
       setState((s) => ({
         ...s,
         conversations: s.conversations.filter((c) => c.id !== id),
@@ -799,6 +946,7 @@ export function useCrewbit(options: {
         version: 1,
         exportedAt: new Date().toISOString(),
         agents: s.agents,
+        former: s.former,
         crews: s.crews,
         providers: s.providers.map(({ apiKey: _k, ...p }) => p),
         conversations: s.conversations,
@@ -806,7 +954,7 @@ export function useCrewbit(options: {
         apps: appStore.dump(),
       };
     },
-    importData: (data: Partial<SyncData> & { apps?: { app: MiniApp; data: AppData }[] }) => {
+    importData: (data: Partial<SyncData> & { former?: FormerAgent[]; apps?: { app: MiniApp; data: AppData }[] }) => {
       if (Array.isArray(data.apps)) void appStore.restore(data.apps).catch((err: Error) => setError(err.message));
       setState((s) => {
         const keys = new Map(s.providers.map((p) => [p.id, p.apiKey]));
@@ -815,6 +963,7 @@ export function useCrewbit(options: {
         return {
           ...s,
           agents: data.agents?.map(normalizeAgent) ?? s.agents,
+          former: [...s.former, ...(data.former ?? []).filter((f) => !s.former.some((x) => x.id === f.id))],
           crews: data.crews ?? s.crews,
           providers: data.providers?.map((p) => ({ ...p, apiKey: keys.get(p.id) ?? "" })) ?? s.providers,
           conversations: [...convs.values()].sort((a, b) => b.updatedAt - a.updatedAt),

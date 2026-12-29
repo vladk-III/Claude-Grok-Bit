@@ -57,7 +57,7 @@ time.sleep(5)
 
 launch()
 tap(wait_for("the settings tab", lambda: find(text="Settings"), 60))
-for _ in range(6):
+for _ in range(12):
     if find(text="Tasks from your messages", **{"class": "android.widget.Switch"}):
         break
     shell("input swipe 700 2000 700 1000 400")
@@ -66,8 +66,7 @@ tap(find(text="Tasks from your messages", **{"class": "android.widget.Switch"}) 
 wait_for("the request is found, the code isn't", lambda: found() == [("Pick up the cake", "waiting")], 60)
 screenshot("messages-settings")
 assert not tasks(), "it was added without asking"
-tap(wait_for("the apps button", lambda: find(text="Chat"), 10))
-tap(wait_for("the apps", lambda: find(text="Your apps"), 20))
+tap(wait_for("the apps", lambda: find(text="Today"), 20))
 wait_for("it waits in Today", lambda: find(text="From your messages"), 30)
 screenshot("messages-today")
 tap(find(text="Add") or fail("no button to add it"))
@@ -84,7 +83,7 @@ screenshot("messages-closed")
 
 # Birthdays: from the contacts, and in Today.
 launch()
-tap(wait_for("the apps again", lambda: find(text="Your apps"), 60))
+tap(wait_for("the apps again", lambda: find(text="Today"), 60))
 tap(scroll_to("People", "🎂 People"))
 tap(wait_for("the button for the contacts", lambda: find(text="Add birthdays from my contacts"), 30))
 wait_for("both birthdays", lambda: people() == [("Sarah", f"1990-{today:%m-%d}"), ("Tom", f"1904-{today + datetime.timedelta(days=5):%m-%d}")], 30)

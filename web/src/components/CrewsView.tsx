@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { chainIssue, CREW_MODES as MODES, newId, type Crew } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Intent, Nav } from "../shells/common";
@@ -8,14 +8,20 @@ import { Glyph } from "./Icon";
 export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const [editing, setEditing] = useState<Crew | null>(null);
   const [wizard, setWizard] = useState<{ agentIds: string[]; draft?: string } | null>(null);
-  const agentsById = new Map(app.agents.map((a) => [a.id, a]));
+  /** Back on the team, show the one that was changed. */
+  const back = useRef<Intent>(undefined);
+  if (editing) back.current = { kind: "member", key: `c:${editing.id}` };
 
   useEffect(() => {
     if (nav.intent?.kind === "new-crew") {
       setWizard({ agentIds: nav.intent.agentIds ?? [], draft: nav.intent.draft });
       nav.clearIntent();
-    }
-  }, [nav]);
+    } else if (nav.intent?.kind === "edit-crew") {
+      const { id } = nav.intent;
+      setEditing(app.crews.find((c) => c.id === id) ?? null);
+      nav.clearIntent();
+    } else if (!wizard && !editing) nav.go("team", back.current);
+  }, [nav, wizard, editing]);
 
   if (wizard) {
     const draft: Intent | undefined = wizard.draft ? { kind: "draft", text: wizard.draft } : undefined;
@@ -46,64 +52,8 @@ export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
     return <CrewEditor app={app} initial={editing} isNew={false} onDone={() => setEditing(null)} />;
   }
 
-  return (
-    <div className="page">
-      <div className="page-head">
-        <p className="muted">
-          A crew pairs agents together. A single-agent crew is a normal chat bot; add more to get
-          multiple perspectives, debate or fact-checking.
-        </p>
-      </div>
-      <div className="cards">
-        <button className="card create-card" onClick={() => setWizard({ agentIds: [] })}>
-          <span className="create-plus">＋</span>
-          <span>
-            <span className="card-title">New crew</span>
-            <span className="muted small">Start from a suggestion or build your own</span>
-          </span>
-        </button>
-        {app.crews.map((c) => (
-          <div
-            key={c.id}
-            className="card"
-            role="button"
-            tabIndex={0}
-            onClick={() => setEditing(c)}
-            onKeyDown={(e) => e.key === "Enter" && setEditing(c)}
-            title={`Edit ${c.name}`}
-          >
-            <div>
-              <div className="card-title">{c.name}</div>
-              <div className="crew-members">
-                {c.agentIds.map((id) => agentsById.get(id)).filter(Boolean).map((a) => (
-                  <span key={a!.id} className="chip" style={{ borderColor: a!.color }}>
-                    <Glyph icon={a!.emoji} /> {a!.name}
-                  </span>
-                ))}
-              </div>
-              <div className="muted small">
-                {MODES.find((m) => m.id === c.mode)?.label}
-                {c.mode === "roundtable" ? ` × ${c.rounds} rounds` : ""}
-                {c.mode !== "chain" && c.mode !== "director" && c.synthesizerId && agentsById.get(c.synthesizerId)
-                  ? ` · ${agentsById.get(c.synthesizerId)!.name} sums up`
-                  : ""}
-              </div>
-            </div>
-            <button
-              className="btn primary card-action"
-              onClick={(e) => {
-                e.stopPropagation();
-                app.newConversation(c.id);
-                nav.go("chat");
-              }}
-            >
-              Chat
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  // The list is the Team page.
+  return null;
 }
 
 function CrewEditor({

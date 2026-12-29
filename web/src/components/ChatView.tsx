@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { REVIEW_START, connectorOffer, connectorsFor, providerNeedsKey, withConnector } from "@crewbit/shared";
+import { REVIEW_START, connectorOffer, contactOf, connectorsFor, providerNeedsKey, withConnector } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { useConnectors } from "../connectors/context";
 import type { Nav } from "../shells/common";
@@ -9,9 +9,8 @@ import { useVoice } from "../voice";
 import { ContextBar } from "./ContextBar";
 import { MemoryCard } from "./Memory";
 import { MessageBubble } from "./MessageBubble";
+import { Face, WhoPicker } from "./People";
 import { PictureView } from "./Pictures";
-
-const MODE_LABEL = { parallel: "all at once", relay: "in turn", roundtable: "roundtable", chain: "helper chain", director: "director" } as const;
 
 export function ChatView({
   app,
@@ -33,11 +32,26 @@ export function ChatView({
     if (nav?.intent?.kind === "draft") {
       const { text, send } = nav.intent;
       nav.clearIntent();
-      if (send && app.activeCrew && !app.running) void app.send(text);
+      if (send && app.activeCrew) void app.send(text);
       else setDraft(text);
     }
   }, [nav]);
   const messages = app.active?.messages ?? [];
+  const chatId = app.active?.id;
+  /** Agents are writing in this chat, not in another one. */
+  const here = app.runningId !== null && app.runningId === chatId;
+  const waiting = app.active?.waiting;
+  const inLine = !!chatId && app.queue.includes(chatId);
+  const [picking, setPicking] = useState(false);
+  const who = contactOf(app.activeCrew, app.agents);
+  // Read once it is on screen, not when it is open in a tab behind others.
+  useEffect(() => {
+    if (!chatId) return;
+    const seen = () => document.visibilityState === "visible" && app.see(chatId);
+    seen();
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, [chatId, messages.length, app.see]);
   const crew = app.activeCrew;
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
   // Agent replies after the latest user message belong to the run in progress.
@@ -49,11 +63,11 @@ export function ChatView({
   // The last question needs a source that is off or not connected: offer it here.
   const [dismissed, setDismissed] = useState<string | null>(null);
   const lastUser = messages[lastUserIndex];
-  const offer = lastUser && !app.running && dismissed !== lastUser.id ? connectorOffer(messages, crewAgents, host, "web") : null;
+  const offer = lastUser && !here && !waiting && dismissed !== lastUser.id ? connectorOffer(messages, crewAgents, host, "web") : null;
   const canUse = offer
     ? crewAgents.filter((a) => connectorsFor(app.providers.find((p) => p.id === a.provider)).some((c) => c.id === offer.connector.id))
     : [];
-  const approval = app.approvals[0];
+  const approval = app.approvals.find((a) => a.conversationId === chatId);
   // Providers this crew needs that have no API key yet (direct mode only).
   const crewAgentIds = new Set([...(crew?.agentIds ?? []), ...(crew?.synthesizerId ? [crew.synthesizerId] : [])]);
   const missingKeys =
@@ -76,7 +90,6 @@ export function ChatView({
     lastTop.current = el.scrollTop;
     setAway(!follow.current && left > 200);
   };
-  const chatId = app.active?.id;
   useLayoutEffect(() => {
     follow.current = true;
     lastTop.current = 0;
@@ -102,7 +115,7 @@ export function ChatView({
   const ready = draft.trim() !== "" || app.attached.length > 0;
 
   const submit = () => {
-    if (!ready || app.running) return;
+    if (!ready || here) return;
     voice.drop();
     // Nobody to answer yet: set that up first, then come back to this message.
     if (!crew && nav) return nav.go("crews", { kind: "new-crew", draft });
@@ -111,11 +124,6 @@ export function ChatView({
     setDraft("");
     // On phones, close the keyboard so the reply has the whole screen.
     if (variant === "mobile") inputRef.current?.blur();
-  };
-
-  const pickCrew = (crewId: string) => {
-    if (app.active) app.setConversationCrew(app.active.id, crewId);
-    else app.newConversation(crewId);
   };
 
   return (
@@ -128,92 +136,41 @@ export function ChatView({
         void addPictures(e.dataTransfer.files);
       }}
     >
-      {variant === "mobile" ? (
-        <div className="m-crews" role="tablist" aria-label="Crew">
-          {app.crews.map((c) => (
-            <button
-              key={c.id}
-              role="tab"
-              aria-selected={c.id === crew?.id}
-              className={`m-crew ${c.id === crew?.id ? "active" : ""}`}
-              onClick={() => pickCrew(c.id)}
-            >
-              {c.name}
-            </button>
-          ))}
-          {nav && (
-            <button className="m-crew add" onClick={() => nav.go("crews", { kind: "new-crew" })}>
-              New crew
+      {(variant !== "mobile" || (who && !messages.length)) && (
+        <div className="chat-head">
+          {variant !== "mobile" && nav && (
+            <button className="m-icon" aria-label="Back" title="Back" onClick={nav.back}>
+              <Icon name="back" />
             </button>
           )}
+          {who && (
+            <button className="ask-who" onClick={() => (messages.length ? nav?.go("team", { kind: "member", key: who.key }) : setPicking(true))} aria-label={messages.length ? `About ${who.name}` : `With ${who.name}. Choose someone else`}>
+              <Face who={who} size={30} />
+              <strong>{who.name}</strong>
+              {messages.length ? null : <Icon name="choose" size={16} />}
+            </button>
+          )}
+          {messages.length > 0 && <span className="chat-title muted">{app.active?.title}</span>}
         </div>
-      ) : (
-      <div className="crew-bar">
-        <label className="muted small">Crew</label>
-        <select
-          value={crew?.id ?? ""}
-          onChange={(e) => (e.target.value === "__new" ? nav?.go("crews", { kind: "new-crew" }) : pickCrew(e.target.value))}
-        >
-          {!crew && <option value="">None yet</option>}
-          {app.crews.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-          {nav && <option value="__new">＋ New crew…</option>}
-        </select>
-        {crew && (
-          <span className="crew-members">
-            {crew.agentIds.map((id) => agentsById.get(id)).filter(Boolean).map((a) => (
-              <span key={a!.id} className="chip">
-                <Glyph icon={a!.emoji} /> {a!.name}
-              </span>
-            ))}
-            {crew.agentIds.length > 1 && (
-              <span className="muted small">
-                {MODE_LABEL[crew.mode]}
-                {crew.mode === "roundtable" ? ` × ${crew.rounds}` : ""}
-              </span>
-            )}
-            {crew.synthesizerId && agentsById.get(crew.synthesizerId) && (
-              <span className="muted small">→ {agentsById.get(crew.synthesizerId)!.name} {crew.mode === "director" ? "checks" : crew.mode === "chain" ? "writes the answer" : "sums up"}</span>
-            )}
-          </span>
-        )}
-      </div>
       )}
-
       <div className="messages-wrap">
       <div className="messages" ref={scrollRef} onScroll={onScroll}>
         {messages.length === 0 && (
           <div className="empty">
-            <div className="empty-mark"><Icon name="bolt" size={30} fill /></div>
-            <h2>What's on your mind?</h2>
-            <p className="muted">
-              {crew ? (
-                <>
-                  Type below to ask <strong>{crew.name}</strong>, or set up something new.
-                </>
-              ) : (
-                "First pick who answers you. It takes a few clicks."
-              )}
-            </p>
+            <div className="empty-mark">{who ? <Face who={who} size={64} /> : <Icon name="chat" size={30} />}</div>
+            <h2>{who ? `Chat with ${who.name}` : "What's on your mind?"}</h2>
+            <p className="muted">{who ? who.agent?.tagline || who.members.map((m) => m.name).join(", ") : "First pick who answers you. It takes a few clicks."}</p>
             {nav && (
               <div className="quick-start">
-                <button className={`quick-card ${crew ? "" : "primary"}`} onClick={() => nav.go("crews", { kind: "new-crew", draft })}>
-                  <span className="quick-icon"><Icon name="crews" /></span>
-                  <span>
-                    <strong>{crew ? "Build a crew" : "Set up your first crew"}</strong>
-                    <span className="small muted">From a suggestion, or your own</span>
-                  </span>
-                </button>
-                <button className="quick-card" onClick={() => nav.go("apps")}>
-                  <span className="quick-icon"><Icon name="apps" /></span>
-                  <span>
-                    <strong>Build an app</strong>
-                    <span className="small muted">Describe it, and use it right here</span>
-                  </span>
-                </button>
+                {!crew && (
+                  <button className="quick-card primary" onClick={() => nav.go("crews", { kind: "new-crew", draft })}>
+                    <span className="quick-icon"><Icon name="crews" /></span>
+                    <span>
+                      <strong>Set up your first crew</strong>
+                      <span className="small muted">From a suggestion, or your own</span>
+                    </span>
+                  </button>
+                )}
                 <button
                   className="quick-card"
                   onClick={() => {
@@ -227,13 +184,6 @@ export function ChatView({
                     <span className="small muted">Reads several papers and sums them up, with sources</span>
                   </span>
                 </button>
-                <button className="quick-card" onClick={() => nav.go("agents", { kind: "new-agent" })}>
-                  <span className="quick-icon"><Icon name="agents" /></span>
-                  <span>
-                    <strong>Create an agent</strong>
-                    <span className="small muted">Your own persona</span>
-                  </span>
-                </button>
               </div>
             )}
           </div>
@@ -244,13 +194,15 @@ export function ChatView({
             app={app}
             message={m}
             agent={m.agentId ? agentsById.get(m.agentId) : undefined}
-            streaming={app.running && i > lastUserIndex}
+            chatId={chatId!}
+            onWeak={(id) => nav?.go("team", { kind: "member", key: `a:${id}` })}
+            streaming={here && i > lastUserIndex}
             onKeepLayout={app.keepLayout}
             madeApp={m.appId ? app.apps.find((a) => a.id === m.appId) : undefined}
             onOpenApp={(id) => nav?.go("apps", { kind: "app", id })}
           />
         ))}
-        {app.running && messages[messages.length - 1]?.role === "user" && (
+        {here && messages[messages.length - 1]?.role === "user" && (
           <div className="typing">
             <span />
             <span />
@@ -324,7 +276,29 @@ export function ChatView({
         </div>
       )}
 
-      {!approval && <MemoryCard app={app} />}
+      {!approval && !waiting && <MemoryCard app={app} />}
+      {waiting && (
+        <div className="memory-card">
+          <span>{waiting.text}</span>
+          <div className="job-acts">
+            <span className="muted small grow">{inLine ? "Sent when the job before it is done" : "Not sent yet"}</span>
+            {!inLine && (
+              <button className="btn primary" onClick={() => app.startWaiting(chatId!)}>
+                Send now
+              </button>
+            )}
+            <button
+              className="btn"
+              onClick={() => {
+                setDraft((d) => d || waiting.text);
+                app.cancelWaiting(chatId!);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {missingKeys.length > 0 && (
         <div className="banner warn" onClick={onOpenSettings}>
@@ -399,7 +373,7 @@ export function ChatView({
           ref={inputRef}
           value={draft}
           rows={1}
-          placeholder={crew?.mode === "director" ? `Give ${crew.name} a job…` : `Message ${crew?.name ?? "Crewbit"}…`}
+          placeholder={crew?.mode === "director" ? `Give ${crew.name} a job…` : `Message ${who?.name ?? "Crewbit"}…`}
           onChange={(e) => {
             // Typing takes over from speaking.
             voice.drop();
@@ -442,7 +416,7 @@ export function ChatView({
           </button>
         )}
         </div>
-        {app.running ? (
+        {here ? (
           <button type="button" className="btn send stop" aria-label="Stop" title="Stop" onClick={app.stop}>
             <Icon name="stop" fill />
           </button>
@@ -454,6 +428,18 @@ export function ChatView({
           </button>
         )}
       </form>
+      {picking && (
+        <WhoPicker
+          app={app}
+          title="Who do you want to talk to?"
+          onClose={() => setPicking(false)}
+          onPick={(x) => {
+            setPicking(false);
+            app.chatWith(x);
+          }}
+          onNew={(kind) => nav?.go(kind === "agent" ? "agents" : "crews", { kind: kind === "agent" ? "new-agent" : "new-crew" })}
+        />
+      )}
     </div>
   );
 }

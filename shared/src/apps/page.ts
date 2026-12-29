@@ -14,10 +14,11 @@ export interface PageColors {
   muted: string;
   accent: string;
   accentFill: string;
+  onAccent: string;
   danger: string;
 }
 
-const LIGHT: PageColors = { bg: "#fafafa", panel: "#ffffff", panel2: "#f0f0f2", border: "#e6e6e9", text: "#18181b", muted: "#5f6068", accent: "#c2410c", accentFill: "#c2410c", danger: "#c81e1e" };
+const LIGHT: PageColors = { bg: "#fafafa", panel: "#ffffff", panel2: "#f0f0f2", border: "#e6e6e9", text: "#18181b", muted: "#5f6068", accent: "#c2410c", accentFill: "#c2410c", onAccent: "#ffffff", danger: "#c81e1e" };
 
 /** Text that can stand inside a script element. */
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, " ");
@@ -40,7 +41,7 @@ export function appPage(app: MiniApp, data: AppData, options: { colors?: PageCol
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${escape(app.name)}</title>
-<style>:root{--bg:${c.bg};--panel:${c.panel};--panel-2:${c.panel2};--border:${c.border};--text:${c.text};--muted:${c.muted};--accent:${c.accent};--accent-fill:${c.accentFill};--danger:${c.danger};color-scheme:${options.dark ? "dark" : "light"}}
+<style>:root{--bg:${c.bg};--panel:${c.panel};--panel-2:${c.panel2};--border:${c.border};--text:${c.text};--muted:${c.muted};--accent:${c.accent};--accent-fill:${c.accentFill};--on-accent:${c.onAccent};--danger:${c.danger};color-scheme:${options.dark ? "dark" : "light"}}
 ${CSS}</style>
 </head>
 <body>
@@ -67,7 +68,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-ap
 .cb-big{font-size:1.65rem;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere;line-height:1.3}
 .cb-btn{font:inherit;font-weight:500;border:0;border-radius:10px;padding:10px 16px;background:var(--panel-2);color:var(--text);cursor:pointer;transition:background-color .12s,transform .12s}
 .cb-btn:active{transform:scale(.98)}
-.cb-btn.main{background:var(--accent-fill);color:#fff}
+.cb-btn.main{background:var(--accent-fill);color:var(--on-accent)}
 .cb-btn.bad{background:none;color:var(--danger)}
 .cb-btn.small{padding:7px 13px}
 .cb-fields{display:grid;gap:12px}
@@ -101,7 +102,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent-fill);flex
 .cb-sheet .cb-fields{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin-inline:0;padding:2px 16px}
 .cb-sheet h2{font-size:1.1rem;font-weight:600;margin-block:0 12px}
 .cb-tools{display:flex;gap:8px}
-.cb-btn.on{background:var(--accent-fill);color:#fff}
+.cb-btn.on{background:var(--accent-fill);color:var(--on-accent)}
 .cb-filter:not([hidden]){display:grid}
 .cb-filter{gap:12px;background:var(--panel-2);border-radius:12px;padding:14px;margin:8px 0}
 .cb-filter .cb-in,.cb-filter .cb-btn{background:var(--panel)}

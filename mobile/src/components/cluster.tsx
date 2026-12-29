@@ -19,7 +19,7 @@ export function PrivateNetwork({ c: { net, busy, hostNetwork, stopNetwork } }: {
   return (
     <>
       {net?.role === "host" ? (
-        <View style={{ alignItems: "center", gap: 8, padding: 12, borderRadius: 12, backgroundColor: t.panel2 }}>
+        <View style={{ alignItems: "center", gap: 8, padding: 12, borderRadius: t.r, backgroundColor: t.panel2 }}>
           <Text style={{ color: t.ok, fontWeight: "600" }}>
             ✓ Private network on{net.band ? ` (${net.band})` : ""}
           </Text>
@@ -39,7 +39,7 @@ export function PrivateNetwork({ c: { net, busy, hostNetwork, stopNetwork } }: {
         <Pressable
           onPress={() => void hostNetwork()}
           disabled={!!busy}
-          style={{ padding: 16, borderRadius: 12, borderWidth: 1, borderColor: "transparent", backgroundColor: t.accentSoft, gap: 4 }}
+          style={{ padding: 16, borderRadius: t.r, borderWidth: 1, borderColor: "transparent", backgroundColor: t.accentSoft, gap: 4 }}
         >
           <IconText style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{busy === "host" ? "Starting…" : "📡 Start a private network"}</IconText>
           <Text style={{ color: t.muted, fontSize: 13 }}>
@@ -98,7 +98,7 @@ export function WifiCode({ c: { pairCode, net, busy, setCodeShown, showWifiCode 
   return (
     <>
       {pairCode ? (
-        <View style={{ alignItems: "center", gap: 8, padding: 12, borderRadius: 12, backgroundColor: t.panel2 }}>
+        <View style={{ alignItems: "center", gap: 8, padding: 12, borderRadius: t.r, backgroundColor: t.panel2 }}>
           <QrCode value={encodeWifiPairing(pairCode)} />
           <Text style={{ color: t.text, textAlign: "center" }}>
             On each phone, iPhone or iPad on this Wi-Fi: Crewbit → Local AI →{" "}
@@ -171,7 +171,7 @@ export function ScanCode({ c: { busy, join, setStatus } }: { c: ClusterState }) 
       <Pressable
         onPress={() => setScanning(true)}
         disabled={!!busy}
-        style={{ padding: 16, borderRadius: 12, borderWidth: 1, borderColor: "transparent", backgroundColor: t.accentSoft, gap: 4 }}
+        style={{ padding: 16, borderRadius: t.r, borderWidth: 1, borderColor: "transparent", backgroundColor: t.accentSoft, gap: 4 }}
       >
         <IconText style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{busy === "join" ? "Joining…" : "📷 Scan the main phone's code"}</IconText>
         <Text style={{ color: t.muted, fontSize: 13 }}>{helperOnly

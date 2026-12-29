@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CLAUDE_MODELS,
   CONNECTORS,
@@ -17,7 +17,7 @@ import {
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedModels } from "../local/runtime";
-import type { Nav } from "../shells/common";
+import type { Intent, Nav } from "../shells/common";
 import { AgentCreated, AgentWizard } from "./AgentWizard";
 import { tint, Glyph, Label, IconPicker } from "./Icon";
 
@@ -27,13 +27,21 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const [editing, setEditing] = useState<Agent | null>(null);
   const [wizard, setWizard] = useState(false);
   const [created, setCreated] = useState<Agent | null>(null);
+  /** Back on the team, show the one that was made or changed. */
+  const back = useRef<Intent>(undefined);
+  const latest = editing ?? created;
+  if (latest) back.current = { kind: "member", key: `a:${latest.id}` };
 
   useEffect(() => {
     if (nav.intent?.kind === "new-agent") {
       setWizard(true);
       nav.clearIntent();
-    }
-  }, [nav]);
+    } else if (nav.intent?.kind === "edit-agent") {
+      const { id } = nav.intent;
+      setEditing(app.agents.find((a) => a.id === id) ?? null);
+      nav.clearIntent();
+    } else if (!wizard && !created && !editing) nav.go("team", back.current);
+  }, [nav, wizard, created, editing]);
 
   if (wizard) {
     return (
@@ -78,53 +86,12 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
           app.saveAgent(a);
           setEditing(null);
         }}
-        onDelete={() => {
-          app.deleteAgent(editing.id);
-          setEditing(null);
-        }}
       />
     );
   }
 
-  return (
-    <div className="page">
-      <div className="page-head">
-        <p className="muted">
-          Agents are personas: a system prompt plus a model. Combine them into crews to have them work together.
-        </p>
-      </div>
-      <div className="cards">
-        <button className="card create-card" onClick={() => setWizard(true)}>
-          <span className="create-plus">＋</span>
-          <span>
-            <span className="card-title">New agent</span>
-            <span className="muted small">Guided setup, about 30 seconds</span>
-          </span>
-        </button>
-        {app.agents.map((a) => (
-          <button key={a.id} className="card" onClick={() => setEditing(a)} title={`Edit ${a.name}`}>
-            <div className="avatar" style={tint(a.color)}>
-              <Glyph icon={a.emoji} />
-            </div>
-            <div>
-              <div className="card-title">{a.name}</div>
-              <div className="muted small">{a.tagline || a.systemPrompt.slice(0, 80)}</div>
-              <div className="muted small">
-                {app.providers.find((p) => p.id === a.provider)?.name ?? "Missing provider"} · {a.model}
-                {a.scout ? " · scout" : ""}
-              </div>
-              <div className="uses muted">
-                {a.webSearch && <Glyph icon="🌐" />}
-                {CONNECTORS.filter((c) => a.connectors?.includes(c.id)).map((c) => (
-                  <Glyph key={c.id} icon={c.icon} />
-                ))}
-              </div>
-            </div>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+  // The list is the Team page.
+  return null;
 }
 
 function AgentEditor({
@@ -133,14 +100,12 @@ function AgentEditor({
   isNew,
   onSave,
   onCancel,
-  onDelete,
 }: {
   app: CrewbitState;
   initial: Agent;
   isNew: boolean;
   onSave: (a: Agent) => void;
   onCancel: () => void;
-  onDelete: () => void;
 }) {
   const [a, setA] = useState(initial);
   const set = <K extends keyof Agent>(k: K, v: Agent[K]) => setA((x) => ({ ...x, [k]: v }));
@@ -347,11 +312,6 @@ function AgentEditor({
         <button type="button" className="btn" onClick={onCancel}>
           Cancel
         </button>
-        {!isNew && (
-          <button type="button" className="btn danger push" onClick={() => confirm(`Delete ${a.name}?`) && onDelete()}>
-            Delete
-          </button>
-        )}
       </div>
     </form>
   );

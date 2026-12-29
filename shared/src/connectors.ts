@@ -478,7 +478,7 @@ export function whereToLook(agentName: string, connectorIds: string[], host: Too
   if (off.length > 0) {
     lines.push(
       `Connected, but switched off for you: ${off.map(nameOf).join(", ")}. If a question needs one of them, don't search the web instead: ` +
-        `tell the user they can switch it on under Agents → ${agentName}.`,
+        `tell the user they can switch it on under Team → ${agentName} → Edit.`,
     );
   }
   return lines.join("\n");

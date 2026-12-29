@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { outlineOf, type Agent, type ChatMessage, type MiniApp } from "@crewbit/shared";
+import { COMPLAINTS, outlineOf, standing, type Agent, type ChatMessage, type MiniApp } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { DraftCard } from "./DayDraft";
 import { AddedRows } from "./Today";
@@ -16,8 +16,13 @@ export function MessageBubble({
   onKeepLayout,
   madeApp,
   onOpenApp,
+  chatId,
+  onWeak,
 }: {
   app: CrewbitState;
+  chatId: string;
+  /** Opens the page of an agent that does badly. */
+  onWeak(agentId: string): void;
   message: ChatMessage;
   agent?: Agent;
   streaming: boolean;
@@ -38,7 +43,7 @@ export function MessageBubble({
           </div>
         )}
         <div className="bubble">{message.text}</div>
-        {app.running && message.status && <div className="muted small">{message.status}…</div>}
+        {app.runningId === chatId && message.status && <div className="muted small">{message.status}…</div>}
         {message.seen && (
           <details className="thinking">
             <summary>What your agents were told about the picture</summary>
@@ -50,6 +55,7 @@ export function MessageBubble({
     );
   }
 
+  const why = agent?.record?.find((v) => v.msg === message.id)?.why;
   const color = agent?.color ?? "#64748b";
   return (
     <div className="msg agent">
@@ -105,6 +111,18 @@ export function MessageBubble({
           </button>
         )}
         <div className="msg-actions">
+        {agent && message.text && !streaming && (
+          <>
+            {([true, false] as const).map((good) => {
+              const on = message.rating === (good ? "good" : "bad");
+              return (
+                <button key={String(good)} className={`thumb ${on ? (good ? "ok" : "danger-text") : ""}`} aria-pressed={on} aria-label={good ? "Good answer" : "Bad answer"} title={good ? "Good answer" : "Bad answer"} onClick={() => app.rate(chatId, message.id, on ? null : good)}>
+                  <Icon name={good ? "good" : "bad"} size={18} />
+                </button>
+              );
+            })}
+          </>
+        )}
         {message.text && !streaming && (
           <button className="link-btn" onClick={() => void navigator.clipboard?.writeText(message.text)}>
             Copy
@@ -116,6 +134,20 @@ export function MessageBubble({
           </button>
         )}
         </div>
+        {agent && message.rating === "bad" && (
+          <div className="who why">
+            {COMPLAINTS.map((c) => (
+              <button key={c.id} className={`chip toggle ${why === c.id ? "on" : ""}`} aria-pressed={why === c.id} onClick={() => app.rate(chatId, message.id, false, why === c.id ? undefined : c.id)}>
+                {c.label}
+              </button>
+            ))}
+            {standing(agent).level === "weak" && (
+              <button className="link-btn accent" onClick={() => onWeak(agent.id)}>
+                {agent.name} isn't doing well. See what you can do
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

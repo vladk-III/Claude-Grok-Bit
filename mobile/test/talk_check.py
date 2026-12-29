@@ -99,7 +99,7 @@ save({
     },
 })
 launch()
-tap(wait_for("the apps button", lambda: find(text="Your apps"), 60))
+tap(wait_for("the Today tab", lambda: find(text="Today"), 60))
 tap(wait_for("the app in the list", lambda: find(text="Open Chores"), 30))
 tap(wait_for("Edit", lambda: find(text="Edit"), 30))
 wait_for("the setup", lambda: find(text="Agents in this app"), 20)
@@ -160,8 +160,8 @@ assert len(tasks()) == 4, "the same steps were added twice"
 
 # Crewbit itself still opens, with everything in it.
 launch()
-wait_for("the app", lambda: find(text="Your apps") or find(text="Chores"), 60)
-if not find(text="Your apps"):
-    tap(find(text="Chat"))
+tap(wait_for("the Work tab", lambda: find(text="Work"), 60))
+bursts("on the board")
+tap(wait_for("a new chat", lambda: find(text="New chat"), 20))
 bursts("in a chat")
 print("PASS")

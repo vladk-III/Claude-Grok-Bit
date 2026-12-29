@@ -75,7 +75,7 @@ export function stateRecords(s: Shared, part: string, known: Records): Records |
   }
   const chat = s.conversations.find((c) => chatPart(c.id) === part);
   if (!chat || !chat.messages.length) return undefined;
-  const { id: _id, messages, ...rest } = chat;
+  const { id: _id, messages, waiting: _w, ...rest } = chat;
   return { [ROOT]: plain(rest), ...keyed("m:", messages.map(({ status: _s, ...m }) => m)) };
 }
 
@@ -101,7 +101,7 @@ export function withStateRecords<S extends Shared>(s: S, part: string, records: 
   const old = s.conversations.find((c) => c.id === id);
   const others = s.conversations.filter((c) => c.id !== id);
   if (!records[ROOT]) return { ...s, conversations: others };
-  const chat = { ...(records[ROOT] as unknown as Conversation), id, messages: arrange(old?.messages ?? [], under<ChatMessage>(records, "m:"), inTurn) };
+  const chat = { ...(records[ROOT] as unknown as Conversation), id, messages: arrange(old?.messages ?? [], under<ChatMessage>(records, "m:"), inTurn), ...(old?.waiting && { waiting: old.waiting }) };
   return { ...s, conversations: old ? s.conversations.map((c) => (c.id === id ? chat : c)) : [...others, chat].sort((a, b) => b.updatedAt - a.updatedAt) };
 }
 

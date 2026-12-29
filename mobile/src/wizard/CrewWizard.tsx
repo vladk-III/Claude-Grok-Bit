@@ -241,7 +241,7 @@ export function CrewWizard({
         );
       default:
         return (
-          <View style={{ padding: 16, gap: 6, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+          <View style={{ padding: 16, gap: 6, borderRadius: t.r, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
             <Text style={{ color: t.text, fontWeight: "600", fontSize: 17 }}>{c.name}</Text>
             <Text style={{ color: t.muted, fontSize: 12 }}>
               {CREW_MODES.find((m) => m.id === c.mode)?.label}

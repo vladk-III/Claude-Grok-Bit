@@ -132,7 +132,7 @@ function summary(a: MiniApp, store: MiniAppStore): string {
   return a.tables.length === 0 ? "No stored entries" : `${n} ${n === 1 ? "entry" : "entries"}`;
 }
 
-const VARS: [keyof PageColors, string][] = [["bg", "--bg"], ["panel", "--panel"], ["panel2", "--panel-2"], ["border", "--border"], ["text", "--text"], ["muted", "--muted"], ["accent", "--accent"], ["accentFill", "--accent-fill"], ["danger", "--danger"]];
+const VARS: [keyof PageColors, string][] = [["bg", "--bg"], ["panel", "--panel"], ["panel2", "--panel-2"], ["border", "--border"], ["text", "--text"], ["muted", "--muted"], ["accent", "--accent"], ["accentFill", "--accent-fill"], ["onAccent", "--on-accent"], ["danger", "--danger"]];
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
 const useDark = () =>
   useSyncExternalStore(

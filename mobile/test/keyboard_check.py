@@ -74,6 +74,28 @@ def finish(problem=None):
     print("PASS")
 
 
+def find(label):
+    """Middle of the thing on screen with this text or description, or None."""
+    shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+    try:
+        root = ET.fromstring(shell("cat /sdcard/ui.xml"))
+    except ET.ParseError:
+        return None
+    for n in root.iter("node"):
+        if label in (n.get("content-desc"), n.get("text")):
+            left, top, right, bottom = [int(v) for v in re.findall(r"\d+", n.get("bounds"))]
+            return (left + right) // 2, (top + bottom) // 2
+    return None
+
+
+def press(label):
+    at = find(label)
+    if not at:
+        finish(f"there is no button {label!r}")
+    shell(f"input tap {at[0]} {at[1]}")
+    time.sleep(3)
+
+
 print(adb("install", "-r", sys.argv[1]).strip())
 shell("settings put secure show_ime_with_hard_keyboard 1")
 shell(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
@@ -87,7 +109,14 @@ for _ in range(30):
 if not box:
     finish("the message box never appeared")
 
-for attempt in (1, 2):
+for attempt in (1, 2, 3):
+    # Twice in a chat, then in the box on the board.
+    if attempt == 1:
+        press("New chat")
+    if attempt == 3:
+        shell("input keyevent KEYCODE_BACK")
+        time.sleep(1)
+        press("Back")
     left, top, right, bottom = message_box()[1]
     print(f"Tap {attempt}: box at {left},{top}-{right},{bottom}")
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
@@ -128,29 +157,13 @@ for attempt in (1, 2):
         time.sleep(2)
 
 
-def find(label):
-    """Middle of the thing on screen with this text or description, or None."""
-    shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
-    try:
-        root = ET.fromstring(shell("cat /sdcard/ui.xml"))
-    except ET.ParseError:
-        return None
-    for n in root.iter("node"):
-        if label in (n.get("content-desc"), n.get("text")):
-            left, top, right, bottom = [int(v) for v in re.findall(r"\d+", n.get("bounds"))]
-            return (left + right) // 2, (top + bottom) // 2
-    return None
-
-
-def press(label):
-    at = find(label)
-    if not at:
-        finish(f"there is no button {label!r}")
-    shell(f"input tap {at[0]} {at[1]}")
-    time.sleep(3)
-
-
 # The buttons inside the box: pictures and speaking.
+shell("input keyevent KEYCODE_BACK")
+time.sleep(1)
+press("New chat")
+left, top, right, bottom = message_box()[1]
+shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+time.sleep(3)
 press("Add a picture")
 screenshot("add")
 is_open, _ = keyboard_state()

@@ -46,7 +46,7 @@ clean_home()
 close_app()
 save({"crewbit:apps": [APP], "crewbit:app:app_widget": {"rows": {"items": ROWS}, "kept": {}}})
 launch()
-tap(wait_for("the apps button", lambda: find(text="Your apps"), 60))
+tap(wait_for("the Today tab", lambda: find(text="Today"), 60))
 wait_for("the apps", lambda: find(text="Find anything you've kept"), 30)
 for _ in range(8):  # below the day, which is long when there are events
     if find(text="Open Shopping"):
@@ -119,7 +119,7 @@ wait_for("the form from a fresh start", lambda: find(text="Add to items"), 60)
 shell("input keyevent KEYCODE_HOME")
 close_app()
 launch()
-wait_for("the start screen", lambda: find(text="Your apps"), 60)
+wait_for("the start screen", lambda: find(text="Today"), 60)
 time.sleep(3)
 assert not find(text="Add to items"), "the old widget tap opened the form again"
 
@@ -127,7 +127,7 @@ assert not find(text="Add to items"), "the old widget tap opened the form again"
 close_app()
 save({"crewbit:apps": [{**APP, "widgets": [APP["widgets"][0], {"kind": "chart", "table": "items", "how": "sum", "field": "price", "by": "day"}, APP["widgets"][1]], "updatedAt": 2}]})
 launch()
-wait_for("the start screen", lambda: find(text="Your apps"), 60)
+wait_for("the start screen", lambda: find(text="Today"), 60)
 time.sleep(5)
 show_widget()
 time.sleep(3)

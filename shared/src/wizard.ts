@@ -204,8 +204,9 @@ export function applyCrewSuggestion(c: Crew, suggestionId: string | null): Crew 
 }
 
 /** The crew with only this agent, and whether it still has to be saved. */
+export const isSolo = (c: Crew) => c.agentIds.length === 1 && !c.synthesizerId && c.mode !== "chain" && c.mode !== "director";
 export function soloCrew(agent: Agent, crews: Crew[], id: string): { crew: Crew; isNew: boolean } {
-  const crew = crews.find((c) => c.agentIds.length === 1 && c.agentIds[0] === agent.id && !c.synthesizerId);
+  const crew = crews.find((c) => isSolo(c) && c.agentIds[0] === agent.id);
   return crew ? { crew, isNew: false } : { crew: { id, name: `Just ${agent.name}`, agentIds: [agent.id], mode: "relay", rounds: 1 }, isNew: true };
 }
 

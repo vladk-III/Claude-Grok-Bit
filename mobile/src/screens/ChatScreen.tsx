@@ -1,6 +1,8 @@
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
+  AppState,
   FlatList,
   Keyboard,
   Modal,
@@ -12,7 +14,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { REVIEW_START, connectorOffer, connectorsFor, outlineOf, providerNeedsKey, withConnector, type Agent, type ChatMessage, type IconName, type MiniApp } from "@crewbit/shared";
+import { COMPLAINTS, REVIEW_START, ago, connectorOffer, contactOf, standing, connectorsFor, outlineOf, providerNeedsKey, withConnector, type Agent, type ChatMessage, type IconName, type MiniApp } from "@crewbit/shared";
 import { MAX_ATTACHED, type CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";
 import { requestCalendar, requestTexts } from "../connectors";
@@ -24,8 +26,9 @@ import { newPictures, pendingPictures } from "../pictures";
 import { VoiceAsk } from "../components/VoiceAsk";
 import { useVoice } from "../voice";
 import { MemoryCard } from "./Memory";
+import { Face, WhoPicker } from "./People";
 import { ContextBar, PictureView } from "./Pictures";
-import { Appear, Avatar, Button, Icon, IconButton, Press, styles, useTheme, type Theme, IconText, Glyph } from "../ui";
+import { Appear, Avatar, Button, Chip, Row, Title, Icon, IconButton, Press, styles, useTheme, type Theme, IconText, Glyph } from "../ui";
 
 export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: CrewbitState; nav: Nav; connectors: ConnectorsHandle; onOpenSettings: () => void }) {
   const t = useTheme();
@@ -37,7 +40,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
     if (nav.intent?.kind === "draft") {
       const { text, send } = nav.intent;
       nav.clearIntent();
-      if (send && app.activeCrew && !app.running) void app.send(text);
+      if (send && app.activeCrew) void app.send(text);
       else setDraft(text);
     }
   }, [nav]);
@@ -59,6 +62,20 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
     return () => sub.remove();
   }, []);
   const messages = app.active?.messages ?? [];
+  /** Agents are writing in this chat, not in another one. */
+  const here = app.runningId !== null && app.runningId === chatId;
+  const who = contactOf(app.activeCrew, app.agents);
+  const title = app.active && messages.length ? app.active.title : (who?.name ?? "New chat");
+  const waiting = app.active?.waiting;
+  const inLine = !!chatId && app.queue.includes(chatId);
+  const [picking, setPicking] = useState(false);
+  // Read once it is on screen, not when it is only open behind a locked screen.
+  useEffect(() => {
+    if (!chatId) return;
+    if (AppState.currentState === "active") app.see(chatId);
+    const sub = AppState.addEventListener("change", (state) => state === "active" && app.see(chatId));
+    return () => sub.remove();
+  }, [chatId, messages.length, app.see]);
   const agentsById = new Map(app.agents.map((a) => [a.id, a]));
   const lastUserIndex = messages.map((m) => m.role).lastIndexOf("user");
   const crew = app.activeCrew;
@@ -75,7 +92,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
   const lastUser = messages[lastUserIndex];
   const crewAgents = app.agents.filter((a) => crewAgentIds.has(a.id));
   const offer =
-    lastUser && !app.running && dismissed !== lastUser.id
+    lastUser && !here && !waiting && dismissed !== lastUser.id
       ? connectorOffer(messages, crewAgents, connectors.host, Platform.OS === "ios" ? "ios" : "android")
       : null;
   const canUse = offer
@@ -92,7 +109,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
     canUse.forEach((a) => app.saveAgent(withConnector(a, id, true)));
     setDraft(lastUser!.text);
   };
-  const approval = app.approvals[0];
+  const approval = app.approvals.find((a) => a.conversationId === chatId);
 
   const voice = useVoice(draft, setDraft, app.showError);
   const [adding, setAdding] = useState(false);
@@ -108,7 +125,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
   const ready = draft.trim() !== "" || app.attached.length > 0;
 
   const submit = () => {
-    if (!ready || app.running) return;
+    if (!ready || here) return;
     voice.drop();
     // Nobody to answer yet: set that up first, then come back to this message.
     if (!crew) return nav.go("crews", { kind: "new-crew", draft });
@@ -117,34 +134,33 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
     setDraft("");
   };
 
-  const pickCrew = (crewId: string) => {
-    if (app.active) app.setConversationCrew(app.active.id, crewId);
-    else app.newConversation(crewId);
-  };
-
   return (
     // App.tsx pads the screen above the keyboard, so no KeyboardAvoidingView here.
     <View style={{ flex: 1 }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 6, paddingTop: 4, gap: 4 }}>
+        <IconButton name="back" label="Back" onPress={nav.back} />
+        <Press
+          grow
+          label={who ? `${title}, with ${who.name}` : title}
+          onPress={() => (who && !messages.length ? setPicking(true) : who ? nav.go("team", { kind: "member", key: who.key }) : setHistoryOpen(true))}
+          style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 }}
+        >
+          {who && <Face who={who} size={32} />}
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>
+              {title}
+            </Text>
+            {who && messages.length > 0 && (
+              <Text numberOfLines={1} style={{ color: t.muted, fontSize: 13 }}>
+                {who.name}
+              </Text>
+            )}
+          </View>
+          {who && !messages.length && <Icon name="choose" color={t.muted} size={16} />}
+        </Press>
         <IconButton name="menu" label="Your chats" onPress={() => setHistoryOpen(true)} />
-        <Text numberOfLines={1} style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 17 }}>
-          {app.active?.title ?? "New chat"}
-        </Text>
-        <IconButton name="apps" label="Your apps" onPress={() => nav.go("apps")} />
         <IconButton name="compose" label="New chat" onPress={() => app.newConversation()} />
       </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{ flexGrow: 0, flexShrink: 0 }}
-        contentContainerStyle={{ gap: 4, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 8 }}
-      >
-        {app.crews.map((c) => (
-          <CrewTab key={c.id} t={t} label={c.name} selected={c.id === app.activeCrew?.id} onPress={() => pickCrew(c.id)} />
-        ))}
-        <CrewTab t={t} label="New crew" onPress={() => nav.go("crews", { kind: "new-crew" })} />
-      </ScrollView>
 
       <View style={{ flex: 1 }}>
       <FlatList
@@ -166,16 +182,15 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
         onContentSizeChange={() => follow.current && listRef.current?.scrollToEnd({ animated: false })}
         ListEmptyComponent={
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
-            <Icon name="bolt" color={t.accent} size={32} fill />
-            <Text style={{ color: t.text, fontSize: 20, fontWeight: "600", marginVertical: 6 }}>
-              What's on your mind?
-            </Text>
-            <Text style={{ color: t.muted, textAlign: "center", marginBottom: 16 }}>
-              {crew ? `Type below to ask ${crew.name}, or set up something new.` : "First pick who answers you. It takes a few taps."}
+            {who ? <Face who={who} size={64} /> : <Icon name="chat" color={t.accent} size={32} />}
+            <Title size={21} style={{ marginTop: 12, marginBottom: 6, textAlign: "center" }}>
+              {who ? `Chat with ${who.name}` : "What's on your mind?"}
+            </Title>
+            <Text style={{ color: t.muted, textAlign: "center", marginBottom: 16, lineHeight: 20 }}>
+              {who ? who.agent?.tagline || who.members.map((m) => m.name).join(", ") : "First pick who answers you. It takes a few taps."}
             </Text>
             <View style={{ alignSelf: "stretch", gap: 10 }}>
-              <QuickCard t={t} primary={!crew} icon="crews" title={crew ? "Build a crew" : "Set up your first crew"} subtitle="From a suggestion, or your own" onPress={() => nav.go("crews", { kind: "new-crew", draft })} />
-              <QuickCard t={t} icon="apps" title="Build an app" subtitle="Describe it, and use it right here" onPress={() => nav.go("apps")} />
+              {!crew && <QuickCard t={t} primary icon="crews" title="Set up your first crew" subtitle="From a suggestion, or your own" onPress={() => nav.go("crews", { kind: "new-crew", draft })} />}
               <QuickCard
                 t={t}
                 icon="research"
@@ -186,8 +201,6 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
                   inputRef.current?.focus();
                 }}
               />
-              <QuickCard t={t} icon="routines" title="Set up a daily report" subtitle="Looked up for you, ready when you wake up" onPress={() => nav.go("routines")} />
-              <QuickCard t={t} icon="agents" title="Create an agent" subtitle="Your own persona" onPress={() => nav.go("agents", { kind: "new-agent" })} />
             </View>
           </View>
         }
@@ -196,8 +209,10 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
             t={t}
             app={app}
             message={item}
+            chatId={chatId!}
+            onWeak={(id) => nav.go("team", { kind: "member", key: `a:${id}` })}
             agent={item.agentId ? agentsById.get(item.agentId) : undefined}
-            streaming={app.running && index > lastUserIndex}
+            streaming={here && index > lastUserIndex}
             onKeepLayout={app.keepLayout}
             madeApp={item.appId ? app.apps.find((a) => a.id === item.appId) : undefined}
             onOpenApp={(id) => nav.go("apps", { kind: "app", id })}
@@ -220,7 +235,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
       </View>
 
       {missingKeys.length > 0 && (
-        <Pressable onPress={onOpenSettings} style={{ marginHorizontal: 12, padding: 10, borderRadius: 12, backgroundColor: t.warnSoft }}>
+        <Pressable onPress={onOpenSettings} style={{ marginHorizontal: 12, padding: 10, borderRadius: t.r, backgroundColor: t.warnSoft }}>
           <Text style={{ color: t.warn }}>
             Add your API key for {missingKeys.map((p) => p.name).join(", ")} in Settings to start chatting.
           </Text>
@@ -238,7 +253,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
       )}
 
       {offer && canUse.length > 0 && (
-        <View style={{ marginHorizontal: 12, padding: 10, gap: 10, borderRadius: 12, backgroundColor: t.panel2 }}>
+        <View style={{ marginHorizontal: 12, padding: 10, gap: 10, borderRadius: t.r, backgroundColor: t.panel2 }}>
           <IconText icon={offer.connector.icon} style={{ color: t.text }}>
             {offer.state === "off"
               ? `${offer.connector.name}: connected, but switched off for ${canUse.map((a) => a.name).join(", ")}.`
@@ -251,7 +266,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
         </View>
       )}
       {approval && (
-        <View style={{ marginHorizontal: 12, padding: 16, gap: 10, borderRadius: 14, borderWidth: 1, borderColor: t.accent, backgroundColor: t.panel }}>
+        <View style={{ marginHorizontal: 12, padding: 16, gap: 10, borderRadius: t.r, borderWidth: 1, borderColor: t.accent, backgroundColor: t.panel }}>
           <Text style={{ color: t.text, fontWeight: "600" }}>
             {approval.agentName}: {approval.title}
           </Text>
@@ -266,7 +281,23 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
         </View>
       )}
 
-      {!approval && <MemoryCard app={app} />}
+      {!approval && !waiting && <MemoryCard app={app} />}
+      {waiting && (
+        <View style={{ marginHorizontal: 12, padding: 12, gap: 10, borderRadius: t.rb, backgroundColor: t.panel2 }}>
+          <Text numberOfLines={3} style={{ color: t.text, lineHeight: 20 }}>{waiting.text}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Text style={{ flex: 1, color: t.muted, fontSize: 14 }}>{inLine ? "Sent when the job before it is done" : "Not sent yet"}</Text>
+            {!inLine && <Button title="Send now" kind="primary" onPress={() => app.startWaiting(chatId!)} />}
+            <Button
+              title="Cancel"
+              onPress={() => {
+                setDraft((d) => d || waiting.text);
+                app.cancelWaiting(chatId!);
+              }}
+            />
+          </View>
+        </View>
+      )}
 
       <VoiceAsk voice={voice} />
       {app.context && messages.length > 0 && <ContextBar use={app.context} />}
@@ -311,7 +342,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
             backgroundColor: focused ? t.bg : t.panel,
             borderColor: focused ? t.accent : t.border,
             borderWidth: 1,
-            borderRadius: 23,
+            borderRadius: Math.min(t.rb, 23),
           }}
         >
           <BoxButton t={t} icon={adding ? "close" : "plus"} label={adding ? "Close" : "Add a picture"} onPress={() => (app.attached.length < MAX_ATTACHED ? setAdding(!adding) : app.showError(`You can send up to ${MAX_ATTACHED} pictures with a message.`))} />
@@ -324,7 +355,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
             }}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            placeholder={app.activeCrew?.mode === "director" ? `Give ${app.activeCrew.name} a job…` : `Message ${app.activeCrew?.name ?? "Crewbit"}…`}
+            placeholder={app.activeCrew?.mode === "director" ? `Give ${app.activeCrew.name} a job…` : `Message ${who?.name ?? "Crewbit"}…`}
             placeholderTextColor={t.muted}
             multiline
             style={{
@@ -348,7 +379,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
             />
           )}
         </View>
-        {app.running ? (
+        {here ? (
           <RoundButton t={t} icon="stop" label="Stop" onPress={app.stop} />
         ) : (
           <RoundButton t={t} icon="send" label="Send" main onPress={submit} disabled={!ready} />
@@ -358,7 +389,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
       <Modal visible={historyOpen} animationType="slide" onRequestClose={() => setHistoryOpen(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", padding: 16 }}>
-            <Text style={{ color: t.text, fontSize: 20, fontWeight: "600" }}>Chats</Text>
+            <Title size={22}>Chats</Title>
             <Pressable onPress={() => setHistoryOpen(false)} hitSlop={10}>
               <Text style={{ color: t.accent, fontSize: 16 }}>Done</Text>
             </Pressable>
@@ -368,31 +399,54 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
             keyExtractor={(c) => c.id}
             ListEmptyComponent={<Text style={{ color: t.muted, padding: 16 }}>No chats yet.</Text>}
             renderItem={({ item }) => (
+              <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 8 }}>
               <Pressable
                 onPress={() => {
                   app.selectConversation(item.id);
                   setHistoryOpen(false);
                 }}
-                onLongPress={() => app.deleteConversation(item.id)}
                 style={{
                   marginHorizontal: 8,
                   paddingHorizontal: 12,
                   paddingVertical: 14,
-                  borderRadius: 12,
+                  borderRadius: t.r,
                   backgroundColor: item.id === app.active?.id ? t.panel2 : undefined,
+                  flex: 1,
                 }}
               >
                 <Text numberOfLines={1} style={{ color: t.text, fontSize: 16 }}>
                   {item.title}
                 </Text>
                 <Text style={{ color: t.muted, fontSize: 12 }}>
-                  {new Date(item.updatedAt).toLocaleString()} · long-press to delete
+                  {[contactOf(app.crews.find((c) => c.id === item.crewId), app.agents)?.name, ago(item.updatedAt)].filter(Boolean).join(" · ")}
                 </Text>
               </Pressable>
+              <IconButton
+                name="trash"
+                label={`Delete ${item.title}`}
+                color={t.muted}
+                size={19}
+                onPress={() => Alert.alert("Delete this chat?", item.title, [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => app.deleteConversation(item.id) }])}
+              />
+              </View>
             )}
           />
         </SafeAreaView>
       </Modal>
+      <WhoPicker
+        app={app}
+        open={picking}
+        title="Who do you want to talk to?"
+        onClose={() => setPicking(false)}
+        onPick={(x) => {
+          setPicking(false);
+          app.chatWith(x);
+        }}
+        onNew={(kind) => {
+          setPicking(false);
+          nav.go(kind === "agent" ? "agents" : "crews", { kind: kind === "agent" ? "new-agent" : "new-crew" });
+        }}
+      />
     </View>
   );
 }
@@ -406,9 +460,14 @@ function Bubble({
   onKeepLayout,
   madeApp,
   onOpenApp,
+  chatId,
+  onWeak,
 }: {
   t: Theme;
   app: CrewbitState;
+  chatId: string;
+  /** Opens the page of an agent that does badly. */
+  onWeak(agentId: string): void;
   message: ChatMessage;
   agent?: Agent;
   streaming: boolean;
@@ -430,12 +489,12 @@ function Bubble({
             ))}
           </View>
         )}
-        <View style={{ backgroundColor: t.panel2, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10, maxWidth: "85%" }}>
+        <View style={{ backgroundColor: t.panel2, borderRadius: Math.min(t.r, 20), paddingHorizontal: 16, paddingVertical: 10, maxWidth: "85%" }}>
           <Text selectable style={{ color: t.text, fontSize: 16, lineHeight: 23 }}>
             {message.text}
           </Text>
         </View>
-        {app.running && message.status ? <Progress key={message.status} t={t} text={message.status} /> : null}
+        {app.runningId === chatId && message.status ? <Progress key={message.status} t={t} text={message.status} /> : null}
         {message.seen ? (
           <Pressable onPress={() => setShowThinking((s) => !s)} hitSlop={6} style={{ maxWidth: "85%" }}>
             <Text style={{ color: t.muted, fontSize: 13, textAlign: "right" }}>
@@ -505,9 +564,49 @@ function Bubble({
             <Text style={{ color: t.muted, fontSize: 13 }}>Use this layout again</Text>
           </Pressable>
         ) : null}
+        {agent && message.text && !streaming ? <Rate t={t} app={app} chatId={chatId} message={message} agent={agent} onWeak={onWeak} /> : null}
         {message.error ? <IconText icon="⚠️" style={{ color: t.danger }}>{message.error}</IconText> : null}
       </View>
     </Appear>
+  );
+}
+
+/** Thumbs for an answer. They decide who does well on the team. */
+function Rate({ t, app, chatId, message, agent, onWeak }: { t: Theme; app: CrewbitState; chatId: string; message: ChatMessage; agent: Agent; onWeak(agentId: string): void }) {
+  const why = agent.record?.find((v) => v.msg === message.id)?.why;
+  const bad = message.rating === "bad";
+  const weak = bad && standing(agent).level === "weak";
+  const thumb = (good: boolean) => {
+    const on = message.rating === (good ? "good" : "bad");
+    return (
+      <IconButton
+        name={good ? "good" : "bad"}
+        label={good ? "Good answer" : "Bad answer"}
+        color={on ? (good ? t.ok : t.danger) : t.muted}
+        size={18}
+        onPress={() => app.rate(chatId, message.id, on ? null : good)}
+      />
+    );
+  };
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: "row", marginLeft: -12 }}>
+        {thumb(true)}
+        {thumb(false)}
+      </View>
+      {bad && (
+        <Row>
+          {COMPLAINTS.map((c) => (
+            <Chip key={c.id} label={c.label} selected={why === c.id} onPress={() => app.rate(chatId, message.id, false, why === c.id ? undefined : c.id)} />
+          ))}
+        </Row>
+      )}
+      {weak && (
+        <Pressable onPress={() => onWeak(agent.id)} hitSlop={8} accessibilityRole="button" style={{ minHeight: 40, justifyContent: "center" }}>
+          <Text style={{ color: t.accent, fontWeight: "600" }}>{agent.name} isn't doing well. See what you can do</Text>
+        </Pressable>
+      )}
+    </View>
   );
 }
 
@@ -525,19 +624,11 @@ function Progress({ t, text }: { t: Theme; text: string }) {
   );
 }
 
-function CrewTab({ t, label, selected, onPress }: { t: Theme; label: string; selected?: boolean; onPress: () => void }) {
-  return (
-    <Press onPress={onPress} selected={selected} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: selected ? t.accentSoft : "transparent" }}>
-      <Text style={{ color: selected ? t.accent : t.muted, fontSize: 14, fontWeight: selected ? "600" : "400" }}>{label}</Text>
-    </Press>
-  );
-}
-
 function RoundButton({ t, icon, label, main, disabled, onPress }: { t: Theme; icon: IconName; label: string; main?: boolean; disabled?: boolean; onPress: () => void }) {
   const on = main && !disabled;
   return (
-    <Press onPress={onPress} disabled={disabled} label={label} style={{ width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.accentFill : t.panel2 }}>
-      <Icon name={icon} color={on ? "#fff" : disabled ? t.muted : t.text} fill={icon === "stop"} />
+    <Press onPress={onPress} disabled={disabled} label={label} style={{ width: 46, height: 46, borderRadius: Math.min(t.rb, 23), alignItems: "center", justifyContent: "center", backgroundColor: on ? t.accentFill : t.panel2 }}>
+      <Icon name={icon} color={on ? t.onAccent : disabled ? t.muted : t.text} fill={icon === "stop"} />
     </Press>
   );
 }

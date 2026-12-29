@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Pressable, Text, View } from "react-native";
+import { AppState, BackHandler, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { IconName, ToolHost } from "@crewbit/shared";
 import { useCrewbit } from "@crewbit/shared/react";
@@ -11,6 +11,8 @@ import { CrewsScreen } from "./src/screens/CrewsScreen";
 import { LocalScreen } from "./src/screens/LocalScreen";
 import { RoutinesScreen } from "./src/screens/RoutinesScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
+import { TeamScreen } from "./src/screens/TeamScreen";
+import { WorkScreen } from "./src/screens/WorkScreen";
 import { backgroundAgents } from "./modules/background-agents";
 import { catchUp, chatWatcher, scheduleRoutines, setReportListener } from "./src/background";
 import { pictures } from "./src/pictures";
@@ -24,15 +26,16 @@ import { useHomeWidgets } from "./src/homeWidgets";
 import { useKeyboardInset } from "./src/keyboard";
 import { closeScreen, ScreenOverlay, useScreen } from "./src/Screen";
 import { closeTalk, TalkOverlay, useTalk } from "./src/Talk";
+import { useChosenLook } from "./src/look";
 import { Appear, Icon, useTheme } from "./src/ui";
 
 import type { Intent, Nav, Tab } from "./src/nav";
+/** Opened from one of the tabs below; which of them stays marked. */
+const UNDER: Partial<Record<Tab, Tab>> = { agents: "team", crews: "team", routines: "settings", local: "settings" };
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: "chat", label: "Chat", icon: "chat" },
-  { id: "agents", label: "Agents", icon: "agents" },
-  { id: "crews", label: "Crews", icon: "crews" },
-  { id: "routines", label: "Routines", icon: "routines" },
-  { id: "local", label: "Local AI", icon: "local" },
+  { id: "work", label: "Work", icon: "work" },
+  { id: "team", label: "Team", icon: "crews" },
+  { id: "apps", label: "Today", icon: "today" },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
 
@@ -92,7 +95,10 @@ function Main() {
     defaultRunMode: "direct",
     defaultServerUrl: process.env.EXPO_PUBLIC_CREWBIT_SERVER_URL ?? "",
   });
-  const [tab, setTab] = useState<Tab>("chat");
+  const [tab, setTab] = useState<Tab>("work");
+  /** The tab to go back to from a chat. */
+  const from = useRef<Tab>("work");
+  if (tab !== "chat") from.current = UNDER[tab] ?? tab;
   const [intent, setIntent] = useState<Intent | null>(null);
   const nav: Nav = useMemo(
     () => ({
@@ -102,9 +108,23 @@ function Main() {
       },
       intent,
       clearIntent: () => setIntent(null),
+      back: () => {
+        setIntent(null);
+        setTab(from.current);
+      },
     }),
     [intent],
   );
+  // Android's back button. What a screen opened itself closes first, as it listens later.
+  useEffect(() => {
+    if (tab === "work") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setIntent(null);
+      setTab(tab === "chat" ? from.current : (UNDER[tab] ?? "work"));
+      return true;
+    });
+    return () => sub.remove();
+  }, [tab]);
   const t = useTheme();
   const { syncNow, github } = app;
   const rootRef = useRef<View>(null);
@@ -175,18 +195,28 @@ function Main() {
   const talk = useTalk();
   const screen = useScreen();
 
-  if (!app.loaded) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
+  const look = useChosenLook();
+
+  if (!app.loaded || look === undefined) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={["top", "left", "right"]}>
-      <StatusBar style="auto" />
+      <StatusBar style={t.dark ? "light" : "dark"} />
       {/* Measured for the keyboard: always reaches the bottom of the screen, tab bar or not. */}
       <View ref={rootRef} collapsable={false} style={{ flex: 1 }} onLayout={onRootLayout}>
         <View style={{ flex: 1, paddingBottom: keyboard }}>
           {tab === "chat" && <ChatScreen app={app} nav={nav} connectors={connectors} onOpenSettings={() => setTab("settings")} />}
           {tab !== "chat" && (
             <Appear key={tab} style={{ flex: 1 }}>
+              {(tab === "routines" || tab === "local") && (
+                <Pressable onPress={() => nav.go("settings")} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
+                  <Icon name="back" color={t.muted} size={20} />
+                  <Text style={{ color: t.muted, fontSize: 15 }}>Settings</Text>
+                </Pressable>
+              )}
+              {tab === "work" && <WorkScreen app={app} nav={nav} />}
+              {tab === "team" && <TeamScreen app={app} nav={nav} />}
               {tab === "agents" && <AgentsScreen app={app} nav={nav} />}
               {tab === "crews" && <CrewsScreen app={app} nav={nav} />}
               {tab === "apps" && <AppsScreen app={app} nav={nav} />}
@@ -197,7 +227,8 @@ function Main() {
           )}
         </View>
         {/* While the keyboard is up, the tab bar steps aside so the screen keeps the room. */}
-        {keyboard === 0 && (
+        {keyboard === 0 && tab === "chat" && <SafeAreaView edges={["bottom"]} />}
+        {keyboard === 0 && tab !== "chat" && (
           <SafeAreaView
             edges={["bottom"]}
             style={{
@@ -206,25 +237,36 @@ function Main() {
               borderColor: t.border,
             }}
           >
-            {TABS.map((x) => (
+            {TABS.map((x) => {
+              const on = (UNDER[tab] ?? tab) === x.id;
+              const waiting = x.id === "work" ? app.board.needs.length : 0;
+              return (
               <Pressable
                 key={x.id}
-                onPress={() => setTab(x.id)}
+                onPress={() => nav.go(x.id, x.id === "team" ? { kind: "member", key: "" } : undefined)}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: tab === x.id }}
+                accessibilityLabel={waiting ? `${x.label}, ${waiting} ${waiting === 1 ? "needs" : "need"} you` : x.label}
+                accessibilityState={{ selected: on }}
                 style={{ flex: 1, alignItems: "center", gap: 3, paddingVertical: 9 }}
               >
-                <Icon name={x.icon} color={tab === x.id ? t.accent : t.muted} />
+                <Icon name={x.icon} color={on ? t.accent : t.muted} />
+                {waiting > 0 && (
+                  <View style={{ position: "absolute", top: 5, left: "50%", marginLeft: 6, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: t.warn }}>
+                    <Text style={{ color: t.bg, fontSize: 11, fontWeight: "700" }}>{waiting}</Text>
+                  </View>
+                )}
                 <Text
                   style={{
                     fontSize: 11,
-                    color: tab === x.id ? t.accent : t.muted,
+                    fontWeight: on ? "600" : "400",
+                    color: on ? t.accent : t.muted,
                   }}
                 >
                   {x.label}
                 </Text>
               </Pressable>
-            ))}
+              );
+            })}
           </SafeAreaView>
         )}
       </View>

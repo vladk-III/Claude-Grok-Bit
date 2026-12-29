@@ -46,6 +46,7 @@ def there():
 pc, code = open_computer()
 install(sys.argv[1])
 clean_home()
+close_app()  # running, it would write back an earlier check's apps
 save({"crewbit:apps": []})
 launch()
 tap(wait_for("the settings tab", lambda: find(text="Settings"), 60))

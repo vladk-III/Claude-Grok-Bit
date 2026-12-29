@@ -29,7 +29,7 @@ import { helperOnly, thisDevice, useCluster, type ClusterRole } from "../local/u
 import type { Nav } from "../nav";
 import { ClusterWizard } from "../wizard/ClusterWizard";
 import { PickCard } from "../wizard/Wizard";
-import { Button, Chip, Input, Row, useTheme } from "../ui";
+import { Button, Chip, Input, Row, useTheme, Title } from "../ui";
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
@@ -40,7 +40,7 @@ export function LocalScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   if (helperOnly && helper) {
     return (
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
-        <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Local AI</Text>
+        <Title>Local AI</Title>
         <Text style={{ color: t.muted }}>
           Lend this {thisDevice} to your Android phone, so together they can run a model too big for the phone alone. You
           chat on the Android phone.
@@ -52,7 +52,7 @@ export function LocalScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   if (!llamaSupported()) {
     return (
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-        <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Local AI</Text>
+        <Title>Local AI</Title>
         <Text style={{ color: t.muted }}>
           On-device models and the phone cluster need the Crewbit Android app on a 64-bit phone (see Get the app on the
           website). {llama?.nativeError() ? `Engine error: ${llama.nativeError()}` : ""}
@@ -62,7 +62,7 @@ export function LocalScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   }
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Local AI</Text>
+      <Title>Local AI</Title>
       <Text style={{ color: t.muted }}>
         Run open models from Hugging Face on this phone: private, free and offline. Join phones together to run models
         too big for one.
@@ -76,7 +76,7 @@ export function LocalScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const t = useTheme();
   return (
-    <View style={{ padding: 16, gap: 10, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+    <View style={{ padding: 16, gap: 10, borderRadius: t.r, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
       <Text style={{ color: t.text, fontSize: 18, fontWeight: "600" }}>{title}</Text>
       {children}
     </View>
@@ -328,7 +328,7 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
             style={{
               flex: 1,
               padding: 12,
-              borderRadius: 10,
+              borderRadius: t.rb,
               borderWidth: 1,
               alignItems: "center",
               borderColor: role === id ? "transparent" : t.border,
@@ -373,7 +373,7 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
       ) : (
         <>
           {sharing || net?.role === "helper" ? (
-            <View style={{ gap: 6, padding: 12, borderRadius: 12, backgroundColor: t.panel2 }}>
+            <View style={{ gap: 6, padding: 12, borderRadius: t.r, backgroundColor: t.panel2 }}>
               <Text style={{ color: t.ok, fontWeight: "600" }}>
                 {worker?.state === "paused"
                   ? "Paused until this phone is charging"

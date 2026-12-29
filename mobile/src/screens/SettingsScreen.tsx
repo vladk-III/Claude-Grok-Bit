@@ -25,7 +25,8 @@ import { DeviceSyncSection } from "./DeviceSync";
 import { IncomingSection } from "./Incoming";
 import { ConnectorsSection } from "./ConnectorsSection";
 import { MemorySection } from "./Memory";
-import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
+import { LookPicker } from "./Looks";
+import { Button, Card, Icon, Chip, Field, Input, Row, useTheme, Title } from "../ui";
 
 export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; nav: Nav; connectors: ConnectorsHandle }) {
   const t = useTheme();
@@ -36,7 +37,27 @@ export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; na
   }, [nav]);
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Settings</Text>
+      <Title>Settings</Title>
+      {(
+        [
+          ["routines", "Routines", "Reports and plans your agents make on their own"],
+          ["local", "Local AI", "Models on this phone and your other devices"],
+        ] as const
+      ).map(([tab, name, about]) => (
+        <Card key={tab} onPress={() => nav.go(tab)} label={name}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+            <Icon name={tab} color={t.accent} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: t.text, fontSize: 16, fontWeight: "600" }}>{name}</Text>
+              <Text style={{ color: t.muted, fontSize: 13 }}>{about}</Text>
+            </View>
+            <Icon name="next" color={t.muted} size={18} />
+          </View>
+        </Card>
+      ))}
+      <Section title="Look">
+        <LookPicker />
+      </Section>
       {connectFirst && <ConnectorsSection app={app} connectors={connectors} />}
       <DeviceSyncSection />
       <IncomingSection app={app} connectors={connectors} />
@@ -63,8 +84,8 @@ export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; na
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   const t = useTheme();
   return (
-    <View style={{ padding: 18, gap: 12, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
-      <Text style={{ color: t.text, fontSize: 17, fontWeight: "600" }}>{title}</Text>
+    <View style={{ padding: 18, gap: 12, borderRadius: t.r, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+      <Title size={18}>{title}</Title>
       {children}
     </View>
   );

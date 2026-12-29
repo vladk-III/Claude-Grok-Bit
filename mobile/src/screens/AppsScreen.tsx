@@ -12,7 +12,7 @@ import { openTalk } from "../Talk";
 import { AppButtons, AppHelpers } from "./AppHelpers";
 import { Finder } from "./DayTools";
 import { Today } from "./Today";
-import { Button, Chip, Field, Icon, IconButton, Input, Press, Row, styles, useTheme, IconText, Glyph } from "../ui";
+import { Button, Chip, Field, Icon, IconButton, Input, Press, Row, styles, useTheme, IconText, Glyph, Title } from "../ui";
 
 /** The apps the user's agents built: open, change, keep or delete them. */
 export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
@@ -67,7 +67,7 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
       <Finder app={app} nav={nav} onOpen={setOpenId} />
       <Today app={app} nav={nav} onOpen={setOpenId} planning={planning} />
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "600", marginTop: 10 }}>Apps</Text>
+      <Title style={{ marginTop: 10 }}>Apps</Title>
       {app.apps.length ? (
         <View style={{ gap: 10 }}>
           {app.apps.map((a) => {
@@ -87,7 +87,7 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
       ) : null}
       <Text style={{ color: t.muted, lineHeight: 20 }}>Describe an app and your agents build it, with a place to store its data. Both stay on this device.</Text>
       <Input value={idea} onChangeText={setIdea} placeholder="An app that…" accessibilityLabel="What should the app do?" onSubmitEditing={buildIdea} returnKeyType="go" />
-      <Button title="Build" kind="primary" disabled={!idea.trim() || app.running} onPress={buildIdea} />
+      <Button title="Build" kind="primary" disabled={!idea.trim()} onPress={buildIdea} />
       <Text style={{ color: t.muted, lineHeight: 20, marginTop: 4 }}>Or add a ready-made one. You and your agents can change it afterwards.</Text>
       <Row>
         {APP_IDEAS.map((x) => (
@@ -166,13 +166,13 @@ function OpenApp({ mini, app, store, nav, adding, onBack }: { mini: MiniApp; app
         <Button title={editing ? "Close" : "Edit"} onPress={() => setEditing(!editing)} />
       </View>
       {problem && !editing ? (
-        <View style={{ margin: 12, padding: 12, gap: 10, borderRadius: 12, backgroundColor: t.warnSoft }}>
+        <View style={{ margin: 12, padding: 12, gap: 10, borderRadius: t.r, backgroundColor: t.warnSoft }}>
           <Text style={{ color: t.text }}>Something in this app went wrong: {problem}</Text>
           <Button title="Ask to fix it" onPress={() => change(`Fix ${mini.name}. It reports this error: ${problem}`)} />
         </View>
       ) : null}
       {!editing && !mini.help?.plain && planningFor(mini) ? (
-        <View style={{ margin: 12, marginBottom: 0, padding: 12, gap: 10, borderRadius: 12, backgroundColor: t.panel2 }}>
+        <View style={{ margin: 12, marginBottom: 0, padding: 12, gap: 10, borderRadius: t.r, backgroundColor: t.panel2 }}>
           <Text style={{ color: t.text, lineHeight: 20 }}>This list can also remind you at a set time and bring tasks back every day, week or month. Your entries stay as they are.</Text>
           <Row>
             <Button title="Add them" kind="primary" onPress={() => void store.save(withPlanning(mini))} />
@@ -209,7 +209,7 @@ function Contacts() {
 function AppFrame({ mini, store, adding, onProblem }: { mini: MiniApp; store: MiniAppStore; adding: number; onProblem: (text: string) => void }) {
   const t = useTheme();
   const ref = useRef<WebView>(null);
-  const html = useMemo(() => appPage(mini, store.dataOf(mini.id), { colors: t, dark: t.bg === "#0f1012" }), [mini, store, t]);
+  const html = useMemo(() => appPage(mini, store.dataOf(mini.id), { colors: t, dark: t.dark }), [mini, store, t]);
   const reply = (r: PageReply) => {
     // As a string inside a script: quotes and line separators escaped.
     const text = JSON.stringify(JSON.stringify(r)).replace(/\u2028|\u2029/g, " ");

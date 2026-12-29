@@ -254,7 +254,7 @@ function TalkBox({ appId, run, onClose }: { appId: string; run?: string; onClose
             <ScrollView ref={scroll} style={{ flexGrow: 0, flexShrink: 1, maxHeight: 300 }} contentContainerStyle={{ paddingHorizontal: 18, gap: 8 }} keyboardShouldPersistTaps="handled" onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
               {lines.map((l, i) =>
                 l.who === "user" ? (
-                  <Text key={i} style={{ alignSelf: "flex-end", maxWidth: "85%", color: t.text, backgroundColor: t.panel2, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 7, overflow: "hidden" }}>
+                  <Text key={i} style={{ alignSelf: "flex-end", maxWidth: "85%", color: t.text, backgroundColor: t.panel2, borderRadius: t.r, paddingHorizontal: 12, paddingVertical: 7, overflow: "hidden" }}>
                     {l.text}
                   </Text>
                 ) : (

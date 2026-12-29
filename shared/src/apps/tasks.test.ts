@@ -138,7 +138,9 @@ test("the day's plan: new messages become tasks, old ones are left alone", async
   assert.match(none.text, /connect them in Settings/);
 });
 
-test("\"plan my day\" drafts it in the chat, with the model's estimates and nothing changed yet", async () => {
+test("\"plan my day\" drafts it in the chat, with the model's estimates and nothing changed yet", async (t) => {
+  // In the evening an hour and a half no longer fits into the day.
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const store = new MiniAppStore(memory());
   await (await import("./tasks")).addTask(store, "write the report");
   let said = "";

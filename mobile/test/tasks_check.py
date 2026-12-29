@@ -94,7 +94,7 @@ save({
     },
 })
 launch()
-tap(wait_for("the apps button", lambda: find(text="Your apps"), 60))
+tap(wait_for("the Today tab", lambda: find(text="Today"), 60))
 wait_for("the ready-made apps", lambda: find(text="Task tracker") or find(text="✅ Task tracker"), 30)
 screenshot("ready")
 tap(find(text="Task tracker") or find(text="✅ Task tracker"))

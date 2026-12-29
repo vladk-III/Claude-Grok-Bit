@@ -27,6 +27,9 @@ export { DEFAULT_HOURS, LONGEST_MISSION, missionNote, missionSteps } from "./eng
 export { isPerson } from "./engine/personal";
 export * from "./glyphs";
 export * from "./icons";
+export * from "./looks";
+export * from "./team";
+export * from "./board";
 export * from "./apps/spec";
 export * from "./apps/store";
 export { planningFor, remindersIn, todoOf, withPlanning, type Reminder } from "./apps/todo";

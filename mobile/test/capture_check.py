@@ -16,7 +16,7 @@ install(sys.argv[1])
 clean_home()
 save({"crewbit:apps": []})
 launch()
-wait_for("Crewbit", lambda: find(text="Your apps"), 60)
+wait_for("Crewbit", lambda: find(text="Today"), 60)
 assert "Brain dump" in shell("dumpsys shortcut"), "no shortcut on Crewbit's icon"
 close_app()
 
@@ -45,7 +45,7 @@ time.sleep(2)
 assert not find(text="What's on your mind?"), "the box stayed open"
 
 launch()
-tap(wait_for("the apps button", lambda: find(text="Your apps"), 60))
+tap(wait_for("the Today tab", lambda: find(text="Today"), 60))
 tap(wait_for("the search box", lambda: find(text="Find anything you've kept"), 30))
 time.sleep(1)
 write("tomat")

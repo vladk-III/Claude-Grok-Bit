@@ -64,7 +64,7 @@ export function TimeAndDays({ r, onChange }: { r: Routine; onChange: (r: Routine
 export function PlanSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, marginBottom: 12, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, marginBottom: 12, borderRadius: t.r, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
       <View style={{ flex: 1 }}>
         <Text style={{ color: t.text, fontSize: 16, fontWeight: "600" }}>Plan my day</Text>
         <Text style={{ color: t.muted, fontSize: 13 }}>Your tasks and calendar, and things to do found in new email and messages, put on your list. You can undo each one.</Text>
@@ -179,7 +179,7 @@ export function RoutineWizard({ app, onDone }: { app: CrewbitState; onDone: () =
             <Field label="Name">
               <Input value={r.name} maxLength={60} onChangeText={(name) => setR({ ...r, name })} />
             </Field>
-            <View style={{ padding: 16, gap: 8, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+            <View style={{ padding: 16, gap: 8, borderRadius: t.r, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
               <IconText icon="⏰" style={{ color: t.text }}>
                 {describeDays(r.days)}, ready by {clockTime(r.minutes)}
               </IconText>

@@ -1,4 +1,3 @@
-import { useMemo, useState } from "react";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
 import { AppsView } from "../components/AppsView";
@@ -8,23 +7,15 @@ import { CrewsView } from "../components/CrewsView";
 import { GetAppView } from "../components/GetAppView";
 import { Icon } from "../components/Icon";
 import { SettingsView } from "../components/SettingsView";
-import { SyncBadge, initialTab, type Intent, type Nav, type Tab } from "./common";
+import { TeamView } from "../components/TeamView";
+import { WorkView } from "../components/WorkView";
+import { SyncBadge, UNDER, initialTab, useNav } from "./common";
 
 /** Sidebar layout for computers and tablets. */
 export function DesktopShell({ app }: { app: CrewbitState }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
-  const [intent, setIntent] = useState<Intent | null>(null);
-  const nav: Nav = useMemo(
-    () => ({
-      go: (t, i) => {
-        setIntent(i ?? null);
-        setTab(t);
-      },
-      intent,
-      clearIntent: () => setIntent(null),
-    }),
-    [intent],
-  );
+  const { tab, setTab, nav } = useNav(initialTab());
+  const at = UNDER[tab] ?? tab;
+  const waiting = app.board.needs.length;
 
   return (
     <div className="layout">
@@ -33,7 +24,7 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
           <span className="brand-mark"><Icon name="bolt" size={18} fill /></span> Crewbit
         </div>
         <button
-          className="btn wide new-chat"
+          className="btn primary wide new-chat"
           onClick={() => {
             app.newConversation();
             setTab("chat");
@@ -41,14 +32,18 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
         >
           <Icon name="compose" size={18} /> New chat
         </button>
-        <div className="quick-row">
-          <button className="btn" onClick={() => nav.go("agents", { kind: "new-agent" })}>
-            + Agent
+        <div className="side-nav main-nav">
+          <button className={at === "work" ? "active" : ""} onClick={() => setTab("work")}>
+            <Icon name="work" /> Work {waiting > 0 && <span className="badge" aria-label={`${waiting} waiting for you`}>{waiting}</span>}
           </button>
-          <button className="btn" onClick={() => nav.go("crews", { kind: "new-crew" })}>
-            + Crew
+          <button className={at === "team" ? "active" : ""} onClick={() => nav.go("team", { kind: "member", key: "" })}>
+            <Icon name="crews" /> Team <span className="count">{app.agents.length}</span>
+          </button>
+          <button className={tab === "apps" ? "active" : ""} onClick={() => nav.go("apps")}>
+            <Icon name="today" /> Today
           </button>
         </div>
+        <p className="muted small side-label">Chats and jobs</p>
         <nav className="conv-list">
           {app.conversations.length === 0 && <p className="muted small">No chats yet.</p>}
           {app.conversations.map((c) => (
@@ -77,15 +72,6 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
         </nav>
         <SyncBadge app={app} />
         <div className="side-nav">
-          <button className={tab === "agents" ? "active" : ""} onClick={() => setTab("agents")}>
-            <Icon name="agents" /> Agents <span className="count">{app.agents.length}</span>
-          </button>
-          <button className={tab === "crews" ? "active" : ""} onClick={() => setTab("crews")}>
-            <Icon name="crews" /> Crews <span className="count">{app.crews.length}</span>
-          </button>
-          <button className={tab === "apps" ? "active" : ""} onClick={() => nav.go("apps")}>
-            <Icon name="apps" /> Apps <span className="count">{app.apps.length}</span>
-          </button>
           <button className={tab === "computer" ? "active" : ""} onClick={() => setTab("computer")}>
             <Icon name="computer" /> This computer + phones
           </button>
@@ -100,6 +86,8 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
 
       <main className="main">
         {tab === "chat" && <ChatView app={app} nav={nav} onOpenSettings={() => setTab("settings")} />}
+        {tab === "work" && <WorkView app={app} nav={nav} />}
+        {tab === "team" && <TeamView app={app} nav={nav} />}
         {tab === "agents" && <AgentsView app={app} nav={nav} />}
         {tab === "crews" && <CrewsView app={app} nav={nav} />}
         {tab === "apps" && <AppsView app={app} nav={nav} />}

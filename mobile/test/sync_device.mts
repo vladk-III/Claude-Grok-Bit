@@ -47,7 +47,7 @@ await sync.start(serving ? { hosts: ["10.0.2.2"], port: 50055, name: "Test PC" }
 say({ code: encodeSyncLink(sync.status.link!), typed: typedSyncLink(sync.status.link!) });
 sync.watch(2);
 
-const board = () => store.list().find((a) => a.tables.some((t) => t.fields.some((f) => f.type === "yesno")));
+const board = () => store.list().find((a) => a.name === "Task tracker") ?? store.list().find((a) => a.tables.some((t) => t.fields.some((f) => f.type === "yesno")));
 for await (const line of createInterface({ input: process.stdin })) {
   const [word, ...rest] = line.split(" ");
   const title = rest.join(" ");

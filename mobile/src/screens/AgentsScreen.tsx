@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import {
   CLAUDE_MODELS,
@@ -16,9 +16,9 @@ import {
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedGguf, type GgufModel } from "../local/gguf";
-import type { Nav } from "../nav";
+import type { Intent, Nav } from "../nav";
 import { AgentCreated, AgentWizard } from "../wizard/AgentWizard";
-import { Avatar, Button, Chip, CreateCard, Field, Input, Row, useTheme, IconPicker, IconText } from "../ui";
+import { Avatar, Button, Chip, CreateCard, Field, Input, Row, useTheme, IconPicker, IconText, Title } from "../ui";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 const COLORS = ["#f97316", "#3b82f6", "#a855f7", "#10b981", "#ec4899", "#eab308", "#ef4444", "#64748b"];
@@ -28,13 +28,21 @@ export function AgentsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const [editing, setEditing] = useState<Agent | null>(null);
   const [wizard, setWizard] = useState(false);
   const [created, setCreated] = useState<Agent | null>(null);
+  /** Back on the team, show the one that was made or changed. */
+  const back = useRef<Intent>(undefined);
+  const latest = editing ?? created;
+  if (latest) back.current = { kind: "member", key: `a:${latest.id}` };
 
   useEffect(() => {
     if (nav.intent?.kind === "new-agent") {
       setWizard(true);
       nav.clearIntent();
-    }
-  }, [nav]);
+    } else if (nav.intent?.kind === "edit-agent") {
+      const { id } = nav.intent;
+      setEditing(app.agents.find((a) => a.id === id) ?? null);
+      nav.clearIntent();
+    } else if (!wizard && !created && !editing) nav.go("team", back.current);
+  }, [nav, wizard, created, editing]);
 
   if (wizard) {
     return (
@@ -79,44 +87,12 @@ export function AgentsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           app.saveAgent(a);
           setEditing(null);
         }}
-        onDelete={() => {
-          app.deleteAgent(editing.id);
-          setEditing(null);
-        }}
       />
     );
   }
 
-  return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Agents</Text>
-      <Text style={{ color: t.muted }}>Personas with their own prompt and model. Pair them up in Crews.</Text>
-      <CreateCard title="New agent" subtitle="Guided setup, about 30 seconds" onPress={() => setWizard(true)} />
-      {app.agents.map((a) => (
-        <Pressable
-          key={a.id}
-          onPress={() => setEditing(a)}
-          style={{
-            flexDirection: "row",
-            gap: 12,
-            padding: 14,
-            borderRadius: 12,
-            borderWidth: 1,
-            borderColor: t.border,
-            backgroundColor: t.panel,
-          }}
-        >
-          <Avatar emoji={a.emoji} color={a.color} size={38} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{a.name}</Text>
-            <Text style={{ color: t.muted }} numberOfLines={2}>
-              {a.tagline || a.systemPrompt}
-            </Text>
-          </View>
-        </Pressable>
-      ))}
-    </ScrollView>
-  );
+  // The list is the Team tab.
+  return null;
 }
 
 function AgentEditor({
@@ -125,14 +101,12 @@ function AgentEditor({
   isNew,
   onSave,
   onCancel,
-  onDelete,
 }: {
   app: CrewbitState;
   initial: Agent;
   isNew: boolean;
   onSave: (a: Agent) => void;
   onCancel: () => void;
-  onDelete: () => void;
 }) {
   const t = useTheme();
   const [a, setA] = useState(initial);
@@ -240,7 +214,7 @@ function AgentEditor({
               ))}
             </Row>
           ) : (
-            <Text style={{ color: t.muted, fontSize: 13 }}>Download a model in the Local AI tab first.</Text>
+            <Text style={{ color: t.muted, fontSize: 13 }}>Download a model under Settings, Local AI, first.</Text>
           )}
         </Field>
       ) : (
@@ -324,18 +298,6 @@ function AgentEditor({
           }}
         />
         <Button title="Cancel" onPress={onCancel} />
-        {!isNew && (
-          <Button
-            title="Delete"
-            kind="danger"
-            onPress={() =>
-              Alert.alert(`Delete ${a.name}?`, undefined, [
-                { text: "Cancel", style: "cancel" },
-                { text: "Delete", style: "destructive", onPress: onDelete },
-              ])
-            }
-          />
-        )}
       </View>
     </ScrollView>
   );

@@ -14,6 +14,7 @@ import type { Nav } from "../shells/common";
 import { DeviceSyncSection } from "./DeviceSyncSection";
 import { ConnectorsSection } from "./ConnectorsSection";
 import { LocalModelsSection } from "./LocalModelsSection";
+import { LookPicker } from "./Looks";
 import { MemorySection } from "./Memory";
 import { ResearchSection } from "./ResearchSection";
 import { Glyph } from "./Icon";
@@ -27,6 +28,10 @@ export function SettingsView({ app, nav, onOpenComputer }: { app: CrewbitState; 
   }, [nav]);
   return (
     <div className="page form">
+      <section className="section">
+        <h3>Look</h3>
+        <LookPicker />
+      </section>
       {onOpenComputer && <DeviceSyncSection />}
       <ProvidersSection app={app} />
       <MemorySection app={app} />

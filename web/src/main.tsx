@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { setupInstall } from "./install";
 import "./styles.css";
+import "./look";
 
 setupInstall();
 

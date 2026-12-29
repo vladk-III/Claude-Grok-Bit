@@ -11,7 +11,7 @@ export function MemoryCard({ app }: { app: CrewbitState }) {
   const { suggestion, remembered } = app;
   if (!suggestion && !remembered) return null;
   return (
-    <View style={{ marginHorizontal: 12, padding: 12, gap: 8, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
+    <View style={{ marginHorizontal: 12, padding: 12, gap: 8, borderRadius: t.r, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
       {remembered ? (
         <>
           <IconText icon={MEMORY_LABEL[remembered.kind].icon} style={{ color: t.text }}>

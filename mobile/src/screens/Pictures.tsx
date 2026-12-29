@@ -19,7 +19,7 @@ export function PictureView({ app, picture, height, onRemove }: { app: CrewbitSt
   }, [picture.id]);
   if (uri === null) {
     return (
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: t.border }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: t.r, borderWidth: 1, borderStyle: "dashed", borderColor: t.border }}>
         <Icon name="picture" color={t.muted} size={18} />
         <Text style={{ color: t.muted, fontSize: 13 }}>Picture on another device</Text>
       </View>
@@ -29,7 +29,7 @@ export function PictureView({ app, picture, height, onRemove }: { app: CrewbitSt
   return (
     <View>
       <Pressable onPress={() => setBig(true)} accessibilityRole="imagebutton" accessibilityLabel="Show the picture larger">
-        <Image source={uri ? { uri } : undefined} style={{ width, height, borderRadius: 14, backgroundColor: t.panel2 }} resizeMode="cover" />
+        <Image source={uri ? { uri } : undefined} style={{ width, height, borderRadius: t.r, backgroundColor: t.panel2 }} resizeMode="cover" />
       </Pressable>
       {onRemove && (
         <Pressable
@@ -37,7 +37,7 @@ export function PictureView({ app, picture, height, onRemove }: { app: CrewbitSt
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel="Remove the picture"
-          style={{ position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: t.panel, borderWidth: 1, borderColor: t.border }}
+          style={{ position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: t.r, alignItems: "center", justifyContent: "center", backgroundColor: t.panel, borderWidth: 1, borderColor: t.border }}
         >
           <Icon name="close" color={t.text} size={14} />
         </Pressable>

@@ -47,7 +47,7 @@ event(cal, "Lunch", noon, noon + 3600_000)
 event(cal, "Holiday", midnight, midnight + 86_400_000, True)
 
 launch()
-tap(wait_for("the apps button", lambda: find(text="Your apps"), 60))
+tap(wait_for("the Today tab", lambda: find(text="Today"), 60))
 wait_for("the day, empty", lambda: find(text="Nothing due today."), 30)
 assert not find(text="Lunch"), "the calendar shows without having been allowed"
 tap(wait_for("the offer to show the calendar", lambda: find(text="Show my calendar here"), 10))

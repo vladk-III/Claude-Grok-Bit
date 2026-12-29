@@ -74,7 +74,7 @@ export function DeviceSyncSection() {
       ) : (
         <>
           <Note>1. On your computer, open the Crewbit website, then Settings → Sync with your phone. It shows a code.</Note>
-          <Pressable accessibilityRole="button" onPress={() => setScanning(true)} disabled={busy} style={{ padding: 16, borderRadius: 12, backgroundColor: t.accentSoft }}>
+          <Pressable accessibilityRole="button" onPress={() => setScanning(true)} disabled={busy} style={{ padding: 16, borderRadius: t.r, backgroundColor: t.accentSoft }}>
             <IconText style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{busy ? "Connecting…" : "📷 Scan the code"}</IconText>
           </Pressable>
           <View style={{ flexDirection: "row", gap: 8 }}>

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import type { IconName } from "@crewbit/shared";
+import { useEffect, useState } from "react";
+import { ago, contactOf, type IconName } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
 import { AppsView } from "../components/AppsView";
@@ -9,12 +9,14 @@ import { GetAppView } from "../components/GetAppView";
 import { Icon } from "../components/Icon";
 import { SettingsView } from "../components/SettingsView";
 import { isInstalled } from "../install";
-import { SyncBadge, initialTab, type Intent, type Nav, type Tab } from "./common";
+import { TeamView } from "../components/TeamView";
+import { WorkView } from "../components/WorkView";
+import { SyncBadge, UNDER, initialTab, useNav, type Tab } from "./common";
 
 const ALL_TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: "chat", label: "Chat", icon: "chat" },
-  { id: "agents", label: "Agents", icon: "agents" },
-  { id: "crews", label: "Crews", icon: "crews" },
+  { id: "work", label: "Work", icon: "work" },
+  { id: "team", label: "Team", icon: "crews" },
+  { id: "apps", label: "Today", icon: "today" },
   { id: "settings", label: "Settings", icon: "settings" },
   { id: "get-app", label: "Get app", icon: "download" },
 ];
@@ -23,33 +25,23 @@ const TABS = isInstalled() ? ALL_TABS.filter((t) => t.id !== "get-app") : ALL_TA
 
 /** Phone layout: header, one screen at a time, bottom tab bar. */
 export function MobileShell({ app }: { app: CrewbitState }) {
-  const [tab, setTab] = useState<Tab>(() => (initialTab() === "computer" ? "get-app" : initialTab()));
-  const [intent, setIntent] = useState<Intent | null>(null);
-  const nav: Nav = useMemo(
-    () => ({
-      go: (t, i) => {
-        setIntent(i ?? null);
-        setTab(t);
-      },
-      intent,
-      clearIntent: () => setIntent(null),
-    }),
-    [intent],
-  );
+  const { tab, setTab, nav } = useNav(initialTab() === "computer" ? "get-app" : initialTab());
+  const at = UNDER[tab] ?? tab;
+  const who = contactOf(app.activeCrew, app.agents);
   const [chatsOpen, setChatsOpen] = useState(false);
   // Hide the tab bar while typing, so the keyboard leaves room for the chat.
   const [typing, setTyping] = useState(false);
 
   useKeyboardAwareHeight();
 
-  const title = tab === "chat" ? app.active?.title ?? "New chat" : tab === "apps" ? "Apps" : ALL_TABS.find((t) => t.id === tab)!.label;
+  const title = tab === "chat" ? (app.active?.messages.length ? app.active.title : who?.name ?? "New chat") : tab === "agents" ? "Agent" : tab === "crews" ? "Crew" : ALL_TABS.find((t) => t.id === tab)!.label;
 
   return (
     <div className={`m-app${typing ? " kb-open" : ""}`}>
       <header className="m-header">
         {tab === "chat" ? (
-          <button className="m-icon" aria-label="Your chats" onClick={() => setChatsOpen(true)}>
-            <Icon name="menu" size={22} />
+          <button className="m-icon" aria-label="Back" onClick={nav.back}>
+            <Icon name="back" size={22} />
           </button>
         ) : (
           <span className="m-brand"><Icon name="bolt" size={18} fill /></span>
@@ -57,8 +49,8 @@ export function MobileShell({ app }: { app: CrewbitState }) {
         <h1 className="m-title">{title}</h1>
         <SyncBadge app={app} compact />
         {tab === "chat" && (
-          <button className="m-icon" aria-label="Your apps" onClick={() => nav.go("apps")}>
-            <Icon name="apps" size={22} />
+          <button className="m-icon" aria-label="Your chats" onClick={() => setChatsOpen(true)}>
+            <Icon name="menu" size={22} />
           </button>
         )}
         {tab === "chat" && (
@@ -72,6 +64,8 @@ export function MobileShell({ app }: { app: CrewbitState }) {
         {tab === "chat" && (
           <ChatView app={app} nav={nav} variant="mobile" onOpenSettings={() => setTab("settings")} onTypingChange={setTyping} />
         )}
+        {tab === "work" && <WorkView app={app} nav={nav} phone onTypingChange={setTyping} />}
+        {tab === "team" && <TeamView app={app} nav={nav} />}
         {tab === "agents" && <AgentsView app={app} nav={nav} />}
         {tab === "crews" && <CrewsView app={app} nav={nav} />}
         {tab === "apps" && <AppsView app={app} nav={nav} />}
@@ -79,12 +73,13 @@ export function MobileShell({ app }: { app: CrewbitState }) {
         {tab === "get-app" && <GetAppView />}
       </main>
 
-      {!typing && (
+      {!typing && tab !== "chat" && (
         <nav className="m-tabs">
           {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? "active" : ""} aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}>
+            <button key={t.id} className={at === t.id ? "active" : ""} aria-current={at === t.id ? "page" : undefined} onClick={() => nav.go(t.id, t.id === "team" ? { kind: "member", key: "" } : undefined)}>
               <Icon name={t.icon} size={22} />
               <span>{t.label}</span>
+              {t.id === "work" && app.board.needs.length > 0 && <span className="badge" aria-label={`${app.board.needs.length} waiting for you`}>{app.board.needs.length}</span>}
             </button>
           ))}
         </nav>
@@ -120,8 +115,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
                 >
                   <span className="m-list-title">{c.title}</span>
                   <span className="muted small">
-                    {new Date(c.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })} ·{" "}
-                    {c.messages.length} messages
+                    {[contactOf(app.crews.find((x) => x.id === c.crewId), app.agents)?.name, ago(c.updatedAt)].filter(Boolean).join(" · ")}
                   </span>
                 </button>
                 <button

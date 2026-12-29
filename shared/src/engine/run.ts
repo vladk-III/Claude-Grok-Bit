@@ -354,7 +354,7 @@ async function chainCrew(given: ChainRun): Promise<void> {
         desk.text(
           cantSearch ??
             (options.tools
-              ? `To look things up, ${readers[0].name} needs **Research papers** or **Search the web**. Switch one on under Agents → ${readers[0].name}, then ask again.`
+              ? `To look things up, ${readers[0].name} needs **Research papers** or **Search the web**. Switch one on under Team → ${readers[0].name} → Edit, then ask again.`
               : "Looking things up with this model only works in the Crewbit app."),
         );
       } else if (!topic) {
@@ -771,7 +771,7 @@ async function stepwiseTurn(
   if (!input.agent.webSearch && !othersShared && input.agent.id !== REVIEWER && asksForSearch(asked)) {
     input = {
       ...input,
-      system: `${input.system}\n\nWeb search is switched off for you. Tell the user they can turn it on under Agents → ${input.agent.name} → Search the web.`,
+      system: `${input.system}\n\nWeb search is switched off for you. Tell the user they can turn it on under Team → ${input.agent.name} → Edit → Search the web.`,
     };
   }
   const local = input.provider.kind === "local";
@@ -1058,7 +1058,7 @@ async function stepwiseTurn(
     };
     if (postsShown(view)) return about(`${input.system}\n\nThe posts the user asked for are above, in another agent's message. Don't list them again. In two or three sentences, say what you would add or question.`);
     if (!researchTools.some((t) => t.name === "x_search")) {
-      input.onText(options.tools ? `To find posts on X, switch on **Search the web** for me under Agents → ${input.agent.name}, then ask again.` : "I can only find posts on X in the Crewbit app.");
+      input.onText(options.tools ? `To find posts on X, switch on **Search the web** for me under Team → ${input.agent.name} → Edit, then ask again.` : "I can only find posts on X in the Crewbit app.");
       return done;
     }
     if (!posts.query) {
@@ -1100,7 +1100,7 @@ async function stepwiseTurn(
       input = { ...input, system: `${input.system}\n\nThe review the user asked for is above, with its sources. Don't write another one. In two or three sentences, say what you would add or question.` };
       research = false;
     } else if (researchTools.length === 0) {
-      const where = options.tools ? `switch on **Research papers** or **Search the web** for me under Agents → ${input.agent.name}` : "use the Crewbit app, where I can search";
+      const where = options.tools ? `switch on **Research papers** or **Search the web** for me under Team → ${input.agent.name} → Edit` : "use the Crewbit app, where I can search";
       input.onText(`For a research review I need to look up sources. Please ${where}, then ask again.`);
       return done;
     } else if (!topic) {
@@ -1182,7 +1182,7 @@ async function stepwiseTurn(
           ? `connect ${connector.name} under Settings → Connectors.`
           : input.agent.connectors?.includes(connector.id)
             ? `sign in to Google again under Settings → Connectors to allow it.`
-            : `switch on ${connector.name} for you under Agents → ${input.agent.name}.`),
+            : `switch on ${connector.name} for you under Team → ${input.agent.name} → Edit.`),
     };
   }
 
@@ -1221,7 +1221,7 @@ async function stepwiseTurn(
         system:
           `${input.system}\n\nThis question is about the user's own data, which you can't see. ` +
           (ready.length > 0
-            ? `Tell them ${names(ready)} is connected but switched off for you, and that they can switch it on under Agents → ${input.agent.name}.`
+            ? `Tell them ${names(ready)} is connected but switched off for you, and that they can switch it on under Team → ${input.agent.name} → Edit.`
             : `Tell them they can connect ${names(missing)} under Settings → Connectors, then ask again.`) +
           " Don't guess the answer.",
       };

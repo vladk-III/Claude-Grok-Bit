@@ -7,7 +7,7 @@ import { askForNotifications, runNow, runsInBackground, useTasks } from "../back
 import type { Nav } from "../nav";
 import { storage } from "../runtime";
 import { PlanSwitch, RoutineWizard, TimeAndDays } from "../wizard/RoutineWizard";
-import { Button, Chip, CreateCard, Field, Input, Row, useTheme } from "../ui";
+import { Button, Chip, CreateCard, Field, Input, Row, useTheme, Title } from "../ui";
 
 const when = (at: Date | number) => new Date(at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
 
@@ -30,7 +30,7 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Routines</Text>
+      <Title>Routines</Title>
       <Text style={{ color: t.muted }}>
         Your agents plan your day or look things up on their own, and have one report ready at the time you pick.
       </Text>
@@ -39,7 +39,7 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
         <Text style={{ color: t.muted, fontSize: 13 }}>This device can't start apps by itself, so routines run when you open Crewbit.</Text>
       )}
       {runsInBackground && battery === false && app.routines.length > 0 && (
-        <Pressable onPress={() => llama!.requestBatteryUnrestricted()} style={{ padding: 12, borderRadius: 10, backgroundColor: t.warnSoft }}>
+        <Pressable onPress={() => llama!.requestBatteryUnrestricted()} style={{ padding: 12, borderRadius: t.rb, backgroundColor: t.warnSoft }}>
           <Text style={{ color: t.warn }}>Tap to allow unrestricted battery use, so Android doesn't hold your routines back.</Text>
         </Pressable>
       )}
@@ -52,7 +52,7 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           <Pressable
             key={r.id}
             onPress={() => setEditing(r)}
-            style={{ padding: 16, gap: 6, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}
+            style={{ padding: 16, gap: 6, borderRadius: t.r, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}
           >
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <Text style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 16 }}>{r.name}</Text>

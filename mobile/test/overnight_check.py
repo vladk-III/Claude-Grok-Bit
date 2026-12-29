@@ -81,6 +81,7 @@ def check_helper():
     adb("forward", "tcp:50052", "tcp:50052")
 
     print("== Setting it up, step by step")
+    press("Settings")
     press("Local AI")
     tap(swipe_to("Let this phone help another one"))
     time.sleep(1.5)
@@ -133,6 +134,7 @@ def check_helper():
     print("== Stopping it")
     wake_phone()
     launch()
+    press("Settings")
     press("Local AI")
     tap(swipe_to("Stop helping"))
     wait_for("it stops", lambda: not worker_pid(), 20)

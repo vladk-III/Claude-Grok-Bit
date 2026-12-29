@@ -56,6 +56,29 @@ export interface Agent {
    * numbered sources the rest of the crew can use (so they needn't search again).
    */
   scout?: boolean;
+  /** What the user thought of its latest answers, oldest first (team.ts). */
+  record?: Verdict[];
+  /** Given another chance at this time: earlier answers no longer count against it. */
+  spared?: number;
+  /** Which one in its line it is, after replacements. The first has none. */
+  gen?: number;
+}
+
+/** The user's opinion of one answer. */
+export interface Verdict {
+  at: number;
+  good: boolean;
+  /** The message it is about. */
+  msg: string;
+  /** The crew it answered in. */
+  crew?: string;
+  /** What was wrong; an id from team.ts. */
+  why?: string;
+}
+
+/** An agent the user let go, kept on this device to bring back. */
+export interface FormerAgent extends Agent {
+  gone: { at: number; places: { crew: Crew; at: number; sumsUp: boolean }[]; replacedBy?: string };
 }
 
 /**
@@ -120,6 +143,8 @@ export interface ChatMessage {
   /** It asked the user something it needs before the work starts (helper chains). */
   asks?: boolean;
   error?: string;
+  /** The user's opinion of this answer. */
+  rating?: "good" | "bad";
   inputTokens?: number;
   outputTokens?: number;
   createdAt: number;
@@ -132,6 +157,14 @@ export interface Conversation {
   messages: ChatMessage[];
   createdAt: number;
   updatedAt: number;
+  /** A job shows on the work board; a chat only with who it is with. Older ones have none. */
+  kind?: "job" | "chat";
+  /** How many messages the user has seen. Older chats have none and count as seen. */
+  seen?: number;
+  /** Taken off the board. */
+  away?: boolean;
+  /** Written while agents were busy with something else; not sent yet. */
+  waiting?: { text: string; pictures?: Picture[] };
 }
 
 /** fact: about the user. style: how they like answers. format: a layout to use again. */
