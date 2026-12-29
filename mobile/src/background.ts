@@ -9,6 +9,7 @@ import { AppState, PermissionsAndroid, Platform } from "react-native";
 import {
   addToInbox,
   excerpt,
+  helperFor,
   leadMinutes,
   missedDue,
   patchRun,
@@ -85,7 +86,10 @@ backgroundAgents?.addListener("onStop", () => tasks.forEach((t) => t.stop()));
 export async function backgroundTask(data?: { routineId?: string; dueAt?: number }): Promise<void> {
   holds++;
   try {
-    if (data?.routineId) {
+    if (data?.routineId?.startsWith("messages:")) {
+      // Loaded here, as it needs this file too.
+      await (await import("./incoming")).lookNow().catch(() => {});
+    } else if (data?.routineId) {
       const state = await readSavedState(storage);
       const routine = state?.routines.find((r) => r.id === data.routineId);
       if (state && routine) await runNow(routine, state, data.dueAt ?? Date.now());
@@ -159,10 +163,11 @@ export async function runNow(routine: Routine, data: RoutineData, dueAt: number)
     if (routine.plan) await (await import("./homeWidgets")).syncHomeWidgets().catch(() => {});
     // And what was changed on the computer, when it's on.
     if (routine.plan) await deviceSync.sync();
+    const found = routine.plan && (await foundInMessages(data, Math.max(before ?? 0, startedAt - (before ? 7 : 1) * 864e5)));
     const report = await runRoutine(routine, data, {
       fetch: streamingFetch,
       runOptions: { tools, local: localRuntime, storage },
-      ...(routine.plan && { plan: { apps: appStore, events: await dayEvents().catch(() => undefined), tools, readyAt: dueAt, since: Math.max(before ?? 0, startedAt - (before ? 7 : 1) * 864e5) } }),
+      ...(routine.plan && { plan: { apps: appStore, events: await dayEvents().catch(() => undefined), tools, ...(found && { found }), readyAt: dueAt, since: Math.max(before ?? 0, startedAt - (before ? 7 : 1) * 864e5) } }),
       signal: controller.signal,
       onStatus: task.status,
     });
@@ -188,16 +193,27 @@ export async function runNow(routine: Routine, data: RoutineData, dueAt: number)
   }
 }
 
+/** When messages are gone through by themselves, a report tells what came of it instead of reading them again. */
+async function foundInMessages(data: RoutineData, since: number) {
+  const { incoming, lookNow } = await import("./incoming");
+  await incoming.ready;
+  if (!incoming.get().prefs.on || !helperFor({}, data)) return undefined;
+  await lookNow(true).catch(() => {});
+  return incoming.get().found.filter((f) => f.at >= since && f.state !== "no").map((f) => ({ title: f.title + (f.state === "waiting" ? ", waiting for your OK on the Today page" : ""), from: f.from }));
+}
+
 /** Hands the schedule to Android, so routines start with the app closed. */
 export async function scheduleRoutines(routines: Routine[], crews: Crew[]): Promise<void> {
   if (!backgroundAgents) return;
   const runs = await readRuns(storage);
+  const looks = await (await import("./incoming")).lookSchedule();
   backgroundAgents.setRoutines(
-    JSON.stringify(
-      routines
+    JSON.stringify([
+      ...looks,
+      ...routines
         .filter((r) => r.enabled && r.days.length > 0)
         .map((r) => ({ id: r.id, name: r.name, minutes: r.minutes, days: r.days, lead: leadMinutes(r, runs[r.id], crews.find((c) => c.id === r.crewId)) })),
-    ),
+    ]),
   );
 }
 

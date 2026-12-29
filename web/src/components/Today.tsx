@@ -83,7 +83,7 @@ export function Today({ app, nav, onOpen }: { app: CrewbitState; nav: Nav; onOpe
       {now.map((l) => <Line key={l.task!.row.id} line={l} many={many} store={store} onOpen={onOpen} />)}
       {extras.map((x) => (
         <div key={x.app + x.table + x.title} className={`today-line${x.done ? " done" : ""}`}>
-          {x.kind === "habit" ? <input type="checkbox" checked={!!x.done} aria-label={`Done: ${x.title}`} onChange={() => void tickHabit(store, x)} /> : <span className="no-tick" />}
+          {x.kind === "habit" || x.kind === "touch" ? <input type="checkbox" checked={!!x.done} aria-label={`Done: ${x.title}`} onChange={() => void tickHabit(store, x)} /> : <span className="no-tick" />}
           <button onClick={() => onOpen(x.app)}>
             <span>{x.title}</span>
             <span className="small sub">{x.sub}</span>

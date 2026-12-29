@@ -70,7 +70,8 @@ object Routines {
     val routine = stored(context).items().find { it.getString("id") == id } ?: return
     prefs(context).edit().putLong(FIRED + id, dueAt).apply()
     HeadlessJsTaskService.acquireWakeLockNow(context)
-    if (!AgentService.start(context, id, dueAt)) {
+    // A look at new messages can wait for the next one.
+    if (!AgentService.start(context, id, dueAt) && !id.startsWith("messages:")) {
       Notifications.ready(context, routine.getString("name"), "Android didn't let this start. Open Crewbit to get your report.", null)
     }
     schedule(context, routine)

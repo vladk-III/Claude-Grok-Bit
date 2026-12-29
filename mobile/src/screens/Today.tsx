@@ -11,6 +11,8 @@ import { Button, Chip, IconButton, Input, Press, Row, styles, useTheme } from ".
 import { canReadPictures, openDump, pickScreenshot } from "../Screen";
 import { DaySettings, DraftCard } from "./DayDraft";
 import { FocusCard, WeekCard } from "./DayTools";
+import { IncomingCard } from "./Incoming";
+import { incoming, lookNow } from "../incoming";
 
 const NONE: DayEvent[] = [];
 const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
@@ -92,6 +94,17 @@ export function Today({ app, nav, onOpen, planning }: { app: CrewbitState; nav: 
     app.newConversation();
     nav.go("chat", { kind: "draft", text, send: true });
   };
+  const checkMessages = async () => {
+    // Its switch and what it may read are in the settings.
+    if (!incoming.get().prefs.on) return nav.go("settings");
+    setAdded("Checking your messages…");
+    try {
+      const found = await lookNow(true, setAdded);
+      setAdded(!found ? "Connect texts, chat apps or email in Settings first." : found.length ? "" : "Nothing new to do in your messages.");
+    } catch (err) {
+      setAdded(err instanceof Error ? err.message : String(err));
+    }
+  };
   const connect = async () => {
     if (await requestCalendar()) return look();
     Alert.alert("The calendar wasn't allowed", "You can change that in the phone's Settings → Apps → Crewbit → Permissions.");
@@ -123,8 +136,10 @@ export function Today({ app, nav, onOpen, planning }: { app: CrewbitState; nav: 
       <Row>
         <Chip label="Brain dump" onPress={openDump} />
         <Chip label="What now?" selected={asking} onPress={() => setAsking(!asking)} />
+        {Platform.OS !== "web" ? <Chip label="Check messages" onPress={() => void checkMessages()} /> : null}
         <Chip label="My week" selected={week} onPress={() => setWeek(!week)} />
       </Row>
+      <IncomingCard />
       <FocusCard app={app} onOpen={onOpen} events={events ?? NONE} asked={asking} onClose={() => setAsking(false)} onSaid={setAdded} />
       {week ? <WeekCard store={store} onClose={() => setWeek(false)} onAsk={askWeek} /> : null}
       {now.length === 0 ? <Text style={{ color: t.muted, paddingVertical: 8 }}>Nothing due today.</Text> : null}
@@ -155,10 +170,11 @@ export function Today({ app, nav, onOpen, planning }: { app: CrewbitState; nav: 
 function Also({ x, store, onOpen }: { x: Extra; store: MiniAppStore; onOpen: (app: string) => void }) {
   const t = useTheme();
   const done = !!x.done;
+  const ticks = x.kind === "habit" || x.kind === "touch";
   return (
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 50 }}>
-      <Press onPress={x.kind === "habit" ? () => void tickHabit(store, x) : undefined} disabled={x.kind !== "habit"} label={x.kind === "habit" ? `${done ? "Untick" : "Tick"} ${x.title}` : x.appName} style={{ width: 40, height: 48, justifyContent: "center" }}>
-        {x.kind === "habit" ? (
+      <Press onPress={ticks ? () => void tickHabit(store, x) : undefined} disabled={!ticks} label={ticks ? `${done ? "Untick" : "Tick"} ${x.title}` : x.appName} style={{ width: 40, height: 48, justifyContent: "center" }}>
+        {ticks ? (
           <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: done ? 0 : 2, borderColor: t.muted, backgroundColor: done ? t.accentFill : "transparent", alignItems: "center", justifyContent: "center" }}>
             {done ? <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700", lineHeight: 18 }}>✓</Text> : null}
           </View>

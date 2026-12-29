@@ -3,6 +3,7 @@
 // any model. Only plain statements about what the user did count; when in doubt, nothing.
 import { buyOf, dueOf, habitsOf } from "./also";
 import { localDate, type AppField, type AppTable, type MiniApp, type Row, type Value } from "./spec";
+import { ledgerOf } from "./ledger";
 import type { MiniAppStore } from "./store";
 import { cap, clearParts, type Added } from "./tasks";
 import { todoOf } from "./todo";
@@ -93,7 +94,7 @@ function spent(did: string, lists: Lists[], day: string): Log[] | null {
   if (!m) return null;
   const money = /[$€£¥₹]\s?\d|\d\s?(?:[$€£¥₹]|dollars?|bucks|euros?|pounds?)|\d+\.\d{2}\b|^ \d+(?= on\b| for\b)/i;
   if (!money.test(m[1])) return [];
-  const places = lists.flatMap(({ app }) => app.tables.flatMap((t) => (t.fields.some((f) => f.type === "money") && t.fields.some((f) => f.type === "text") && !todoOf(t) && !dueOf(t) ? [{ app, t }] : [])));
+  const places = lists.flatMap(({ app }) => app.tables.flatMap((t) => (t.fields.some((f) => f.type === "money") && t.fields.some((f) => f.type === "text") && !todoOf(t) && !dueOf(t) && !ledgerOf(t) ? [{ app, t }] : [])));
   const to = places.find(({ app, t }) => /\b(spend\w*|spent|expens\w*|budget\w*|costs?|money|purchases?)\b/i.test(`${app.name} ${t.name}`)) ?? (places.length === 1 && !/\b(job|client|income|sale)/i.test(`${places[0].app.name} ${places[0].t.name}`) ? places[0] : undefined);
   if (!to) return [];
   const amount = to.t.fields.find((f) => f.type === "money")!;

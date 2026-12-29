@@ -21,6 +21,7 @@ import type { MiniAppStore } from "./store";
 import { clockHere, timeText } from "./widget";
 import { todoOf } from "./todo";
 import { addRow, cap, clearParts, detail, escaped, nameOf, sayValue, spokenTitle, tidy, titleLeft, titleOf } from "./tasks";
+import { peopleOf } from "./people";
 import { dateIn, isAhead, numberIn, planIn, timeIn } from "./when";
 
 export interface TalkQuestion {
@@ -213,7 +214,7 @@ async function addSpoken(app: MiniApp, said: string, deps: TalkDeps): Promise<Ta
 }
 
 /** What someone logs without naming a day is about today; for something ahead, the day is asked. */
-const todayFor = (t: AppTable): Record<string, Value> => Object.fromEntries(t.fields.filter((f) => f.type === "date" && !isAhead(t, f)).map((f) => [f.name, localDate()]));
+const todayFor = (t: AppTable): Record<string, Value> => Object.fromEntries(t.fields.filter((f) => f.type === "date" && !isAhead(t, f) && !peopleOf(t)).map((f) => [f.name, localDate()]));
 /** Lists show the newest first, so the last one goes in first: that keeps their order. */
 async function addRows(app: MiniApp, t: AppTable, all: Record<string, Value>[], store: MiniAppStore): Promise<Row[]> {
   const rows: Row[] = [];

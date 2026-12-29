@@ -236,7 +236,8 @@ test("our own ideas are built from their known design, without the model", async
     const store = new MiniAppStore(memory());
     const r = await run(buildRequest(idea.ask), [], store);
     assert.equal(r.asked.length, 0, idea.name);
-    assert.ok(store.list()[0].widgets.length >= (idea.design.includes("INPUT") ? 1 : 2), idea.name);
+    // A calculator is one thing, and there is nothing to add up about people.
+    assert.ok(store.list()[0].widgets.length >= (idea.design.includes("INPUT") || idea.name === "People" ? 1 : 2), idea.name);
   }
 });
 

@@ -183,7 +183,7 @@ function dateOf(s){ var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||""); return m?new D
 function field(t,name){ return t.fields.filter(function(f){return f.name===name})[0]; }
 function isNum(f){ return f&&(f.type==="number"||f.type==="money"); }
 function num(v,f){ if(v===null||v===undefined||!isFinite(v)) return "–"; var money=f&&f.type==="money"; var s=Math.abs(v).toLocaleString(undefined,money?{minimumFractionDigits:/[¥₩]/.test(app.currency||"")?0:2,maximumFractionDigits:2}:{maximumFractionDigits:2}); return (v<0?"−":"")+(money&&app.currency?app.currency:"")+s; }
-function show(f,v){ if(v===null||v===undefined||v==="") return ""; if(isNum(f)) return num(v,f); if(f.type==="time"){ var c=/^(\d{2}):(\d{2})$/.exec(v); return c?new Date(2024,0,1,+c[1],+c[2]).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):""; } if(f.type==="yesno") return v?cap(f.name):""; if(f.type==="date"){ var d=dateOf(v); if(!d) return ""; if(v===iso(new Date())) return "Today"; return d.toLocaleDateString(undefined,{month:"short",day:"numeric",year:d.getFullYear()===new Date().getFullYear()?undefined:"numeric"}); } return String(v); }
+function show(f,v){ if(v===null||v===undefined||v==="") return ""; if(isNum(f)) return num(v,f); if(f.type==="time"){ var c=/^(\d{2}):(\d{2})$/.exec(v); return c?new Date(2024,0,1,+c[1],+c[2]).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):""; } if(f.type==="yesno") return v?cap(f.name):""; if(f.type==="date"){ var d=dateOf(v); if(!d) return ""; if(v===iso(new Date())) return "Today"; return d.toLocaleDateString(undefined,{month:"short",day:"numeric",year:d.getFullYear()===1904||d.getFullYear()===new Date().getFullYear()?undefined:"numeric"}); } return String(v); }
 /* As in todo.ts: what makes a list one of things to do, and their order. */
 /*turn*/function todoOf(t){ var tick=t.fields.filter(function(f){return f.type==="yesno"})[0], due=t.fields.filter(function(f){return f.type==="date"})[0];
   if(!tick||!due||!(/\b(done|complete\w*|finish\w*|tick\w*|check\w*|handled)\b/.test(tick.name)||/\b(due|deadline|by|when|remind\w*)\b/.test(due.name))) return null;
@@ -199,7 +199,12 @@ function late(o,r){ var v=r[o.due]; return !!o&&!r[o.tick]&&!!v&&v.slice(0,10)<i
 function dayOf(t,r){ var f=t.fields.filter(function(x){return x.type==="date"})[0]; return f?dateOf(r[f.name]):new Date(r.at); }
 function weekStart(d){ var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()-(x.getDay()+6)%7); return x; }
 function during(t,when){ var now=new Date(); return (rows[t.name]||[]).filter(function(r){ if(when==="all") return true; if(when==="late") return late(todoOf(t),r); var d=dayOf(t,r); if(!d) return false; if(when==="today") return iso(d)===iso(now); if(when==="week") return iso(weekStart(d))===iso(weekStart(now)); return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth(); }); }
-function newest(t){ return (rows[t.name]||[]).slice().sort(function(a,b){ var x=dayOf(t,a),y=dayOf(t,b); return (y?+y:0)-(x?+x:0)||b.at-a.at; }); }
+/* As in people.ts: whoever has their birthday next comes first. */
+function birthOf(t){ return t.fields.filter(function(f){return f.type==="date"&&/\b(birthday|birth|born)\b/.test(f.name)})[0]; }
+function untilBirthday(v){ var b=dateOf(v); if(!b) return 999; var n=new Date(), a=new Date(n.getFullYear(),n.getMonth(),n.getDate()), d=new Date(a.getFullYear(),b.getMonth(),b.getDate()); if(d<a) d=new Date(a.getFullYear()+1,b.getMonth(),b.getDate()); return Math.round((d-a)/864e5); }
+function newest(t){ var born=birthOf(t); if(born) return (rows[t.name]||[]).slice().sort(function(a,b){ return untilBirthday(a[born.name])-untilBirthday(b[born.name]); }); return (rows[t.name]||[]).slice().sort(function(a,b){ var x=dayOf(t,a),y=dayOf(t,b); return (y?+y:0)-(x?+x:0)||b.at-a.at; }); }
+function resultOf(t){ return t.fields.filter(function(f){ return f.type==="choice"&&f.options.indexOf("Deposit")>=0&&f.options.indexOf("Withdrawal")>=0; })[0]; }
+function net(list,w){ return Math.round(list.reduce(function(a,r){ return a+(+r[w.field]||0)-(+r[w.less]||0); },0)*100)/100; }
 function measure(list,how,name){ if(how==="count") return list.length; var v=list.map(function(r){return r[name]}).filter(function(x){return typeof x==="number"}); if(!v.length) return how==="sum"?0:null; var s=v.reduce(function(a,b){return a+b},0); return how==="average"?s/v.length:Math.round(s*1e6)/1e6; }
 
 /* As fits() in filter.ts. */
@@ -234,7 +239,7 @@ function filterPanel(t,F,done){
 function inputs(t,row){
   var els={}, box=h("div",{className:"cb-fields"});
   t.fields.forEach(function(f){
-    var v=row?row[f.name]:(f.type==="date"?iso(new Date()):null), el;
+    var v=row?row[f.name]:(f.type==="date"&&!birthOf(t)?iso(new Date()):null), el;
     if(f.type==="choice"){ el=h("select",{className:"cb-in"}); [""].concat(f.options).forEach(function(o){ el.appendChild(h("option",{value:o,text:o||"Choose…"})); }); el.value=v||""; }
     else if(f.type==="long") { el=h("textarea",{className:"cb-in",rows:3}); el.value=v||""; }
     else if(f.type==="yesno") { el=h("input",{type:"checkbox"}); el.checked=!!v; }
@@ -260,13 +265,14 @@ function sheet(t,row){
 
 var make={
   total:function(w){ var t=tableOf(w.table), f=w.field&&field(t,w.field), big=h("div",{className:"cb-big"});
-    updates.push(function(){ var v; if(w.how==="latest"){ var r=newest(t).filter(function(x){return typeof x[w.field]==="number"})[0]; v=r?r[w.field]:null; } else v=measure(during(t,w.when),w.how,w.field); big.textContent=num(v,f); });
+    updates.push(function(){ var v; if(w.how==="latest"){ var r=newest(t).filter(function(x){return typeof x[w.field]==="number"})[0]; v=r?r[w.field]:null; } else if(w.less){ var list=during(t,w.when); if(w.when!=="all") list=list.filter(function(r){ return !/^(Open|Deposit|Withdrawal)$/.test(r[resultOf(t).name]||"Open"); }); v=net(list,w); } else v=measure(during(t,w.when),w.how,w.field); big.textContent=num(v,f); });
     return h("div",{className:"cb-card"},h("div",{className:"cb-label",text:w.title}),big); },
   form:function(w){ var t=tableOf(w.table), f=inputs(t), err=h("div",{className:"cb-err",role:"alert"});
     return h("form",{className:"cb-card",on:{submit:function(e){ e.preventDefault(); err.textContent=""; try{ var v=f.read(); }catch(x){ err.textContent=x.message; return; } ask({op:"add",table:t.name,values:v}).then(function(){ f.clear(); },function(x){ err.textContent=x.message; }); }}},h("h2",{text:w.title}),f.box,err,h("div",{className:"cb-actions"},h("button",{className:"cb-btn main",text:"Add"}))); },
   list:function(w){ var t=tableOf(w.table), max=30, query="", F={}, panel=null, slot=h("div"), found=h("div",{className:"cb-found"});
     var tick=t.fields.filter(function(f){return f.type==="yesno"})[0], name=t.fields.filter(function(f){return f.type==="text"})[0]||t.fields.filter(function(f){return f.type==="choice"||f.type==="long"})[0]||t.fields[0];
     var amount=t.fields.filter(function(f){return isNum(f)&&f!==name}).sort(function(a,b){return (b.type==="money")-(a.type==="money")})[0];
+    var both=app.widgets.filter(function(x){ return x.table===w.table&&x.less; })[0];
     var box=h("div"), search=h("input",{className:"cb-in",type:"search",placeholder:"Search",on:{input:function(){ query=search.value.toLowerCase(); draw(); }}}); search.setAttribute("aria-label","Search "+t.name);
     var by=h("button",{type:"button",className:"cb-btn small",text:"Filter",on:{click:function(){ if(!panel) slot.appendChild(panel=filterPanel(t,F,draw)); else panel.hidden=!panel.hidden; by.setAttribute("aria-expanded",String(!panel.hidden)); }}}); by.setAttribute("aria-expanded","false");
     var clear=h("button",{type:"button",className:"cb-btn small",text:"Clear",on:{click:function(){ F={}; if(panel){ var shut=panel.hidden; panel.remove(); slot.appendChild(panel=filterPanel(t,F,draw)); panel.hidden=shut; } draw(); }}});
@@ -276,9 +282,9 @@ var make={
       if(query) all=all.filter(function(r){ return t.fields.some(function(f){ return show(f,r[f.name]).toLowerCase().indexOf(query)>=0; }); });
       box.textContent=""; if(!all.length) box.appendChild(h("div",{className:"cb-empty",text:set?"Nothing fits the filter.":query?"Nothing found.":"Nothing here yet. Tap Add to start."}));
       all.slice(0,max).forEach(function(r){
-        var done=tick&&r[tick.name], sub=t.fields.filter(function(f){return f!==name&&f!==amount&&f!==tick}).map(function(f){return show(f,r[f.name])}).filter(Boolean).join(" · "), title=show(name,r[name.name])||"(no "+name.name+")";
+        var done=tick&&r[tick.name], sub=t.fields.filter(function(f){return f!==name&&f!==amount&&f!==tick&&!(both&&f.name===both.field)}).map(function(f){ var s=show(f,r[f.name]); return birthOf(t)&&s?(f.type==="choice"&&s==="No"?"":f.type==="date"&&f!==birthOf(t)?cap(f.name)+" "+s.replace(/^(To|Yester)day$/,function(x){return x.toLowerCase()}):s):s; }).filter(Boolean).join(" · "), title=show(name,r[name.name])||"(no "+name.name+")";
         var check=tick&&h("input",{type:"checkbox",checked:!!done,on:{change:function(e){ var v={}; v[tick.name]=e.currentTarget.checked; ask({op:"update",table:t.name,row:r.id,values:v}).catch(function(x){problem(x.message)}); }}}); if(check) check.setAttribute("aria-label",cap(tick.name)+": "+title);
-        box.appendChild(h("div",{className:"cb-item"},check,h("button",{className:"cb-open",on:{click:function(){ sheet(t,r); }}},h("div",{className:"cb-main"},h("div",{className:done?"cb-done":"",text:title}),sub&&h("div",{className:o&&late(o,r)?"cb-sub cb-late":"cb-sub",text:sub})),amount&&h("div",{className:"cb-val",text:show(amount,r[amount.name])}))));
+        box.appendChild(h("div",{className:"cb-item"},check,h("button",{className:"cb-open",on:{click:function(){ sheet(t,r); }}},h("div",{className:"cb-main"},h("div",{className:done?"cb-done":"",text:title}),sub&&h("div",{className:o&&late(o,r)?"cb-sub cb-late":"cb-sub",text:sub})),amount&&h("div",{className:"cb-val",text:both?(r[resultOf(t).name]!=="Open"&&net([r],both)>0?"+":"")+num(net([r],both),amount):show(amount,r[amount.name])}))));
       });
       if(all.length>max) box.appendChild(h("button",{className:"cb-btn small",text:"Show more",on:{click:function(){ max+=50; draw(); }}}));
     }
@@ -296,7 +302,7 @@ var make={
       var start=w.by==="day"?function(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate())}:w.by==="week"?weekStart:function(d){return new Date(d.getFullYear(),d.getMonth(),1)};
       var step=function(d,k){ return w.by==="month"?new Date(d.getFullYear(),d.getMonth()+k,1):new Date(d.getFullYear(),d.getMonth(),d.getDate()+k*(w.by==="week"?7:1)); };
       var cells={}, last=start(new Date()), first=last; list.forEach(function(r){ var d=dayOf(t,r); if(!d) return; d=start(d); if(d>last) last=d; if(d<first) first=d; (cells[iso(d)]=cells[iso(d)]||[]).push(r); });
-      var most=w.by==="day"?30:12, few=w.by==="day"?7:6, pts=[], d=last; while(pts.length<most&&(d>=first||pts.length<few)){ pts.unshift([d,cells[iso(d)]?measure(cells[iso(d)],w.how,w.field):(w.how==="average"?null:0)]); d=step(d,-1); }
+      var most=w.by==="day"?30:12, few=w.by==="day"?7:6, pts=[], d=last; while(pts.length<most&&(d>=first||pts.length<few)){ pts.unshift([d,w.less?net(list.filter(function(r){ var x=dayOf(t,r); return !x||start(x)<=d; }),w):cells[iso(d)]?measure(cells[iso(d)],w.how,w.field):(w.how==="average"?null:0)]); d=step(d,-1); }
       plot(box,pts,f,w); });
     return h("div",{className:"cb-card"},h("h2",{text:w.title}),box); },
   /* The state is kept with the data, as in live.ts, so the home-screen widget and the agents work the same timer. */
@@ -319,7 +325,7 @@ function calc(e,env){ switch(e[0]){ case "n":return e[1]; case "v":return env[e[
 
 /* Change over time: columns for totals, a line for averages. One series, so one colour and no legend. */
 function plot(box,pts,f,w){
-  var W=600,H=140,line=w.how==="average",v=pts.map(function(p){return p[1]}).filter(function(x){return x!==null}); if(!v.length){ box.appendChild(h("div",{className:"cb-empty",text:"Nothing in this period."})); return; }
+  var W=600,H=140,line=w.how==="average"||!!w.less,v=pts.map(function(p){return p[1]}).filter(function(x){return x!==null}); if(!v.length){ box.appendChild(h("div",{className:"cb-empty",text:"Nothing in this period."})); return; }
   var hi=Math.max.apply(null,v), lo=line?Math.min.apply(null,v):Math.min(0,Math.min.apply(null,v)); if(line){ var g=(hi-lo)*0.15||Math.abs(hi)*0.05||1; hi+=g; lo-=g; } if(hi===lo) hi=lo+1;
   var NS="http://www.w3.org/2000/svg"; function s(tag,a){ var el=document.createElementNS(NS,tag); for(var k in a) el.setAttribute(k,a[k]); return el; }
   var px=box.clientWidth||320; W=px; var y=function(x){return H-4-(x-lo)/(hi-lo)*(H-12)}, slot=W/pts.length;

@@ -11,6 +11,7 @@ export interface TextMessage {
 
 interface SmsReaderNative {
   contacts(): Promise<{ name: string; number: string }[]>;
+  birthdays(): Promise<{ name: string; day: string }[]>;
   search(words: string[], senders: string[] | null, sinceMillis: number, limit: number): Promise<TextMessage[]>;
 }
 
@@ -22,6 +23,11 @@ export const smsAvailable = native !== null;
 /** Finds and names senders. Without access to contacts the list is empty and numbers stay numbers. */
 export function readContacts(): Promise<{ name: string; number: string }[]> {
   return native?.contacts() ?? Promise.resolve([]);
+}
+
+/** Birthdays as the contacts have them: 1990-03-14 or --03-14. */
+export function readBirthdays(): Promise<{ name: string; day: string }[]> {
+  return native?.birthdays() ?? Promise.resolve([]);
 }
 
 /** `senders`: number endings or sender names to limit the search to. */

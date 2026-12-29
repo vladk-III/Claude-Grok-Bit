@@ -18,6 +18,8 @@ import { localRuntime, storage, streamingFetch } from "./src/runtime";
 import { accounts, createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
 import { appStore } from "./src/appStore";
 import { deviceSync, SYNC_ROOM } from "./src/deviceSync";
+import { refreshBirthdays } from "./src/birthdays";
+import { lookNow, useIncoming } from "./src/incoming";
 import { useHomeWidgets } from "./src/homeWidgets";
 import { useKeyboardInset } from "./src/keyboard";
 import { closeScreen, ScreenOverlay, useScreen } from "./src/Screen";
@@ -136,9 +138,10 @@ function Main() {
   const appRef = useRef(app);
   appRef.current = app;
   const { loaded, routines, crews, receiveInbox } = app;
+  const { prefs: looks } = useIncoming();
   useEffect(() => {
     if (loaded) void scheduleRoutines(routines, crews);
-  }, [loaded, routines, crews]);
+  }, [loaded, routines, crews, looks]);
   useEffect(() => {
     if (!loaded) return;
     const openTapped = async () => {
@@ -150,7 +153,8 @@ function Main() {
     };
     const onActive = () => {
       void openTapped();
-      void catchUp(appRef.current.routines, appRef.current);
+      void catchUp(appRef.current.routines, appRef.current).then(() => lookNow()).catch(() => {});
+      void refreshBirthdays().catch(() => {});
     };
     onActive();
     setReportListener(() => {

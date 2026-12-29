@@ -330,6 +330,23 @@ icon puts Today on the home screen, where you tick, add and change tasks without
 - **Spreadsheets.** **Make one from a spreadsheet** turns a CSV file into an app with totals, charts and a widget, with
   each column's kind worked out from its values. **Edit** in an app adds entries from another file, without
   doubling what is there, and saves the app as a CSV file. No AI model is involved.
+- **Tasks from your messages.** Turn on **Settings → Tasks from your messages** in the phone app, and Crewbit goes through
+  new texts, chat app messages and email by itself: when you open it, and on Android every hour or every three hours
+  from 8 in the morning, with the app closed. What people ask of you, what you promise, bills and deadlines go on your
+  list with their day and who they came from. You get a notification, and Today shows each one with **Undo**; or choose
+  **Ask me first**. Only an agent on your phone or your own network reads them, never one online, and it can only name
+  tasks, not act on what a message says. Without such an agent only plain requests (*"can you pick up the cake
+  tomorrow?"*) are found, and you decide on each. An iPhone lets apps read email, but no texts or chats.
+- **Birthdays and people to keep in touch with.** *"Sarah's birthday is March 3, 1990"* or *"keep in touch with Ben every
+  month"* starts a list of people. On Android, open it and tap **Add birthdays from my contacts**. You're told a week
+  before a birthday and on the day, and when it's time to catch up with someone; Today and its widget show both. *"I called
+  Ben"* or a tick counts as being in touch, and so do texts and chats while **Tasks from your messages** is on. Ask
+  *"whose birthday is next?"*, *"who should I call?"* or *"when did I last talk to Ben?"*.
+- **Prediction balance.** Add the ready-made app of that name to follow your sports predictions: balance, what you won or
+  lost this month and a chart, also as a home-screen widget. Say *"my prediction balance is 300"*, *"I bet 20 on the
+  Lakers"*, *"Lakers won, paid 45"* or *"the Chiefs lost"*, or share a screenshot of the site to Crewbit to take over its
+  balance. Your agents on the device see it and answer *"how are my predictions doing this month?"* with exact numbers.
+  There is no link to a betting site or account, so it knows what you tell it.
 - **My week** shows what you got done each day, your apps' numbers next to the week before, and what is left
   lying. Your routine's report has the short version on Mondays, and *"review my week"* works in a chat.
 - **From a screenshot.** On Android, take one, tap **Share** and pick **Add to Crewbit**: a box opens over the app you're in.

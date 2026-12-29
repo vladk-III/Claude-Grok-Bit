@@ -1,6 +1,8 @@
 // Apps the user's agents build: tables for the data, and widgets wired to them.
 // Whatever a model comes up with goes through makeApp, which only lets through
 // what works.
+import { ledgerOf } from "./ledger";
+import { peopleOf } from "./people";
 import { todoOf } from "./todo";
 import { newId } from "../ids";
 import { parseFormula, type Formula } from "./formula";
@@ -22,9 +24,10 @@ export type When = "all" | "today" | "week" | "month" | "late";
 export type Widget =
   | { kind: "form"; table: string }
   | { kind: "list"; table: string }
-  | { kind: "total"; table: string; how: How; field?: string; when: When }
+  /** `less`: a field to take away. Over all time that is a balance, else what was won or lost then. */
+  | { kind: "total"; table: string; how: How; field?: string; less?: string; when: When }
   /** `by`: a field, or day/week/month. */
-  | { kind: "chart"; table: string; how: "sum" | "average" | "count"; field?: string; by: string }
+  | { kind: "chart"; table: string; how: "sum" | "average" | "count"; field?: string; /** The balance at the end of each day, week or month. */ less?: string; by: string }
   /** Counts minutes and saves them in a number field. */
   | { kind: "timer"; table: string; field: string }
   | { kind: "calc"; inputs: { name: string; value: number }[]; results: { name: string; formula: string; tree: Formula }[] }
@@ -189,12 +192,14 @@ export function makeApp(draft: AppDraft, base?: MiniApp): { app: MiniApp; proble
         skip(w, `"${clean(w.field, 40)}" isn't a number or money field of "${table.name}"`);
         continue;
       }
-      const what = how === "count" ? {} : { field: field!.name };
+      const less = how === "sum" ? table.fields.find((f) => isNumeric(f) && f !== field && same(f.name, String(w.less ?? "")))?.name : undefined;
+      const what = how === "count" ? {} : { field: field!.name, ...(less && { less }) };
       if (w.kind === "total") {
         widgets.push({ kind: "total", table: table.name, how, ...what, when: (["today", "week", "month", ...(how === "count" ? (["late"] as const) : [])] as const).find((x) => x === w.when) ?? "all" });
       } else {
         const by = TIME.find((x) => x === w.by) ?? table.fields.find((f) => same(f.name, String(w.by ?? "")) && !isNumeric(f) && f.type !== "long" && f.type !== "time")?.name;
-        if (!by) skip(w, `"by" must be day, week, month or a field of "${table.name}"`);
+        if (less && !TIME.some((x) => x === by)) skip(w, "a balance can only be shown by day, week or month");
+        else if (!by) skip(w, `"by" must be day, week, month or a field of "${table.name}"`);
         else widgets.push({ kind: "chart", table: table.name, how: how === "latest" ? "average" : how, ...what, by: fieldOf(table, by)?.type === "date" ? "day" : by });
       }
     } else skip(w, "there is no such kind");
@@ -288,9 +293,11 @@ export function widgetTitle(w: Widget): string {
     case "page":
       return "Custom page";
     case "total":
+      if (w.less) return w.when === "all" ? "Balance" : cap(`won or lost ${WHEN[w.when]}`);
       if (w.how === "count") return `${cap(w.table)} ${WHEN[w.when]}`;
       return cap(`${w.how === "average" ? "average " : w.how === "latest" ? "latest " : ""}${w.field}${w.how === "latest" || (w.how === "average" && w.when === "all") ? "" : ` ${WHEN[w.when]}`}`);
     case "chart":
+      if (w.less) return `Balance by ${w.by}`;
       return cap(`${w.how === "count" ? w.table : `${w.how === "average" ? "average " : ""}${w.field}`} by ${w.by}`);
   }
 }
@@ -299,6 +306,18 @@ export function widgetTitle(w: Widget): string {
 export function possibleWidgets(tables: AppTable[]): Widget[] {
   const out: Widget[] = [];
   for (const { name: table, fields } of tables) {
+    const ledger = ledgerOf({ fields });
+    if (ledger) {
+      const net = { table, how: "sum" as const, field: ledger.back.name, less: ledger.stake.name };
+      out.push({ kind: "total", ...net, when: "all" }, { kind: "total", ...net, when: "month" }, { kind: "total", ...net, when: "week" }, { kind: "total", ...net, when: "today" });
+      out.push({ kind: "chart", ...net, by: "day" }, { kind: "chart", ...net, by: "week" }, { kind: "chart", ...net, by: "month" }, { kind: "chart", table, how: "count", by: ledger.result.name }, { kind: "form", table });
+      continue;
+    }
+    // Nothing to add up about people.
+    if (peopleOf({ fields })) {
+      out.push({ kind: "form", table });
+      continue;
+    }
     const numbers = fields.filter(isNumeric).slice(0, 3);
     const dated = fields.some((f) => f.type === "date");
     const groups = fields.filter((f) => f.type === "choice").slice(0, 2);

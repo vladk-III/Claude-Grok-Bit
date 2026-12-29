@@ -44,7 +44,9 @@ export interface DayPrefs {
   late: { on: boolean; at: string };
   evening: { on: boolean; at: string };
   events: { on: boolean; minutes: number };
-  /** Habits, shopping and unpaid jobs in the day. */
+  /** On the day, and so many days before. */
+  birthdays: { on: boolean; at: string; before: number };
+  /** Birthdays, people, habits, shopping and unpaid jobs in the day. */
   more: boolean;
 }
 export const DAY_PREFS: DayPrefs = {
@@ -54,6 +56,7 @@ export const DAY_PREFS: DayPrefs = {
   late: { on: true, at: "10:00" },
   evening: { on: true, at: "20:00" },
   events: { on: true, minutes: 10 },
+  birthdays: { on: true, at: "09:00", before: 7 },
   more: true,
 };
 

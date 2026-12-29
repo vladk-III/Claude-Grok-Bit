@@ -4,8 +4,10 @@
 // Crewbit closed: no browser or device functions here, and nothing but plain values in and out.
 import { newId } from "../ids";
 import { canFilterBy, condition, conditions, filterFor, fits, SPAN, spansFor, type FieldFilter, type Filter, type Span } from "./filter";
+import { isSettled, ledgerOf, netOf } from "./ledger";
 import { inTurn, isLate, remindersIn, todoOf, withNext, type Reminder } from "./todo";
-import { dayExtras, extraRows, habitsOf, hasExtras } from "./also";
+import { dayExtras, extraRows, habitsOf, hasExtras, hasPeople } from "./also";
+import { byBirthday, inDays, isBirthday, nextBirthday, peopleOf, touched } from "./people";
 import { dayNotices, moveOpen } from "./notices";
 import { dayLines, taskLists, TODAY, type DayEvent, type DayLine, type DayPrefs } from "./today";
 import { isAhead } from "./when";
@@ -192,6 +194,8 @@ const newest = (table: AppTable, rows: Row[]) =>
 function listOrder(t: AppTable, rows: Row[]): Row[] {
   const todo = todoOf(t);
   if (todo) return inTurn(todo, rows);
+  const people = peopleOf(t);
+  if (people) return byBirthday(people, rows, new Date());
   const tick = tickOf(t);
   return newest(t, rows).sort((a, b) => (tick ? Number(!!a[tick.name]) - Number(!!b[tick.name]) : 0));
 }
@@ -201,6 +205,9 @@ export function timeText(v: Value | undefined, h24 = false): string {
   if (!m || h24) return m ? m[0] : "";
   return `${Number(m[1]) % 12 || 12}:${m[2]} ${Number(m[1]) < 12 ? "AM" : "PM"}`;
 }
+
+const num = (v: Value | undefined) => (typeof v === "number" ? v : 0);
+const cents = (x: number) => Math.round(x * 100) / 100;
 
 function total(data: WidgetApp, w: Extract<Widget, { kind: "total" }>, day: Date): number | null {
   const table = data.app.tables.find((t) => t.name === w.table);
@@ -213,10 +220,12 @@ function total(data: WidgetApp, w: Extract<Widget, { kind: "total" }>, day: Date
   if (w.how === "latest") return newest(table, rows).map((r) => r[w.field!]).find((x): x is number => typeof x === "number") ?? null;
   const key = (d: Date) => (w.when === "today" ? localDate(d) : w.when === "week" ? localDate(monday(d)) : localDate(d).slice(0, 7));
   const now = key(day);
-  const some = w.when === "all" ? rows : rows.filter((r) => (([d]) => !!d && key(d) === now)([dayOf(table, r)]));
+  const ledger = w.less && w.when !== "all" ? ledgerOf(table) : null;
+  const some = w.when === "all" ? rows : rows.filter((r) => (!ledger || isSettled(ledger, r)) && (([d]) => !!d && key(d) === now)([dayOf(table, r)]));
   const older = w.when === "all" ? data.older[w.table] : undefined;
   if (w.how === "count") return some.length + (older?.count ?? 0);
   let [sum, n] = older?.sums[w.field!] ?? [0, 0];
+  if (w.less) return cents(sum - (older?.sums[w.less]?.[0] ?? 0) + some.reduce((s, r) => s + num(r[w.field!]) - num(r[w.less!]), 0));
   for (const r of some) {
     const v = r[w.field!];
     if (typeof v === "number") (sum += v), n++;
@@ -252,7 +261,12 @@ export function chartOf(data: WidgetApp, w: Extract<Widget, { kind: "chart" }>, 
       groups.set(key, [...(groups.get(key) ?? []), r]);
     }
     const n = w.by === "day" ? most : Math.min(6, most);
-    bars = Array.from({ length: n }, (_, i) => back(n - 1 - i)).map((d, i) => ({ label: w.by === "day" ? DAYS[d.getDay()] : w.by === "month" ? MONTHS[d.getMonth()] : shortDate(d), n: add(groups.get(localDate(d)) ?? []), ...(i === n - 1 && { on: true }) }));
+    const days = Array.from({ length: n }, (_, i) => back(n - 1 - i));
+    // A balance goes on from what it was before: up to the end of each day.
+    const older = data.older[w.table]?.sums;
+    const before = w.less ? (older?.[w.field!]?.[0] ?? 0) - (older?.[w.less]?.[0] ?? 0) : 0;
+    const until = (d: Date) => cents(rows.reduce((s, r) => s + (localDate(start(dayOf(table, r) ?? new Date(r.at))) <= localDate(d) ? num(r[w.field!]) - num(r[w.less!]) : 0), before));
+    bars = days.map((d, i) => ({ label: w.by === "day" ? DAYS[d.getDay()] : w.by === "month" ? MONTHS[d.getMonth()] : shortDate(d), n: w.less ? until(d) : add(groups.get(localDate(d)) ?? []), ...(i === n - 1 && { on: true }) }));
   } else {
     // What was left out of a very long table would be missing here.
     if (data.older[w.table]?.count) return null;
@@ -302,7 +316,7 @@ export function todayApp(all: WidgetApp[], events?: DayEvent[], now = Date.now()
   const today = localDate(new Date(now));
   const until = localDate(plus(new Date(now), 30));
   const lists = taskLists(all);
-  const others = day?.more ? all.filter((a) => !lists.includes(a) && hasExtras(a.app)) : [];
+  const others = all.filter((a) => !lists.includes(a) && (day?.more ? hasExtras(a.app) : !!day?.birthdays?.on && hasPeople(a.app)));
   const inside = [...lists, ...others].map((a) => ({
     ...a,
     app: { ...a.app, widgets: [] },
@@ -313,7 +327,7 @@ export function todayApp(all: WidgetApp[], events?: DayEvent[], now = Date.now()
       a.app.tables.map((t) => {
         const todo = todoOf(t);
         const soon = (r: Row) => ((day) => !!day && day <= until && (!r[todo!.tick.name] || day >= today))(String(r[todo!.due.name] ?? "").slice(0, 10));
-        return [t.name, todo ? (a.rows[t.name] ?? []).filter(soon).slice(0, 300) : day?.more ? extraRows(a.app, t, a.rows[t.name] ?? [], now) : []];
+        return [t.name, todo ? (a.rows[t.name] ?? []).filter(soon).slice(0, 300) : day?.more || peopleOf(t) ? extraRows(a.app, t, a.rows[t.name] ?? [], now) : []];
       }),
     ),
   }));
@@ -426,15 +440,21 @@ function rowLook(data: WidgetApp, t: AppTable, r: Row, now?: number) {
   const by = (...types: string[]) => t.fields.find((f) => types.includes(f.type));
   const tick = tickOf(t);
   const title = by("text") ?? by("choice", "long") ?? t.fields[0];
+  const people = peopleOf(t);
+  if (people?.birthday) {
+    const b = nextBirthday(people, r, new Date(now ?? Date.now()));
+    return { title: show(data, title, r[title.name]) || "–", sub: [b?.turns && `Turns ${b.turns}`, people.last && r[people.last.name] && `Last talked ${show(data, people.last, r[people.last.name])}`].filter(Boolean).join(" · "), value: b ? (b.days <= 14 ? inDays(b.days) : show(data, people.birthday, b.day)) : "", done: false };
+  }
+  const ledger = ledgerOf(t);
   const amount = t.fields.filter((f) => isNumeric(f) && f !== title).sort((a, b) => Number(b.type === "money") - Number(a.type === "money"))[0];
   return {
     title: show(data, title, r[title.name]) || "–",
     sub: t.fields
-      .filter((f) => f !== title && f !== amount && f !== tick && f.type !== "long")
+      .filter((f) => f !== title && f !== amount && f !== tick && f.type !== "long" && f !== ledger?.back)
       .map((f) => (f.type === "yesno" ? (r[f.name] ? f.name : "") : show(data, f, r[f.name])))
       .filter(Boolean)
       .join(" · "),
-    value: amount ? show(data, amount, r[amount.name]) : "",
+    value: ledger ? `${r[ledger.result.name] !== "Open" && netOf(ledger, [r]) > 0 ? "+" : ""}${formatNumber(netOf(ledger, [r]), data.marks, true, data.app.currency)}` : amount ? show(data, amount, r[amount.name]) : "",
     done: !!(tick && r[tick.name]),
     ...(now && ((todo) => todo && isLate(todo, r, new Date(now)) && { late: true })(todoOf(t))),
   };
@@ -543,6 +563,7 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
       sub: small ? "" : x.sub,
       value: x.value,
       done: !!x.done,
+      ...(x.kind === "touch" && { act: to(x, `touch:${x.row}`), tick: { on: !!x.done, act: to(x, `touch:${x.row}`) } }),
       ...(x.kind === "habit" && { act: to(x, `habit:${x.title}`), tick: { on: !!x.done, act: to(x, `habit:${x.title}`) } }),
     }));
     // What else there is today comes before the next days.
@@ -869,7 +890,7 @@ export function widgetForm(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
     ...(!row && { empty: "Fill in something first." }),
     save: "Save",
     fields: table.fields.map((f): FormField => {
-      const v = row ? row[f.name] : f.type === "date" ? localDate(today) : null;
+      const v = row ? row[f.name] : f.type === "date" && !peopleOf(table) ? localDate(today) : null;
       const base = { name: f.name, label: label(f) };
       if (f.type === "choice") return { ...base, kind: "pick", options: f.options!.map((o) => ({ id: o, text: o })), picked: v ? [String(v)] : [] };
       if (f.type === "yesno") return { ...base, kind: "check", on: !!v };
@@ -959,6 +980,14 @@ export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlac
   }
   if (!table) return edit();
   if (what === "put") return put();
+  // Been in touch, or not after all.
+  if (what === "touch") {
+    const people = peopleOf(table);
+    const row = people?.every && data.rows[table.name].find((r) => r.id === arg);
+    if (!row) return stay();
+    store({ op: "update", table: table.name, row: arg, values: touched(people, row, new Date(now)) });
+    return go();
+  }
   // Done today, or not after all.
   if (what === "habit") {
     const habit = habitsOf(data.app, table);
@@ -1087,7 +1116,7 @@ export function pressWidget(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlac
     return go({ table: t.name });
   }
   function today() {
-    return Object.fromEntries(table.fields.filter((f) => f.type === "date").map((f): [string, Value] => [f.name, localDate(new Date(now))]));
+    return Object.fromEntries(table.fields.filter((f) => f.type === "date" && !isBirthday(f)).map((f): [string, Value] => [f.name, localDate(new Date(now))]));
   }
   /** Stores a new entry; `empty`: where to go when there is nothing in it but today's date. */
   function add(draft: Record<string, Value>, empty: () => ReturnType<typeof go>, to = table) {

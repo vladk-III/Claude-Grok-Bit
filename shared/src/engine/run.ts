@@ -22,6 +22,8 @@ import { NO_RUNTIME, type LocalRuntime } from "./local";
 import { afterEmptyThink, fitTurns, scoutTurn, sharedSourcesSince, type Generate } from "./scout";
 import { appAsk, appToolsFor, appToolTarget, performApp, runAppTool, tableText, type AppAccess } from "../apps/build";
 import type { MiniAppStore } from "../apps/store";
+import { keepLedger } from "../apps/ledger";
+import { keepPerson } from "../people";
 import { logAll, logSaid } from "../apps/log";
 import { draftDay, draftText, planAsked, roughly, type DayDraft } from "../apps/schedule";
 import { addTask, putTask, taskSaid, type Added } from "../apps/tasks";
@@ -931,6 +933,18 @@ async function stepwiseTurn(
       input.onText(text);
       if (answer.app) helping.onApp(answer.app);
       return done();
+    }
+  }
+
+  // "I bet 20 on the Lakers", "Sarah's birthday is March 3": kept by the app, no model needed.
+  if (apps && input.agent.id !== REVIEWER) {
+    const kept = apps.access.ledger ? null : (await keepLedger(newestAsk, apps.access.store).catch(() => null)) ?? (await keepPerson(newestAsk, apps.access.store).catch(() => null));
+    if (kept) {
+      apps.access.ledger = true;
+      if (kept.added) apps.onAdded(kept.added);
+      apps.onApp(kept.app);
+      input.onText(kept.text);
+      return { stopReason: "end_turn", ...usage };
     }
   }
 

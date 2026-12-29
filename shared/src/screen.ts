@@ -6,6 +6,7 @@ import { TODAY } from "./apps/today";
 import type { MiniAppStore } from "./apps/store";
 import { coerce, localDate, type AppField, type AppTable, type MiniApp } from "./apps/spec";
 import { addRow, cap, putTask, titleOf, type Added, type NewEvent } from "./apps/tasks";
+import { balanceOnScreen, cash, ledgerOf, ledgers, setBalance } from "./apps/ledger";
 import { notesOf } from "./apps/keep";
 import { todoOf } from "./apps/todo";
 import { dateIn, isAhead, timeIn } from "./apps/when";
@@ -190,7 +191,18 @@ export async function readScreen(text: string, store: MiniAppStore, o: ScreenOpt
   const out: ScreenFound = { added: [], events: [], already: [], suggest: [] };
   const body = text.replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim().slice(0, TEXT);
   if (!body) return out;
-  if (!o.ask) return { ...out, suggest: likely(body, now, o.dayFirst) };
+  // What the site itself says the balance is: right, whatever was missed before.
+  const shows = o.from ? null : balanceOnScreen(body);
+  const balance = async () => {
+    const [mine] = shows === null ? [] : ledgers(store);
+    const set = mine && (await setBalance(store, mine, shows!, now));
+    if (set) out.added.push(set);
+    else if (mine) out.already.push(`Balance ${cash(mine.app, shows!)}`);
+  };
+  if (!o.ask) {
+    await balance();
+    return { ...out, suggest: likely(body, now, o.dayFirst) };
+  }
   const list = places(store, body);
   const own = o.from === "notes";
   const lines = readLines(await o.ask(own ? RULES_NOTES(list) : rules(list, o.from === "document"), body), list.map((p) => p.tag));
@@ -258,6 +270,15 @@ export async function readScreen(text: string, store: MiniAppStore, o: ScreenOpt
     seen.add(key);
     const date = table.fields.find((f) => f.type === "date");
     if (date && row[date.name] === undefined && !isAhead(table, date)) row[date.name] = today;
+    const ledger = ledgerOf(table);
+    if (ledger) {
+      row[ledger.result.name] ??= "Open";
+      const title = words(String(row[name.name])).join(" ");
+      if ((store.dataOf(app.id).rows[table.name] ?? []).some((r) => r[ledger.result.name] === row[ledger.result.name] && words(String(r[name.name] ?? "")).join(" ") === title && Number(r[ledger.stake.name] ?? 0) === Number(row[ledger.stake.name] ?? 0))) {
+        out.already.push(String(row[name.name]));
+        continue;
+      }
+    }
     // On a shopping list, what is there and not bought yet isn't needed twice.
     const box = table.fields.find((f) => f.type === "yesno");
     if (box && !money && (store.dataOf(app.id).rows[table.name] ?? []).some((r) => !r[box.name] && words(String(r[name.name] ?? "")).join(" ") === words(String(row[name.name])).join(" "))) {
@@ -267,6 +288,7 @@ export async function readScreen(text: string, store: MiniAppStore, o: ScreenOpt
     const made = await addRow(app, table, row, store).catch(() => null);
     if (made) out.added.push({ app: app.id, table: table.name, row: made.id });
   }
+  await balance();
   return out;
 }
 

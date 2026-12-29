@@ -75,7 +75,7 @@ export function DaySettings({ store }: { store: MiniAppStore }) {
       </label>
       {day.to <= day.from && <p className="error small">The day has to end after it begins. Until then, plans use 8 AM to 8 PM.</p>}
       <label>
-        Show habits, shopping and unpaid jobs
+        Show birthdays, people, habits, shopping and unpaid jobs
         <input type="checkbox" checked={day.more} onChange={(e) => keep({ more: e.target.checked })} />
       </label>
       <p className="muted small">Notifications about your day are in the phone app, under the same settings.</p>

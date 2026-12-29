@@ -93,12 +93,24 @@ export function DaySettings({ store, onClose }: { store: MiniAppStore; onClose: 
         {time("Day ends", day.to, (to) => keep({ to }))}
       </View>
       {day.to <= day.from ? <Text style={{ color: t.danger, fontSize: 13 }}>The day has to end after it begins. Until then, plans use 8 AM to 8 PM.</Text> : null}
-      {row("Habits, shopping and unpaid jobs", "Show them in Today and in the daily report", day.more, (more) => keep({ more }))}
+      {row("Birthdays, people, habits, shopping and unpaid jobs", "Show them in Today and in the daily report", day.more, (more) => keep({ more }))}
       {Platform.OS === "web" ? null : (
         <>
           <Text style={{ color: t.muted, fontSize: 13, fontWeight: "600", marginTop: 8 }}>Notifications</Text>
           {row("Morning tasks", "What is due today without a time", day.morning.on, (on) => keep({ morning: { ...day.morning, on } }), time("Morning tasks", day.morning.at, (at) => keep({ morning: { on: true, at } })))}
           {row("Overdue tasks", "What should have been done before today", day.late.on, (on) => keep({ late: { ...day.late, on } }), time("Overdue tasks", day.late.at, (at) => keep({ late: { on: true, at } })))}
+          {row(
+            "Birthdays",
+            "On the day and before it, and when it's time to catch up with someone",
+            day.birthdays.on,
+            (on) => keep({ birthdays: { ...day.birthdays, on } }),
+            <>
+              {time("Birthdays", day.birthdays.at, (at) => keep({ birthdays: { ...day.birthdays, on: true, at } }))}
+              <Row>
+                {([[0, "On the day only"], [1, "1 day before"], [3, "3 days"], [7, "A week"], [14, "2 weeks"]] as const).map(([before, label]) => <Chip key={before} label={label} selected={day.birthdays.before === before} onPress={() => keep({ birthdays: { ...day.birthdays, on: true, before } })} />)}
+              </Row>
+            </>,
+          )}
           {row(
             "Before calendar events",
             "Your calendar app may do this as well",

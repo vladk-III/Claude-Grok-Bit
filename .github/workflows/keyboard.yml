@@ -37,6 +37,13 @@ on:
       - "mobile/src/deviceSync.ts"
       - "mobile/src/screens/DeviceSync.tsx"
       - "mobile/test/sync_check.py"
+      - "shared/src/incoming.ts"
+      - "shared/src/people.ts"
+      - "mobile/src/incoming.ts"
+      - "mobile/src/birthdays.ts"
+      - "mobile/src/screens/Incoming.tsx"
+      - "mobile/modules/sms-reader/**"
+      - "mobile/test/messages_check.py"
       - "mobile/test/sync_device.mts"
       - "mobile/test/phone.py"
       - ".github/workflows/keyboard.yml"
@@ -106,4 +113,5 @@ jobs:
             python3 check/mobile/test/capture_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo capture >> failed.txt
             python3 check/mobile/test/widget_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo widget >> failed.txt
             python3 check/mobile/test/sync_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo sync >> failed.txt
+            python3 check/mobile/test/messages_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo messages >> failed.txt
             ! cat failed.txt

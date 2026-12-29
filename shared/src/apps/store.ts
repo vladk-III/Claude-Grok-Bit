@@ -61,7 +61,7 @@ export class MiniAppStore {
     try {
       const saved = JSON.parse((await this.storage.getItem(DAY_KEY)) || "{}") as Partial<DayPrefs>;
       const merged = { ...DAY_PREFS, ...saved };
-      for (const k of ["morning", "late", "evening", "events"] as const) merged[k] = { ...DAY_PREFS[k], ...saved[k] } as never;
+      for (const k of ["morning", "late", "evening", "events", "birthdays"] as const) merged[k] = { ...DAY_PREFS[k], ...saved[k] } as never;
       this.day = merged;
     } catch {
       /* as it comes */

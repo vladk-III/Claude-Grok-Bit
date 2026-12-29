@@ -3,9 +3,10 @@ import { Directory, File, Paths } from "expo-file-system";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, BackHandler, Platform, ScrollView, Share, Switch, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { addSheet, appFromSheet, toCsv, canTalk, answerPage, appPage, APP_IDEAS, buildRequest, planningFor, readyApp, widgetChoices, widgetTitle, withEdits, withPlanning, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
+import { addSheet, appFromSheet, toCsv, canTalk, answerPage, appPage, APP_IDEAS, buildRequest, peopleOf, planningFor, readyApp, widgetChoices, widgetTitle, withEdits, withPlanning, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
 import { useEntries, type CrewbitState } from "@crewbit/shared/react";
 import { homeWidgets } from "../../modules/home-widgets";
+import { addBirthdays, contactsAvailable } from "../birthdays";
 import type { Nav } from "../nav";
 import { openTalk } from "../Talk";
 import { AppButtons, AppHelpers } from "./AppHelpers";
@@ -179,7 +180,27 @@ function OpenApp({ mini, app, store, nav, adding, onBack }: { mini: MiniApp; app
           </Row>
         </View>
       ) : null}
-      {editing ? <EditApp mini={mini} app={app} store={store} onDone={() => setEditing(false)} onDeleted={onBack} /> : <><AppButtons mini={mini} /><AppFrame key={mini.updatedAt} mini={mini} store={store} adding={adding} onProblem={setProblem} /></>}
+      {editing ? <EditApp mini={mini} app={app} store={store} onDone={() => setEditing(false)} onDeleted={onBack} /> : <><AppButtons mini={mini} />{contactsAvailable && mini.tables.some((x) => peopleOf(x)?.birthday) ? <Contacts /> : null}<AppFrame key={mini.updatedAt} mini={mini} store={store} adding={adding} onProblem={setProblem} /></>}
+    </View>
+  );
+}
+
+/** Above a list of people: the birthdays the phone knows already. */
+function Contacts() {
+  const t = useTheme();
+  const [said, setSaid] = useState("");
+  const add = async () => {
+    try {
+      const got = await addBirthdays();
+      setSaid(!got ? "Android didn't allow the contacts. You can change that in the phone's Settings → Apps → Crewbit → Permissions." : !got.found ? "There are no birthdays in your contacts." : got.added ? `Added ${got.added}. New ones in your contacts follow by themselves.` : "They are all here already.");
+    } catch (err) {
+      setSaid(say(err));
+    }
+  };
+  return (
+    <View style={{ paddingHorizontal: 12, paddingTop: 10, gap: 6, alignItems: "flex-start" }}>
+      <Button title="Add birthdays from my contacts" onPress={() => void add()} />
+      {said ? <Text style={{ color: t.muted, fontSize: 13 }}>{said}</Text> : null}
     </View>
   );
 }

@@ -2,7 +2,9 @@
 // appointments, app entries and notes. What is clear from the words is done here at once; an
 // agent only reads what is left, and nothing is ever lost: what nobody can place becomes a note.
 import { eventSaid, addTask, cap, putTask, taskSaid, type Added } from "./apps/tasks";
+import { keepLedger } from "./apps/ledger";
 import { logAll, logSaid } from "./apps/log";
+import { keepPerson, peopleSaid } from "./people";
 import { noteSaid, putNote } from "./apps/keep";
 import { localDate } from "./apps/spec";
 import type { MiniAppStore } from "./apps/store";
@@ -38,7 +40,7 @@ export function pieces(text: string): string[] {
       }
       const comma = /,\s+(?:and |then )?$/i.test(open);
       const before = open.replace(/(?:,\s+(?:and |then )?|\s+and (?:then |also )?|\s+then )$/i, "");
-      if (before && before !== open && (STARTS.test(part) || (comma && named(part)))) {
+      if (before && before !== open && (STARTS.test(part) || (comma && (named(part) || !!peopleSaid(part))))) {
         out.push(before);
         open = part;
       } else open += part;
@@ -118,6 +120,17 @@ export async function sortOut(text: string, store: MiniAppStore, o: ScreenOption
     const note = noteSaid(piece);
     if (note) {
       rest.push(note);
+      continue;
+    }
+    const person = await keepPerson(piece, store, now);
+    if (person) {
+      if (person.added) out.added.push(person.added);
+      else out.already.push(piece);
+      continue;
+    }
+    const kept = await keepLedger(piece, store, now);
+    if (kept?.added) {
+      out.added.push(kept.added);
       continue;
     }
     const lists = () => store.list().map((app) => ({ app, rows: store.dataOf(app.id).rows }));

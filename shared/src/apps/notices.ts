@@ -3,6 +3,7 @@
 // widget program, so it also goes on with Crewbit closed; plain JavaScript only.
 import { dayExtras } from "./also";
 import { localDate, type Row } from "./spec";
+import { agoText, nameIn, nextBirthday, peopleOf, touchOf, whose } from "./people";
 import { todoOf, type Reminder } from "./todo";
 import { TODAY, type DayEvent, type DayPrefs } from "./today";
 import { timeText, type WidgetApp } from "./widget";
@@ -46,6 +47,20 @@ export function dayNotices(lists: Pick<WidgetApp, "app" | "rows">[], events: Day
       if (left.length || habits.length)
         say({ row: "evening", at: at(start, d, prefs.evening.at), until: at(start, d, "23:59"), title: left.length ? `${some(left.length, "task")} left today` : "Habits left today", text: [names(left.map((t) => t.title)), names(habits)].filter(Boolean).join(" · "), ...(left.length && { buttons: [{ text: "Move to tomorrow", how: "tomorrow" }] }) });
     }
+  }
+  const people = prefs.birthdays?.on ? lists.flatMap(({ app, rows }) => app.tables.flatMap((t) => (([p]) => (p ? (rows[t.name] ?? []).map((r) => ({ p, r, app })) : []))([peopleOf(t)]))) : [];
+  for (let d = 0; people.length && d <= days; d++) {
+    const day = new Date(at(start, d, "12:00"));
+    const when = { at: at(start, d, prefs.birthdays.at), until: at(start, d, prefs.birthdays.at, 600) };
+    for (const { p, r } of people) {
+      const b = nextBirthday(p, r, day);
+      const name = nameIn(p, r);
+      if (b?.days === 0) say({ row: `birthday_${r.id}`, ...when, title: `It’s ${whose(name)} birthday`, text: b.turns ? `Turns ${b.turns} today` : "Send a few words" });
+      else if (b && prefs.birthdays.before > 0 && b.days === prefs.birthdays.before) say({ row: `birthday_${r.id}`, ...when, title: `${whose(name)} birthday is in ${some(b.days, "day")}`, text: b.turns ? `Turns ${b.turns}. Time to think of something` : "Time to think of something" });
+    }
+    // On the day it's time, and then only in the Today list.
+    const due = people.flatMap(({ p, r }) => (([x]) => (x && x.days === 0 ? [{ name: nameIn(p, r), since: x.since }] : []))([p.every ? touchOf(p, r, day) : null]));
+    if (due.length) say({ row: "touch", ...when, title: `Catch up with ${names(due.map((x) => x.name))}`, text: due.length === 1 && due[0].since ? `Last talked ${agoText(due[0].since)}` : "It’s been a while" });
   }
   if (prefs.events.on)
     for (const e of events) {

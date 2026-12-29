@@ -1,6 +1,8 @@
 // The week in numbers, worked out here and not by a model: what got done, what is
 // left lying, money, habits and focus time, from whatever apps the user has.
 import { dueOf, habitsOf } from "./apps/also";
+import { cash, ledgerOf, standing } from "./apps/ledger";
+import { peopleOf } from "./apps/people";
 import { notesOf } from "./apps/keep";
 import { localDate, type MiniApp, type Row } from "./apps/spec";
 import { nameOf } from "./apps/tasks";
@@ -68,7 +70,13 @@ export function weekOf(lists: Lists, now = new Date()): Week {
         if (week.length) fact(app.name, `${week.length} new`);
         continue;
       }
-      if (dueOf(t) || !dayField) continue;
+      if (dueOf(t) || !dayField || peopleOf(t)) continue;
+      const ledger = ledgerOf(t);
+      if (ledger) {
+        const [now, was] = [week, before].map((list) => standing(ledger, list));
+        if (now.won + now.lost) fact(app.name, cash(app, now.profit, true), [`${now.won} won, ${now.lost} lost`, was.won + was.lost && `${cash(app, was.profit, true)} the week before`].filter(Boolean).join(", "));
+        continue;
+      }
       const money = t.fields.find((f) => f.type === "money");
       const minutes = t.fields.find((f) => f.type === "number" && /\b(minutes?|mins|duration)\b/.test(f.name));
       const field = money ?? minutes;

@@ -3,6 +3,8 @@ package expo.modules.smsreader
 import android.Manifest
 import android.content.pm.PackageManager
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Event
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.exception.CodedException
@@ -29,6 +31,25 @@ class SmsReaderModule : Module() {
         context.contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use { c ->
           while (c.moveToNext()) {
             out.add(mapOf("name" to (c.getString(0) ?: continue), "number" to (c.getString(1) ?: continue)))
+          }
+        }
+      }
+      out
+    }
+
+    /** Birthdays in the phone's contacts, as they are written there: 1990-03-14 or --03-14. */
+    AsyncFunction("birthdays") {
+      val out = mutableListOf<Map<String, String>>()
+      if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+        context.contentResolver.query(
+          ContactsContract.Data.CONTENT_URI,
+          arrayOf(ContactsContract.Data.DISPLAY_NAME, Event.START_DATE),
+          "${ContactsContract.Data.MIMETYPE} = ? AND ${Event.TYPE} = ${Event.TYPE_BIRTHDAY}",
+          arrayOf(Event.CONTENT_ITEM_TYPE),
+          null,
+        )?.use { c ->
+          while (c.moveToNext()) {
+            out.add(mapOf("name" to (c.getString(0) ?: continue), "day" to (c.getString(1) ?: continue)))
           }
         }
       }

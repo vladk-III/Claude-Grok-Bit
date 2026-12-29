@@ -20,6 +20,8 @@ export interface PlanDeps {
   since: number;
   /** When the report is for, if that is still to come. */
   readyAt?: number;
+  /** Messages are gone through by themselves already (incoming.ts): what was found there since the last report. */
+  found?: { title: string; from: string }[];
   /** The agent may see what is on the lists. */
   mayRead?: boolean;
 }
@@ -110,7 +112,8 @@ export async function planDay(
   await deps.apps.ready;
   const added: Added[] = [];
   const news: string[] = [];
-  const { messages, sources, failed } = await newMessages(agents, deps, now, onStatus);
+  const { messages, sources, failed } = deps.found ? { messages: [], sources: ["messages"], failed: [] } : await newMessages(agents, deps, now, onStatus);
+  for (const f of deps.found ?? []) news.push(`- ${f.title} (${f.from})`);
   const batches: Message[][] = [];
   let size = Infinity;
   for (const m of messages) {
@@ -150,7 +153,7 @@ export async function planDay(
   // Habits are for the day to come; what else waits is worth a line.
   const also = deps.apps.day.more ? dayExtras(lists, now.getTime()) : [];
   const habits = also.filter((x) => x.kind === "habit" && !x.done);
-  const others = also.filter((x) => x.kind !== "habit").map((x) => `- **${x.title}**${x.value ? `, ${x.value}` : ""}${x.sub ? ` (${x.sub})` : ""}`);
+  const others = also.filter((x) => x.kind !== "habit" && !x.done).map((x) => `- **${x.title}**${x.value ? `, ${x.value}` : ""}${x.sub ? ` (${x.sub})` : ""}`);
   const more = [...(habits.length ? [`- Habits: ${habits.map((x) => flat(x.title, 60) + (x.sub ? ` (${x.sub.toLowerCase()})` : "")).join(", ")}`] : []), ...others];
   const part = (title: string, list: string[]) => (list.length ? `### ${title}\n${list.join("\n")}` : "");
   const of = (group: DayLine["group"]) => lines.filter((l) => l.group === group).map((l) => say(l));

@@ -2,13 +2,14 @@
 // Told by the shape of an app's tables, so it works for apps agents built as well.
 // Runs inside the home-screen widget too, so plain JavaScript only.
 import { todoOf } from "./todo";
+import { agoText, byBirthday, inDays, nameIn, nextBirthday, peopleOf, touchOf, whose } from "./people";
 import { localDate, type AppField, type AppTable, type MiniApp, type Row } from "./spec";
 
 type App = Pick<MiniApp, "id" | "name" | "tables"> & { currency?: string };
 type Lists = { app: App; rows: Record<string, Row[]> };
 
 export interface Extra {
-  kind: "habit" | "buy" | "unpaid";
+  kind: "birthday" | "touch" | "habit" | "buy" | "unpaid";
   app: string;
   appName: string;
   table: string;
@@ -17,7 +18,9 @@ export interface Extra {
   title: string;
   sub: string;
   value: string;
-  /** Habits: done today. The entry's id, to take it back. */
+  /** The person's entry. */
+  row?: string;
+  /** Habits and people: done today. The entry's id, to take it back. */
   done?: string;
 }
 
@@ -42,7 +45,8 @@ export function dueOf(t: AppTable): { paid: AppField; amount: AppField; day?: Ap
   const amount = t.fields.find((f) => f.type === "money");
   return paid && amount && !todoOf(t) ? { paid, amount, day: t.fields.find((f) => f.type === "date") } : null;
 }
-export const hasExtras = (app: App) => app.tables.some((t) => habitsOf(app, t) || buyOf(t) || dueOf(t));
+export const hasExtras = (app: App) => app.tables.some((t) => habitsOf(app, t) || buyOf(t) || dueOf(t) || peopleOf(t));
+export const hasPeople = (app: Pick<MiniApp, "tables">) => app.tables.some((t) => peopleOf(t));
 
 const dayBefore = (day: string, n: number) => localDate(new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)) - n));
 const names = (list: string[]) => (list.length <= 3 ? list.join(", ") : `${list.slice(0, 2).join(", ")} and ${list.length - 2} more`);
@@ -54,6 +58,18 @@ export function dayExtras(lists: Lists[], now: number, money: (n: number, curren
     app.tables.forEach((t, at) => {
       const all = rows[t.name] ?? [];
       const base = { app: app.id, appName: app.name, table: t.name, at };
+      const people = peopleOf(t);
+      if (people) {
+        const day = new Date(now);
+        for (const r of byBirthday(people, all, day)) {
+          const b = nextBirthday(people, r, day);
+          if (b && b.days <= 7) out.push({ ...base, kind: "birthday", row: r.id, title: `${whose(nameIn(people, r))} birthday`, sub: b.turns ? `Turns ${b.turns}` : "", value: inDays(b.days) });
+        }
+        const due = people.every ? all.flatMap((r) => (([x]) => (x && (x.days <= 0 || x.since === 0) ? [{ r, x }] : []))([touchOf(people, r, day)])).sort((a, b) => a.x.days - b.x.days) : [];
+        // A few at a time, or it would be a list of everyone.
+        for (const { r, x } of due.slice(0, 3)) out.push({ ...base, kind: "touch", row: r.id, title: `Catch up with ${nameIn(people, r)}`, sub: x.since ? `Last talked ${agoText(x.since)}` : "", value: "", ...(x.since === 0 && { done: r.id }) });
+        return;
+      }
       const habit = habitsOf(app, t);
       if (habit) {
         for (const option of habit.what.options!) {
@@ -81,12 +97,15 @@ export function dayExtras(lists: Lists[], now: number, money: (n: number, curren
       const days = oldest ? Math.round((Date.parse(today) - Date.parse(oldest)) / 864e5) : 0;
       out.push({ ...base, kind: "unpaid", title: `${open.length} unpaid`, sub: [app.name, days > 0 && `oldest from ${days === 1 ? "yesterday" : `${days} days ago`}`].filter(Boolean).join(" · "), value: money(Math.round(open.reduce((n, r) => n + Number(r[due.amount.name]), 0) * 100) / 100, app.currency ?? "") });
     });
-  const order = { habit: 0, buy: 1, unpaid: 2 };
+  const order = { birthday: 0, touch: 1, habit: 2, buy: 3, unpaid: 4 };
   return out.sort((a, b) => order[a.kind] - order[b.kind]);
 }
 
 /** Only the entries that matter for the above, for the widget with the whole day. */
 export function extraRows(app: App, t: AppTable, rows: Row[], now: number): Row[] {
+  const people = peopleOf(t);
+  // Without the notes, which can be long.
+  if (people) return rows.filter((r) => nextBirthday(people, r, new Date(now)) || touchOf(people, r, new Date(now))).slice(0, 400).map((r) => ({ id: r.id, at: r.at, ...Object.fromEntries(Object.values(people).map((f: AppField) => [f.name, r[f.name]])) }) as Row);
   const habit = habitsOf(app, t);
   if (habit) {
     const from = dayBefore(localDate(new Date(now)), 60);

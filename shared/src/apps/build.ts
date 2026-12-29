@@ -15,6 +15,8 @@ import { calcInputs, calcKey, calcResults, partOf, timerMs, timerRequests, timer
 import { afterEmptyThink, type GenerateRequest } from "../engine/scout";
 import { coerce, describeTable, inOrder, isNumeric, localDate, makeApp, possibleWidgets, widgetTitle, withEdits, type AppDraft, type AppField, type AppTable, type MiniApp, type Row, type Widget } from "./spec";
 import { appMeant, mentions, plainChange, saysNoMore, unnamed, wantsDesign, withoutMention } from "./change";
+import { ledgerOf, standing } from "./ledger";
+import { byBirthday, inDays, isBirthday, nameIn, nextBirthday, NO_YEAR, peopleOf, touchOf } from "./people";
 import { inTurn, isLate, planningFor, todoOf } from "./todo";
 import { dateIn, isAhead, planIn, timeIn } from "./when";
 import type { MiniAppStore } from "./store";
@@ -28,6 +30,8 @@ export const APP_IDEAS: { icon: string; name: string; ask: string; words: RegExp
   { icon: "🏋️", name: "Workout log", ask: "a workout log with exercise, sets, reps, weight and a progress chart", words: /workout|stretch|yoga|gym|exercise|fitness|lift|run|training/, design: "NAME: Workouts\nTABLE workouts: exercise (text); sets (number); reps (number); weight (number); date (date)" },
   { icon: "🛒", name: "Shopping list", ask: "a shopping list app with quantities and things to tick off", words: /shop|grocer|buy|pack/, design: "NAME: Shopping\nTABLE items: item (text); quantity (number); shop (text); bought (yes/no)" },
   { icon: "✅", name: "Task tracker", ask: "a task app with due dates and priorities", words: /task|to-?do|chore|project|homework|assignment/, design: "NAME: Tasks\nTABLE tasks: task (text); due (date); priority (choice: High/Medium/Low); done (yes/no)", ready: "NAME: Task tracker\nTABLE tasks: task (text); due (date); priority (choice: High/Medium/Low); completed (yes/no); time (number); notes (long text)" },
+  { icon: "🎯", name: "Prediction balance", ask: "a sports prediction balance with stakes and results", words: /predict|\bbets?\b|\bbetting\b|wager|sportsbook|parlay|\bodds\b/, design: "NAME: Predictions\nTABLE predictions: prediction (text); stake (money); returned (money); result (choice: Open/Won/Lost/Deposit/Withdrawal); date (date)" },
+  { icon: "🎂", name: "People", ask: "a list of birthdays and people to keep in touch with", words: /birthday|in touch|\bfriends?\b|\bfamily\b/, design: "NAME: People\nTABLE people: name (text); birthday (date); keep in touch (choice: Weekly/Every 2 weeks/Monthly/Every 3 months/Twice a year/No); last talked (date); notes (long text)" },
   { icon: "🎓", name: "Study timer", ask: "a study timer that saves minutes per subject", words: /study|focus|timer|time|hours|practice|pomodoro/, design: "NAME: Study time\nTABLE sessions: subject (text); minutes (number); date (date)" },
   { icon: "🧮", name: "Tip calculator", ask: "a tip calculator that splits the bill", words: /tip|calcul/, design: "NAME: Tip calculator\nINPUT bill = 50\nINPUT tip percent = 15\nINPUT people = 2\nRESULT tip = bill * tip percent / 100\nRESULT total = bill + tip\nRESULT each pays = total / people" },
   { icon: "👥", name: "Client list", ask: "a client list with contact details and a log of jobs with prices", words: /client|customer|contact|business|invoice|job/, design: "NAME: Clients\nTABLE clients: name (text); phone (text); email (text); notes (long text)\nTABLE jobs: client (text); what (text); price (money); date (date); paid (yes/no)" },
@@ -382,6 +386,7 @@ export interface AppAccess {
   /** The same for a draft of the day, and for something written down. */
   planned?: boolean;
   logged?: boolean;
+  ledger?: boolean;
   sorted?: boolean;
 }
 
@@ -585,6 +590,19 @@ export function tableText(t: AppTable, rows: Row[], max: number, now = new Date(
       return `${o} ${n ? fmt(some.reduce((a, r) => a + (Number(r[n.name]) || 0), 0)) : some.length}`;
     });
     lines.push(`this month by ${g.name}${n ? ` (${n.name})` : ""}: ${parts.join(", ")}`);
+  }
+  const people = peopleOf(t);
+  if (people) {
+    const next = byBirthday(people, rows, now).flatMap((r) => (([b]) => (b ? [`${nameIn(people, r)} ${b.day.slice(5)} (${inDays(b.days).toLowerCase()}${b.turns ? `, turns ${b.turns}` : ""})`] : []))([nextBirthday(people, r, now)]));
+    if (next.length) lines.push(`Next birthdays: ${next.slice(0, 6).join(", ")}. A birthday in ${NO_YEAR} means its year isn't known.`);
+    const due = people.every ? rows.filter((r) => (touchOf(people, r, now)?.days ?? 1) <= 0).map((r) => nameIn(people, r)) : [];
+    if (due.length) lines.push(`Time to get in touch with: ${due.slice(0, 8).join(", ")}.`);
+  }
+  const ledger = ledgerOf(t);
+  if (ledger) {
+    const s = standing(ledger, rows);
+    lines.push(`Balance now: ${fmt(s.balance)} (${ledger.back.name} less ${ledger.stake.name}). Won or lost so far: ${fmt(s.profit)}, ${s.won} won and ${s.lost} lost. Open: ${s.open.length}, ${fmt(s.atStake)} at stake.`);
+    lines.push(`To settle one, change its result and put all that came back, stake included, in ${ledger.back.name}. A deposit goes in ${ledger.back.name}, a withdrawal in ${ledger.stake.name}.`);
   }
   if (todo) lines.push(`Not done: ${rows.filter((r) => !r[todo.tick.name]).length}, of those overdue: ${rows.filter((r) => isLate(todo, r, now)).length}`);
   if (rows.length > 0) lines.push(todo ? "Entries, what's due first at the top, done ones last:" : "Entries, newest first:");
@@ -1058,6 +1076,11 @@ const byFit = (widgets: Widget[], request: string) => widgets.map((w) => ({ w, n
 
 /** The first screen: what the user's words point to, or else the most useful parts. */
 function widgetsFor(request: string, tables: AppTable[]): Widget[] {
+  // The balance, this month, and how it went.
+  if (tables.some(ledgerOf)) {
+    const all = possibleWidgets(tables);
+    return inOrder([...all.filter((w) => w.kind === "total").slice(0, 2), ...all.filter((w) => w.kind === "chart").slice(0, 1), ...tables.map((t): Widget => ({ kind: "list", table: t.name }))]);
+  }
   const all = byFit(possibleWidgets(tables), request).map((x) => x.w);
   const some = (kind: Widget["kind"], n: number) => all.filter((w) => w.kind === kind).slice(0, n);
   return inOrder([
@@ -1128,6 +1151,11 @@ export async function readEntry(said: string, whole: AppTable, short: Short): Pr
     const raw = reply.match(new RegExp(`^\\W*${f.name}\\W*:\\s*(.+)$`, "im"))?.[1]?.trim();
     if (plan.values[f.name]) {
       out[f.name] = plan.values[f.name];
+      continue;
+    }
+    if (isBirthday(f)) {
+      const day = dateIn(request, true)?.date;
+      if (day) out[f.name] = /\b(?:19|20)\d{2}\b/.test(request) ? day : `${NO_YEAR}${day.slice(4)}`;
       continue;
     }
     if (f.type === "date") {

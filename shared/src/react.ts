@@ -30,6 +30,7 @@ import { DEFAULT_PROVIDERS, PRESET_AGENTS, dropBuiltInCrews, newId, normalizeAge
 import { addToInbox, progressText, readInbox, removeFromInbox, type Routine } from "./routines";
 import { MiniAppStore, type AppData } from "./apps/store";
 import { dayExtras, habitsOf, type Extra } from "./apps/also";
+import { peopleOf, touched } from "./apps/people";
 import { splitTask } from "./apps/steps";
 import { todoOf } from "./apps/todo";
 import { focusNow, learned, nextUp, type Focus, type NextUp } from "./apps/keep";
@@ -854,9 +855,12 @@ export function useDayExtras(store: MiniAppStore): Extra[] {
 
 /** Ticks a habit off for today, or takes that back. */
 export async function tickHabit(store: MiniAppStore, x: Extra) {
-  if (x.done) return void (await store.handle(x.app, { op: "remove", table: x.table, row: x.done }));
+  if (x.done && x.kind === "habit") return void (await store.handle(x.app, { op: "remove", table: x.table, row: x.done }));
   const app = store.get(x.app);
   const table = app?.tables[x.at];
+  const people = x.kind === "touch" && table ? peopleOf(table) : null;
+  const person = people && store.dataOf(x.app).rows[x.table]?.find((r) => r.id === x.row);
+  if (person) return void (await store.handle(x.app, { op: "update", table: x.table, row: person.id, values: touched(people, person, new Date()) }));
   const habit = app && table && habitsOf(app, table);
   if (habit) await store.handle(x.app, { op: "add", table: x.table, values: { [habit.what.name]: x.title, [habit.day.name]: localDate() } });
 }

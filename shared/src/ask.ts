@@ -4,8 +4,10 @@
 // isn't clearly about something the user keeps, there is no answer and others may try.
 import { agenda } from "./agenda";
 import { notesOf } from "./apps/keep";
+import { cash, ledgerOf, ledgers, standing } from "./apps/ledger";
 import { isNumeric, localDate, type AppField, type AppTable, type MiniApp, type Row } from "./apps/spec";
 import type { MiniAppStore } from "./apps/store";
+import { peopleAsked } from "./people";
 import { nameOf, titleOf } from "./apps/tasks";
 import type { DayEvent } from "./apps/today";
 import { isLate, todoOf } from "./apps/todo";
@@ -214,6 +216,8 @@ function placeFor(ask: Ask, store: MiniAppStore, message: string): Place | null 
       }
       if (ask.unit) field = t.fields.find((f) => isNumeric(f) && ask.unit!.test(f.name.replace(/_/g, " ")));
       if (ask.unit && !field) continue;
+      // Stakes are no spending, and have their own answers.
+      if (ledgerOf(t)) continue;
       if (ask.money) {
         if (!moneyField) continue;
         field = moneyField;
@@ -257,11 +261,40 @@ const ago = (day: string, now: Date) => {
   return n < 2 ? "" : n < 14 ? `${n} days ago` : n < 60 ? `${Math.round(n / 7)} weeks ago` : `${Math.round(n / 30.4)} months ago`;
 };
 
+/** "What's my prediction balance?", "how did my bets do this month?", "what's my win rate?" */
+function balanceAsked(message: string, store: MiniAppStore, now: Date): Answer | null {
+  const text = message.replace(/\s+/g, " ").trim();
+  if (text.length > 140 || !ME.test(text) || /\b(?:should|would|could|might|will|tips?|advice|recommend\w*|build|create|add|widget)\b/i.test(text) || /[.!?] \S/.test(text)) return null;
+  const about = /\b(?:predict\w*|bets?|betting|wagers?|sportsbook|picks)\b/i.test(text);
+  const balance = /\bbalance\b/i.test(text) && !/\b(?:bank|savings|checking|card|credit|work|life)\b/i.test(text);
+  if (!balance && !(about && /^(?:so |and |hey |ok )?(?:how|what|which|show|tell|am i|are|is|do i)\b|\?$/i.test(text))) return null;
+  const all = ledgers(store);
+  const p = all.find((x) => text.toLowerCase().includes(x.app.name.toLowerCase())) ?? all[0];
+  if (!p) return null;
+  const { span } = spanIn(text, now);
+  const s = standing(p.l, p.rows, span?.from, span?.to);
+  const money = (n: number, sign = false) => cash(p.app, n, sign);
+  const games = s.won + s.lost;
+  const record = `${s.won} won, ${s.lost} lost${games ? ` (${Math.round((s.won / games) * 100)}% won)` : ""}`;
+  const now_ = `Balance: ${money(s.balance)}`;
+  const open = s.open.length ? `Open: ${s.open.length}, ${money(s.atStake)} at stake` : "Nothing open";
+  const result = `${s.profit < 0 ? "Lost" : "Won"} ${money(Math.abs(s.profit))} ${span ? span.say : "so far"}`;
+  const from = `From ${p.app.name}`;
+  if (/\b(?:open|riding|at stake|pending|running)\b/i.test(text)) return { head: open, lines: [...s.open.slice(0, 5).map((r) => `${nameOf(p.t, r)}, ${money(Number(r[p.l.stake.name]) || 0)}`), now_, from], app: p.app.id };
+  if (/\b(?:win rate|record|how (?:many|often)|percent\w*)\b/i.test(text)) return { head: `${record}${span ? ` ${span.say}` : ""}`, lines: [result, now_, from], app: p.app.id };
+  if (!balance && (span || /\b(?:won|win|lost|lose|made|make|up|down|profit|doing|do|did|gone|going)\b/i.test(text))) return { head: result, lines: [record, now_, open, from], app: p.app.id };
+  return { head: now_, lines: [open, result, record, from], app: p.app.id };
+}
+
 /** The answer to a question about the user's own entries, or null when it isn't one. */
 export function askData(message: string, store: MiniAppStore, o: { now?: Date; events?: DayEvent[] } = {}): Answer | null {
   const now = o.now ?? new Date();
   const days = agenda(message, store, { now, events: o.events, sayDay });
   if (days) return days;
+  const person = peopleAsked(message, store, now);
+  if (person) return person;
+  const balance = balanceAsked(message, store, now);
+  if (balance) return balance;
   const ask = readAsk(message, now);
   if (!ask) return null;
   if (ask.kind === "last" || ask.kind === "next") return whenIs(ask, store, now, o.events ?? []);
