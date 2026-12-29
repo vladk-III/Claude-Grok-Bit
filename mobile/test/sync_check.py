@@ -21,7 +21,22 @@ def open_computer():
 def tell(command):
     pc.stdin.write(command + "\n")
     pc.stdin.flush()
-    return json.loads(pc.stdout.readline())
+    answer = json.loads(pc.stdout.readline())
+    if "error" in answer or answer.get("state") != "ok":
+        print(f"  the computer, asked to {command}:", json.dumps(answer)[:500], flush=True)
+    return answer
+
+
+def both_sides():
+    """What each has, for finding out why something didn't arrive."""
+    print("  the phone has", json.dumps(rows())[:1500])
+    print("  the computer has", json.dumps(tell("show"))[:2500])
+    files = f"/data/data/{PKG}/files/sync"
+    print("  the phone's notes", shell(f"ls -la {files}; cat {files}/crewbit_3Async.json | sed 's/\"code\":\"[^\"]*\"//'")[:3500])
+    print("  the phone reaches the computer:", shell("echo | nc -w 3 10.0.2.2 50055 && echo yes || echo no").strip())
+    tap(find(text="Settings"))
+    time.sleep(3)
+    screenshot("sync-fail")
 
 
 def there():
@@ -62,7 +77,21 @@ close_app()
 tell("tick Water the plants")
 tell("add Buy oat milk")
 launch()
-wait_for("the computer's changes reach the phone", lambda: any(r["task"] == "Buy oat milk" for r in rows()) and any(r["task"] == "Water the plants" and r.get("doneAt") for r in rows()), 60)
+
+
+def arrived():
+    now = rows()
+    return any(r["task"] == "Buy oat milk" for r in now) and any(r["task"] == "Water the plants" and r.get("doneAt") for r in now)
+
+
+for _ in range(30):
+    if arrived():
+        break
+    time.sleep(2)
+else:
+    both_sides()
+    fail("the computer's changes didn't reach the phone")
+print("OK: the computer's changes reach the phone", flush=True)
 tap(wait_for("the settings again", lambda: find(text="Settings"), 30))
 time.sleep(3)
 screenshot("sync-done")

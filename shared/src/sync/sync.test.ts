@@ -333,6 +333,32 @@ test("a device that lost its data gets it back instead of deleting it everywhere
   }
 });
 
+test("syncing while the apps are still being read doesn't undo what changed elsewhere", async () => {
+  const { web, phone, pc } = await pair();
+  await phone.apps.save(tasks("app_1"));
+  for (const title of ["a", "b"]) await phone.apps.handle("app_1", { op: "add", table: "task", values: { title } });
+  await settle(phone, web);
+  await web.apps.handle("app_1", { op: "add", table: "task", values: { title: "c" } });
+  await settle(web);
+  // The phone's storage answers slowly after a start, with what it had when it was asked.
+  const map = phone.storage.map;
+  const slow = {
+    map,
+    getItem: async (k: string) => {
+      const had = map.get(k) ?? null;
+      if (k === "crewbit:app:app_1") await new Promise((r) => setTimeout(r, 60));
+      return had;
+    },
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+  };
+  const again = device(pc, { storage: slow as unknown as typeof phone.storage });
+  await again.sync.sync();
+  await again.apps.ready;
+  await settle(again, web);
+  for (const d of [web, again]) assert.deepEqual(titles(d, "app_1").sort(), ["a", "b", "c"]);
+});
+
 test("a computer that forgot everything is filled again", async () => {
   const { web, phone, pc } = await pair();
   await phone.apps.save(tasks("app_1"));

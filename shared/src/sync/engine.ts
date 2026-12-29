@@ -11,6 +11,8 @@ import { newCode, sealWith, type RandomBytes, type Seal } from "./seal";
 
 /** Some of what is synced, as this device has it. */
 export interface Source {
+  /** Resolves when what is stored here was read. Before that, everything would look deleted. */
+  ready?: Promise<unknown>;
   takes(part: string): boolean;
   /** What is here. A part is looked at again when what stands beside it is another object. */
   parts(): Map<string, unknown>;
@@ -222,6 +224,7 @@ export class DeviceSync {
   private async rounds() {
     await this.ready;
     if (!this.saved.link || !this.seal) return;
+    await Promise.all(this.sources.map((s) => s.ready));
     const era = this.era;
     // Saying "syncing" each time it only looks would flicker.
     if (this.status.state !== "ok") this.say({ state: "syncing" });
@@ -427,6 +430,7 @@ export function appSource(store: MiniAppStore, fold = false): Source {
   const idOf = (part: string) => part.slice("app:".length);
   const refs = new Map<string, { app: unknown; data: unknown; ref: object }>();
   return {
+    ready: store.ready,
     takes: (part) => part.startsWith("app:"),
     parts: () =>
       new Map(
