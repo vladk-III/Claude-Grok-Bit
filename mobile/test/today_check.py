@@ -120,12 +120,16 @@ wait_for("the evening notification", lambda: "left today" in shell("dumpsys noti
 shell("cmd statusbar expand-notifications")
 time.sleep(3)
 screenshot("evening")
-button = find(text="Move to tomorrow")
-if not button:  # folded up, as there is another one: the clock was moved on, so that one is still there
-    tap(wait_for("the arrow to unfold it", lambda: find(text="Expand"), 10))
-    time.sleep(2)
-    button = find(text="Move to tomorrow")
-tap(button or wait_for("its button", lambda: find(text="Move to tomorrow"), 15))
+# Folded up when there is another one, and sometimes both in one group. (The clock was moved
+# on, and Android counts real time until it takes the one about the event away.)
+for _ in range(3):
+    if find(text="Move to tomorrow"):
+        break
+    arrow = find(text="Expand")
+    if arrow:
+        tap(arrow)
+    time.sleep(3)
+tap(wait_for("its button", lambda: find(text="Move to tomorrow"), 15))
 time.sleep(3)
 shell("cmd statusbar collapse")
 launch()
