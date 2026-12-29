@@ -3,6 +3,7 @@ import { answerPage, appPage, APP_IDEAS, buildRequest, planningFor, readyApp, wi
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../shells/common";
 import { Icon, Glyph } from "./Icon";
+import { Finder } from "./DayTools";
 import { Today } from "./Today";
 
 /** The apps the user's agents built: open, change, keep or delete them. */
@@ -33,7 +34,8 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
 
   return (
     <div className="page">
-      <Today store={app.appStore} onOpen={setOpenId} />
+      <Finder app={app} nav={nav} onOpen={setOpenId} />
+      <Today app={app} nav={nav} onOpen={setOpenId} />
       <div className="page-head">
         <p className="muted">Describe an app and your agents build it, with a place to store its data. Both stay on this device.</p>
       </div>

@@ -2,6 +2,9 @@
 // Models that call tools hand in the whole design. Small on-device models are asked
 // for one short, fixed format at a time (first the tables, then which of the possible
 // widgets), and the app puts it together, so what comes out always works.
+import { findAll, hitText } from "../find";
+import { weekOf, weekText } from "../week";
+import { putNote } from "./keep";
 import { z } from "zod";
 import type { ToolSpec } from "../connectors";
 import { clipMiddle } from "../engine/compact";
@@ -26,6 +29,7 @@ export const APP_IDEAS: { icon: string; name: string; ask: string; words: RegExp
   { icon: "🎓", name: "Study timer", ask: "a study timer that saves minutes per subject", words: /study|focus|timer|time|hours|practice|pomodoro/, design: "NAME: Study time\nTABLE sessions: subject (text); minutes (number); date (date)" },
   { icon: "🧮", name: "Tip calculator", ask: "a tip calculator that splits the bill", words: /tip|calcul/, design: "NAME: Tip calculator\nINPUT bill = 50\nINPUT tip percent = 15\nINPUT people = 2\nRESULT tip = bill * tip percent / 100\nRESULT total = bill + tip\nRESULT each pays = total / people" },
   { icon: "👥", name: "Client list", ask: "a client list with contact details and a log of jobs with prices", words: /client|customer|contact|business|invoice|job/, design: "NAME: Clients\nTABLE clients: name (text); phone (text); email (text); notes (long text)\nTABLE jobs: client (text); what (text); price (money); date (date); paid (yes/no)" },
+  { icon: "📓", name: "Notes", ask: "a notebook for notes and ideas", words: /\bnotebook|\bideas?\b|\bnotes\b/, design: "NAME: Notes\nTABLE notes: title (text); note (long text); date (date)" },
 ];
 
 /** One of them as a finished app, right away and without a model. `taken`: names in use. */
@@ -275,6 +279,24 @@ export const APP_TOOLS: ToolSpec[] = [
     label: (i: { tasks: unknown[] }) => `Added ${i.tasks.length === 1 ? "a task" : `${i.tasks.length} tasks`}`,
   }),
   spec({
+    name: "note_add",
+    description: "Keep something as a note for the user: a fact, an idea, a decision, a text they want to find again. Only what they ask you to keep. For things to do, use task_add.",
+    schema: z.object({ text: z.string().min(1).max(20_000).describe("The first line becomes its title") }),
+    label: () => "Saved a note",
+  }),
+  spec({
+    name: "look_back",
+    description: "Search everything the user has kept in Crewbit: notes, tasks, app entries and, for agents on their own devices, earlier chats and memories. Use it when they ask what they noted, said, decided or did, and before saying you don't know something about them.",
+    schema: z.object({ query: z.string().min(2).max(200).describe("A few words that would be in it") }),
+    label: (i: { query: string }) => `Looked back: ${i.query}`,
+  }),
+  spec({
+    name: "week_review",
+    description: "The user's last seven days in numbers, already worked out: tasks done and left lying, spending, habits, focus time. Use it when they ask how their week went.",
+    schema: z.object({}),
+    label: () => "Looked at the week",
+  }),
+  spec({
     name: "day_plan",
     description:
       "Draft a schedule for the user's day: fits their tasks without a time, and overdue ones, into the free time around their calendar. " +
@@ -329,7 +351,7 @@ export function appToolTarget(name: string, input: unknown, access: AppAccess): 
   if (!app || !t || rows.length === 0) throw new Error("None of those entries are there. Read them with app_data first.");
   return `From ${app.name}:\n${rows.map((r) => `- ${rowText(t, r)}`).join("\n")}`;
 }
-const DATA_TOOLS = ["app_data", "app_add", "app_update", "app_delete", "app_use"];
+const DATA_TOOLS = ["look_back", "week_review", "app_data", "app_add", "app_update", "app_delete", "app_use"];
 
 /** What a run may do with the user's apps. */
 export interface AppAccess {
@@ -345,6 +367,7 @@ export interface AppAccess {
   /** The same for a draft of the day, and for something written down. */
   planned?: boolean;
   logged?: boolean;
+  sorted?: boolean;
 }
 
 const visible = (a: AppAccess, mayRead: boolean) => a.store.list().filter((x) => mayRead || a.chatApps.includes(x.id) || a.built === x.id);
@@ -375,6 +398,18 @@ export async function runAppTool(name: string, input: unknown, access: AppAccess
     if (!mayRead) return `A draft with ${draft.slots.length} tasks shows under your message now; ${draft.left.length} didn't fit. What they are is private. Tell the user they can change the times and tap "Use this plan".`;
     return JSON.stringify({ day: draft.day, draft: draft.slots.map(({ title, time, minutes }) => ({ title, time, minutes })), no_room_for: draft.left, note: 'The user sees the draft under your message. Don\'t repeat it; they can change the times and tap "Use this plan".' });
   }
+  if (name === "note_add") {
+    const got = await putNote(store, (input as { text: string }).text);
+    onAdded?.({ app: got.app, table: got.table, row: got.row });
+    onApp(got.app);
+    return `Saved in ${got.appName}: ${got.title}`;
+  }
+  if (name === "look_back") {
+    const kept = store.kept?.();
+    const hits = findAll((input as { query: string }).query, { store, ...(access.home && kept) }, { max: 12, room: 600 });
+    return hitText(hits, 6000) || "Nothing in Crewbit matches. Try other words, or say it isn't there.";
+  }
+  if (name === "week_review") return weekText(weekOf(store.list().map((a) => ({ app: a, rows: store.dataOf(a.id).rows }))), 12);
   if (name === "task_add") {
     const told: string[] = [];
     for (const task of (input as { tasks: NewTask[] }).tasks) {

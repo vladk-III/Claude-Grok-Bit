@@ -4,9 +4,9 @@
 import * as Picker from "expo-image-picker";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { BackHandler, Pressable, ScrollView, Text, View } from "react-native";
+import { BackHandler, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import { addTask, clockHere, helperDeps, helperFor, putTask, readScreen, timeText, type Added, type Agent, type NewEvent, type RoutineData } from "@crewbit/shared";
+import { addTask, clockHere, helperDeps, helperFor, putTask, readScreen, sortOut, timeText, type Sorted, type Added, type Agent, type NewEvent, type RoutineData } from "@crewbit/shared";
 import { readSavedState, useAdded } from "@crewbit/shared/react";
 import { readPicture } from "../modules/read-picture";
 import { appStore } from "./appStore";
@@ -15,6 +15,8 @@ import { addEvent } from "./dayEvents";
 import { syncHomeWidgets } from "./homeWidgets";
 import { useKeyboardInset } from "./keyboard";
 import { localRuntime, storage, streamingFetch } from "./runtime";
+import { VoiceAsk } from "./components/VoiceAsk";
+import { useVoice } from "./voice";
 import { Appear, Button, Chip, IconButton, Input, Row, useTheme } from "./ui";
 
 export interface Shared {
@@ -36,6 +38,8 @@ export const useScreen = () =>
     },
     () => open,
   );
+/** The box for whatever is on the user's mind, empty. */
+export const openDump = () => set({});
 export const canReadPictures = readPicture !== null;
 /** Lets the user pick a screenshot and opens the box for it. */
 export async function pickScreenshot() {
@@ -73,7 +77,11 @@ const whenOf = (e: NewEvent) => {
 
 function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void }) {
   const t = useTheme();
-  const [status, setStatus] = useState<string | null>("Reading the screenshot");
+  /** Nothing was shared: the user says or types it here. */
+  const own = !shared.uri && !shared.text;
+  const [dump, setDump] = useState("");
+  const [asked, setAsked] = useState(own);
+  const [status, setStatus] = useState<string | null>(own ? null : "Reading the screenshot");
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState("");
   const [added, setAdded] = useState<Added[]>([]);
@@ -84,6 +92,8 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
   const [ask, setAsk] = useState<{ text: string; data: RoutineData; agents: Agent[] } | null>(null);
   const controller = useRef<AbortController | null>(null);
   const rows = useAdded(appStore, added);
+  const voice = useVoice(dump, setDump, setProblem);
+  const listening = voice.state === "listening";
 
   const work = async (text: string, data: RoutineData | null, agent: Agent | null) => {
     setAsk(null);
@@ -91,21 +101,26 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
     setStatus(agent ? `${agent.name} is looking for what matters` : "Looking for what matters");
     const stop = new AbortController();
     controller.current = stop;
-    const task = begin("From a screenshot", () => stop.abort());
+    const task = begin(own ? "Brain dump" : "From a screenshot", () => stop.abort());
     try {
       const deps = agent && data && helperDeps(agent, data, { store: appStore, fetch: streamingFetch, runOptions: { local: localRuntime, storage }, signal: stop.signal, ask: () => Promise.resolve(null), onStatus: (s) => (setStatus(s), task.status(s)) });
-      const found = await readScreen(text, appStore, {
-        ...(deps && { ask: (rules, screen) => deps.generate({ system: rules, messages: [{ role: "user", content: `## Text on the screen\n${screen}${deps.noThink ? "\n/no_think" : ""}` }], maxTokens: 500, temperature: 0.1 }) }),
+      const found: Sorted = await (own ? sortOut : readScreen)(text, appStore, {
+        ...(deps && { ask: (rules, screen) => deps.generate({ system: rules, messages: [{ role: "user", content: `${own ? "## The text" : "## Text on the screen"}\n${screen}${deps.noThink ? "\n/no_think" : ""}` }], maxTokens: 500, temperature: 0.1 }) }),
       });
-      setAdded(found.added);
+      setAdded([...found.added, ...(found.note ? [found.note] : [])]);
       setEvents(found.events);
       setSuggest(found.suggest);
+      if (own) return setNote([found.already.length > 0 && `Already there: ${found.already.join(", ")}.`, !agent && found.note && text.length > 700 && "With an agent on this phone, what's to do in it is found as well."].filter(Boolean).join(" "));
       const nothing = !found.added.length && !found.events.length;
       setNote([found.already.length > 0 && `Already there: ${found.already.join(", ")}.`, nothing && !found.already.length && (agent ? "Nothing in it needs adding, as far as I can tell." : found.suggest.length ? "Tap what you want on your list." : "")].filter(Boolean).join(" "));
       if (!agent && !found.suggest.length) setNote("Type what you want on your list.");
     } catch (err) {
       setProblem(stop.signal.aborted ? "Stopped." : `That didn't work: ${err instanceof Error ? err.message : String(err)}`);
-      setSuggest((await readScreen(text, appStore)).suggest);
+      if (own) {
+        // A long text was kept before the agent began; what is left to say is that it's there.
+        setNote(text.length > 700 ? "Your text is in your notes." : "");
+        if (text.length <= 700) (setAsked(true), setDump(text));
+      } else setSuggest((await readScreen(text, appStore)).suggest);
     } finally {
       controller.current = null;
       setStatus(null);
@@ -118,6 +133,7 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
       await appStore.ready;
       // Brings the widgets and reminders along with what is added here.
       await syncHomeWidgets();
+      if (own) return;
       if (shared.uri && !readPicture) throw new Error("This version of Crewbit can't read pictures.");
       const seen = shared.uri
         ? await readPicture!.read(shared.uri).catch(() => {
@@ -175,14 +191,45 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
     }
   };
 
+  /** The agent on this phone helps if there is one; without it, the words themselves say a lot. */
+  const sort = async () => {
+    const text = dump.trim();
+    if (!text) return;
+    voice.drop();
+    Keyboard.dismiss();
+    setAsked(false);
+    setProblem("");
+    setDump("");
+    const data = await readSavedState(storage);
+    await work(text, data, (data && helperFor({}, data)) || null);
+  };
+
   const quiet = { color: t.muted, fontSize: 13 } as const;
   return (
     <Appear rise={24} style={{ marginHorizontal: 10, flexShrink: 1, borderRadius: 22, paddingVertical: 12, gap: 10, backgroundColor: t.panel, borderWidth: 1, borderColor: t.border }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 18, paddingRight: 8 }}>
-        <Text style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 17 }}>{shared.uri ? "From your screenshot" : "From what you shared"}</Text>
+        <Text style={{ flex: 1, color: t.text, fontWeight: "600", fontSize: 17 }}>{own ? "What's on your mind?" : shared.uri ? "From your screenshot" : "From what you shared"}</Text>
         <IconButton name="close" label="Close" color={t.muted} size={20} onPress={onClose} />
       </View>
-      {status !== null ? (
+      {asked && status === null ? (
+        <View style={{ gap: 10, paddingHorizontal: 14 }}>
+          <Input
+            value={dump}
+            onChangeText={(text) => (voice.typed(text), setDump(text))}
+            multiline
+            autoFocus
+            placeholder={listening ? "Listening…" : "Everything at once: call mom tomorrow, dentist Friday 3pm, out of milk, an idea for the garden…"}
+            accessibilityLabel="What's on your mind"
+            style={{ minHeight: 120, maxHeight: 260, textAlignVertical: "top" }}
+          />
+          <VoiceAsk voice={voice} />
+          {problem ? <Text style={{ color: t.danger }}>{problem}</Text> : null}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Button title="Sort it out" kind="primary" disabled={!dump.trim()} onPress={() => void sort()} />
+            {voice.supported ? <Button title={listening ? "Stop listening" : "Speak"} onPress={() => (listening ? voice.stop() : void voice.start())} /> : null}
+          </View>
+        </View>
+      ) : status !== null ? (
         <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 18, paddingRight: 8, minHeight: 44 }}>
           <Text accessibilityLiveRegion="polite" style={{ flex: 1, color: t.muted }}>{status.replace(/…$/, "")}…</Text>
           {controller.current ? <IconButton name="stop" label="Stop" color={t.muted} size={20} onPress={() => controller.current?.abort()} /> : null}
@@ -224,6 +271,7 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
           {problem ? <Text style={{ color: t.danger }}>{problem}</Text> : null}
           {!ask ? <Input value={typed} onChangeText={setTyped} placeholder="Add something else" accessibilityLabel="Add something else" onSubmitEditing={({ nativeEvent: { text } }) => text.trim() && void add(text)} returnKeyType="done" submitBehavior="submit" /> : null}
           {!ask ? <Button title="Done" onPress={onClose} /> : null}
+          {own && !ask ? <Button title="Something else" onPress={() => (setAdded([]), setEvents([]), setNote(""), setAsked(true))} /> : null}
         </ScrollView>
       )}
     </Appear>

@@ -13,7 +13,10 @@ class HomeWidgetsModule : Module() {
     Name("HomeWidgets")
     Events("onTap")
 
-    OnCreate { HomeWidget.onTap = { sendEvent("onTap") } }
+    OnCreate {
+      HomeWidget.onTap = { sendEvent("onTap") }
+      appContext.reactContext?.let { DumpTile.addShortcut(it) }
+    }
     OnDestroy { HomeWidget.onTap = null }
 
     Function("setApps") { json: String -> if (WidgetStore.setApps(context, json)) HomeWidget.updateAll(context) else Reminders.refresh(context) }

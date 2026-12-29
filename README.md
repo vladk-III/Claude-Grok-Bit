@@ -285,6 +285,18 @@ icon puts Today on the home screen, where you tick, add and change tasks without
   Each has its own switch and time under the settings icon in Today, where you also set when your day begins and ends.
   On Android they come with Crewbit closed, and Android wakes Crewbit as soon as your calendar changes. An iPhone knows
   only what was there when Crewbit last ran, two days ahead, and has no buttons on them.
+- **Brain dump.** Say or type everything at once: *"call mom tomorrow, dentist Friday 3pm, out of milk, an idea for the
+  garden"*. Tasks, appointments and entries go where they belong and the rest is kept as a note, each with **Undo**.
+  Paste long notes from a meeting and an agent on your device finds what you have to do in them; the whole text is kept
+  first, so nothing gets lost. On Android it opens from anywhere: add the **Brain dump** tile to your quick settings, or
+  hold Crewbit's icon.
+- **Notes, and finding anything again.** *"Take a note: the gate code is 4411"*. The search box above Today looks through
+  tasks, notes, app entries, chats and memories on this device. In a chat, *"what did I note about the garden?"* or *"when did I last…?"* looks
+  there too. An online agent only gets that if you allowed it to use your apps.
+- **What now?** picks the one task that matters most and fits before your next appointment. **Start** runs a clock, and
+  Crewbit learns how long such tasks really take you: the next draft of your day uses that instead of a guess.
+- **My week** shows what you got done each day, your apps' numbers next to the week before, and what is left
+  lying. Your routine's report has the short version on Mondays, and *"review my week"* works in a chat.
 - **From a screenshot.** On Android, take one, tap **Share** and pick **Add to Crewbit**: a box opens over the app you're in.
   The text is read on the phone, an agent picks out what matters, and it goes on your task list or into the
   app it fits, such as a receipt into spending or a recipe into shopping. Each entry has **Undo**; appointments go into

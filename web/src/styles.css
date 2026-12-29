@@ -620,3 +620,31 @@ a.btn { text-decoration: none; text-align: center; }
 .app-parts label { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--border); cursor: pointer; }
 .app-parts label > span:nth-child(2) { flex: 1; }
 .app-parts input { width: 20px; height: 20px; accent-color: var(--accent-fill); margin: 0; }
+
+/* Beside the day's list: search, brain dump, what now, my week. */
+.finder { display: block; margin-bottom: 18px; }
+.finder input, .day-card textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+.finder input:focus, .day-card textarea:focus { outline: none; border-color: var(--accent); }
+.day-card textarea { resize: vertical; min-height: 110px; }
+.finder-hits { margin-top: 8px; }
+.finder-hits > p { padding: 4px 14px; }
+.finder-hits button { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 48px; padding: 8px 14px; font: inherit; color: var(--text); text-align: left; background: none; border: 0; border-top: 1px solid var(--border); cursor: pointer; }
+.finder-hits button:first-child { border-top: 0; }
+.finder-hits button:hover { background: var(--panel-2); }
+.finder-hits span { overflow-wrap: anywhere; }
+.day-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.day-card { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 14px; padding: 14px; background: var(--panel-2); border-radius: var(--radius); }
+.day-card p { margin: 0; }
+.day-card .row { display: flex; flex-flow: row wrap; gap: 8px; }
+.day-card .row .btn { flex: 0 1 auto; width: auto; }
+.day-card .btn:not(.primary) { background: var(--panel); }
+.day-card .grow { flex: 1; min-width: 0; }
+.day-card .block { display: block; }
+.focus-time { color: var(--accent); font-size: 1.7rem; font-weight: 600; }
+.week-bars { display: flex; align-items: flex-end; gap: 10px; height: 100px; max-width: 420px; }
+.week-bars > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; }
+.week-bars i { width: 100%; max-width: 26px; background: var(--accent-fill); border-radius: 4px 4px 0 0; }
+.week-bars i.none { background: var(--border); border-radius: 0; }
+.week-fact { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.week-fact.late .block { color: var(--danger); }
+.week-fact .row { flex-wrap: nowrap; }

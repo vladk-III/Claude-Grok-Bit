@@ -64,7 +64,9 @@ test("ticking off what repeats brings it back, the same in the widget and the ap
   // Stored later, and twice: the same single entry.
   await storeOps(store, ops);
   await storeOps(store, ops);
-  assert.deepEqual(store.dataOf(tracker.id).rows.tasks, withOps(given, ops).rows.tasks);
+  // The app also keeps when it was ticked off.
+  assert.equal(store.dataOf(tracker.id).rows.tasks[0].doneAt, NOW.getTime());
+  assert.deepEqual(store.dataOf(tracker.id).rows.tasks.map(({ doneAt: _at, ...r }) => r), withOps(given, ops).rows.tasks);
   await store.handle(tracker.id, { op: "update", table: "tasks", row: weekly.id, values: { completed: false } });
   assert.deepEqual(names(store.dataOf(tracker.id).rows.tasks), ["Water plants"]);
   // One that was changed since stays.

@@ -1,14 +1,25 @@
 import { useState } from "react";
 import { addTask, clockHere, draftDay, timeText, type DayDraft, type DayEvent, type DayLine, type Added, type MiniAppStore } from "@crewbit/shared";
-import { tickHabit, useAdded, useDay, useDayExtras } from "@crewbit/shared/react";
+import { tickHabit, useAdded, useDay, useDayExtras, type CrewbitState } from "@crewbit/shared/react";
+import type { Nav } from "../shells/common";
 import { DaySettings, DraftCard } from "./DayDraft";
+import { Dump, FocusCard, WeekCard } from "./DayTools";
 import { Icon } from "./Icon";
 
 const NONE: DayEvent[] = [];
 const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 /** The day over all lists. */
-export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: string) => void }) {
+export function Today({ app, nav, onOpen }: { app: CrewbitState; nav: Nav; onOpen: (app: string) => void }) {
+  const store = app.appStore;
+  const [tool, setTool] = useState<"dump" | "now" | "week" | null>(null);
+  const pick = (x: typeof tool) => setTool(tool === x ? null : x);
+  const askWeek = () => {
+    const text = "Review my week";
+    if (!app.activeCrew) return nav.go("crews", { kind: "new-crew", draft: text });
+    app.newConversation();
+    nav.go("chat", { kind: "draft", text, send: true });
+  };
   const [text, setText] = useState("");
   const [added, setAdded] = useState("");
   const [settings, setSettings] = useState(false);
@@ -58,6 +69,16 @@ export function Today({ store, onOpen }: { store: MiniAppStore; onOpen: (app: st
         </button>
       </form>
       {added && <p className="muted small" role="status">{added}</p>}
+      <div className="day-tools">
+        {([["dump", "Brain dump"], ["now", "What now?"], ["week", "My week"]] as const).map(([id, name]) => (
+          <button key={id} className={`chip toggle${tool === id ? " on" : ""}`} aria-expanded={tool === id} onClick={() => pick(id)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {tool === "dump" && <Dump app={app} onOpen={onOpen} onClose={() => setTool(null)} />}
+      <FocusCard store={store} asked={tool === "now"} onClose={() => setTool(null)} onSaid={setAdded} />
+      {tool === "week" && <WeekCard store={store} onAsk={askWeek} />}
       {now.length === 0 && <p className="muted">Nothing due today.</p>}
       {now.map((l) => <Line key={l.task!.row.id} line={l} many={many} store={store} onOpen={onOpen} />)}
       {extras.map((x) => (
@@ -102,7 +123,7 @@ function Line({ line: { group, day, time, task }, many, store, onOpen }: { line:
 }
 
 /** Under a message: what the agent put in the user's apps by itself, each with Undo. */
-export function AddedRows({ store, added, onOpen }: { store: MiniAppStore; added: Added[]; onOpen?: (app: string) => void }) {
+export function AddedRows({ store, added, onOpen, by = "Added by the agent" }: { store: MiniAppStore; added: Added[]; onOpen?: (app: string) => void; by?: string }) {
   const rows = useAdded(store, added);
   if (rows.length === 0) return null;
   return (
@@ -111,7 +132,7 @@ export function AddedRows({ store, added, onOpen }: { store: MiniAppStore; added
         <div key={entry.row} className="today-line">
           <button onClick={() => onOpen?.(entry.app)}>
             <span>{title}</span>
-            <span className="small sub">{["Added by the agent", detail].filter(Boolean).join(" · ")}</span>
+            <span className="small sub">{[by, detail].filter(Boolean).join(" · ")}</span>
           </button>
           <button className="btn small-btn undo" aria-label={`Undo: ${title}`} onClick={() => void store.handle(entry.app, { op: "remove", table: entry.table, row: entry.row })}>
             Undo

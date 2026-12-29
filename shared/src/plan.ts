@@ -9,6 +9,7 @@ import { putTask, type Added } from "./apps/tasks";
 import { dayLines, type DayEvent, type DayLine } from "./apps/today";
 import { clockHere, timeText } from "./apps/widget";
 import type { Agent } from "./types";
+import { weekOf, weekText } from "./week";
 
 export interface PlanDeps {
   apps: MiniAppStore;
@@ -154,6 +155,7 @@ export async function planDay(
   const part = (title: string, list: string[]) => (list.length ? `### ${title}\n${list.join("\n")}` : "");
   const of = (group: DayLine["group"]) => lines.filter((l) => l.group === group).map((l) => say(l));
   const today = of("today");
+  const week = weekOf(lists, now);
   const text = [
     `## ${now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}\n${today.length ? today.join("\n") : "Nothing planned for today."}`,
     part("Overdue", of("late")),
@@ -161,6 +163,7 @@ export async function planDay(
     part("Also today", more),
     part("Next days", of("next").slice(0, 8)),
     part("New on your list, from your messages", news),
+    now.getDay() === 1 && !week.empty && `## Last week\n${weekText(week, 3)}`,
     sources.length === 0 && failed.length === 0
       ? "To have tasks found in your email and messages too, connect them in Settings and switch them on for an agent of this routine."
       : [

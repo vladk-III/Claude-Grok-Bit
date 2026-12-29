@@ -8,6 +8,7 @@ import { homeWidgets } from "../../modules/home-widgets";
 import type { Nav } from "../nav";
 import { openTalk } from "../Talk";
 import { AppButtons, AppHelpers } from "./AppHelpers";
+import { Finder } from "./DayTools";
 import { Today } from "./Today";
 import { Button, Chip, Field, Icon, IconButton, Input, Press, Row, styles, useTheme, IconText, Glyph } from "../ui";
 
@@ -49,7 +50,8 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
-      <Today app={app} onOpen={setOpenId} planning={planning} />
+      <Finder app={app} nav={nav} onOpen={setOpenId} />
+      <Today app={app} nav={nav} onOpen={setOpenId} planning={planning} />
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "600", marginTop: 10 }}>Apps</Text>
       <Text style={{ color: t.muted, lineHeight: 20 }}>Describe an app and your agents build it, with a place to store its data. Both stay on this device.</Text>
       <Input value={idea} onChangeText={setIdea} placeholder="An app that…" accessibilityLabel="What should the app do?" onSubmitEditing={buildIdea} returnKeyType="go" />

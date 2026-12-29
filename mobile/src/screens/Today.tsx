@@ -6,15 +6,17 @@ import { homeWidgets } from "../../modules/home-widgets";
 import { requestCalendar } from "../connectors";
 import { dayEvents } from "../dayEvents";
 import { localRuntime, storage, streamingFetch } from "../runtime";
-import { Button, IconButton, Input, Press, styles, useTheme } from "../ui";
-import { canReadPictures, pickScreenshot } from "../Screen";
+import type { Nav } from "../nav";
+import { Button, Chip, IconButton, Input, Press, Row, styles, useTheme } from "../ui";
+import { canReadPictures, openDump, pickScreenshot } from "../Screen";
 import { DaySettings, DraftCard } from "./DayDraft";
+import { FocusCard, WeekCard } from "./DayTools";
 
 const NONE: DayEvent[] = [];
 const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 /** The day over all lists, with the calendar: what the Today widget shows, inside the app. */
-export function Today({ app, onOpen, planning }: { app: CrewbitState; onOpen: (app: string) => void; planning: number }) {
+export function Today({ app, nav, onOpen, planning }: { app: CrewbitState; nav: Nav; onOpen: (app: string) => void; planning: number }) {
   const t = useTheme();
   const store = app.appStore;
   /** Null while the calendar isn't connected. */
@@ -25,6 +27,8 @@ export function Today({ app, onOpen, planning }: { app: CrewbitState; onOpen: (a
   const [settings, setSettings] = useState(false);
   const [draft, setDraft] = useState<DayDraft | null>(null);
   const [drafting, setDrafting] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [week, setWeek] = useState(false);
   const extras = useDayExtras(store);
   const lines = useDay(store, events ?? NONE);
   const look = useCallback(() => void dayEvents().then((e) => setEvents(e ?? null)).catch(() => setEvents(NONE)), []);
@@ -82,6 +86,12 @@ export function Today({ app, onOpen, planning }: { app: CrewbitState; onOpen: (a
     planned.current = planning;
     void store.ready.then(plan);
   }, [planning]);
+  const askWeek = () => {
+    const text = "Review my week";
+    if (!app.activeCrew) return nav.go("crews", { kind: "new-crew", draft: text });
+    app.newConversation();
+    nav.go("chat", { kind: "draft", text, send: true });
+  };
   const connect = async () => {
     if (await requestCalendar()) return look();
     Alert.alert("The calendar wasn't allowed", "You can change that in the phone's Settings → Apps → Crewbit → Permissions.");
@@ -110,6 +120,13 @@ export function Today({ app, onOpen, planning }: { app: CrewbitState; onOpen: (a
       {settings ? <DaySettings store={store} onClose={() => setSettings(false)} /> : null}
       <Input value={text} onChangeText={setText} placeholder="Add a task: call mom tomorrow at 3pm" accessibilityLabel="Add a task" onSubmitEditing={(e) => void add(e.nativeEvent.text)} returnKeyType="done" submitBehavior="submit" style={{ marginVertical: 6 }} />
       {added ? <Text style={{ color: t.muted, fontSize: 13, marginBottom: 4 }}>{added}</Text> : null}
+      <Row>
+        <Chip label="Brain dump" onPress={openDump} />
+        <Chip label="What now?" selected={asking} onPress={() => setAsking(!asking)} />
+        <Chip label="My week" selected={week} onPress={() => setWeek(!week)} />
+      </Row>
+      <FocusCard store={store} events={events ?? NONE} asked={asking} onClose={() => setAsking(false)} onSaid={setAdded} />
+      {week ? <WeekCard store={store} onClose={() => setWeek(false)} onAsk={askWeek} /> : null}
       {now.length === 0 ? <Text style={{ color: t.muted, paddingVertical: 8 }}>Nothing due today.</Text> : null}
       {shown.map((l, i) => <Line key={l.task?.row.id ?? `e${i}`} line={l} many={many} store={store} onOpen={onOpen} />)}
       {now.length > shown.length ? (

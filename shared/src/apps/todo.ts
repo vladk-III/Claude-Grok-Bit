@@ -100,7 +100,9 @@ export function withNext(t: AppTable, rows: Row[], old: Row, row: Row, at: numbe
     const next = nextDue(due, repeat, new Date(at));
     const id = next && chain + next.replace(/-/g, "");
     if (!id || rows.some((r) => r.id === id)) return rows;
-    return [...rows, { ...row, [todo.tick.name]: false, [todo.due.name]: next, id, at }];
+    const fresh: Row = { ...row, [todo.tick.name]: false, [todo.due.name]: next, id, at };
+    delete (fresh as Record<string, Value>).doneAt;
+    return [...rows, fresh];
   }
   // Only the one it made, and only when nobody has touched it.
   const made = rows.find((r) => r.id.startsWith(chain) && r.id !== old.id && !r[todo.tick.name] && dayIn(r[todo.due.name]) > due && t.fields.every((f) => f === todo.due || f === todo.tick || (r[f.name] ?? null) === (row[f.name] ?? null)));

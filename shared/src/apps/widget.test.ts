@@ -109,7 +109,7 @@ test("an entry is added without leaving the widget, and the app stores it once",
   await storeOps(store, w.ops); // the phone closed the app before it could say so
   const saved = store.dataOf(tasks.id).rows.tasks;
   assert.equal(saved.length, 1);
-  const { id: _id, at, ...values } = saved[0];
+  const { id: _id, doneAt: _done, at, ...values } = saved[0];
   assert.deepEqual([at, values], [NOW, { task: "Milk: 2 litres", cost: 12.5, room: "Bath", due: "2026-12-25", done: true }]);
   // What the app hands back isn't changed again by the changes it holds already.
   assert.deepEqual(withOps(widgetApp(tasks, store.dataOf(tasks.id)), w.ops).rows.tasks, saved);
@@ -236,7 +236,7 @@ test("tapping anything, anywhere, at any size: it fits, never breaks, and stores
       assert.equal((await storeOps(real, w.ops)).length, w.ops.length);
       for (const t of app.tables) {
         // The rows it began with have other ids in this store, so compare the ones made in the widget.
-        const made = (list: { id: string }[]) => list.filter((r) => r.id.startsWith("row_") && w.ops.some((o) => o.req.op === "add" && o.req.id === r.id));
+        const made = (list: ({ id: string } & Record<string, unknown>)[]) => list.filter((r) => r.id.startsWith("row_") && w.ops.some((o) => o.req.op === "add" && o.req.id === r.id)).map(({ doneAt: _at, ...r }) => r);
         assert.deepEqual(made(real.dataOf(app.id).rows[t.name] ?? []), made(w.now().rows[t.name]));
       }
     }

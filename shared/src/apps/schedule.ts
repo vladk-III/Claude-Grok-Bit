@@ -1,6 +1,7 @@
 // Drafts a day: an agent says how long each task takes and which part of the day suits it,
 // and this fits them into the free time around the calendar. Works without an agent as well.
 // Nothing is changed until the user accepts the draft.
+import { learned } from "./keep";
 import { openTasks } from "./notices";
 import { localDate, type MiniApp, type Value } from "./spec";
 import type { MiniAppStore } from "./store";
@@ -79,7 +80,7 @@ export function readGuesses(reply: string): Map<number, Guess> {
   return out;
 }
 
-const roughly = (title: string): Guess =>
+export const roughly = (title: string): Guess =>
   /^(call|email|text|reply|message|pay|book|order|ring|write to)\b/i.test(title) ? { minutes: 15 } : /\b(gym|workout|run|clean|laundry)\b/i.test(title) ? { minutes: 60 } : /\b(dinner|cook)\b/i.test(title) ? { minutes: 60, part: "evening" } : {};
 
 export interface DraftOptions {
@@ -138,7 +139,9 @@ export async function draftDay(store: MiniAppStore, o: DraftOptions = {}): Promi
     const n = f && Number(t.row[f.name]);
     return n && n >= 5 ? { minutes: n } : {};
   };
-  const { placed, left } = fit(sorted.map((t, i) => ({ t, ...roughly(t.title), ...o.guess?.(t.title), ...guesses.get(i + 1), ...written(t) })), busy, next ? from : Math.max(from, up(minuteNow + 5)), to);
+  // How long it took before beats any estimate.
+  const past = learned(store);
+  const { placed, left } = fit(sorted.map((t, i) => ({ t, ...roughly(t.title), ...o.guess?.(t.title), ...guesses.get(i + 1), ...past(t.title), ...written(t) })), busy, next ? from : Math.max(from, up(minuteNow + 5)), to);
   return {
     day,
     slots: placed.map(({ task: { t }, at, minutes }) => ({ app: t.app, table: t.table, row: t.row.id, title: t.title, time: clockAt(at), minutes, was: { due: t.due, time: t.time } })),

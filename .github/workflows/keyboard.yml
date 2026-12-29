@@ -25,6 +25,11 @@ on:
       - "mobile/test/tasks_check.py"
       - "mobile/test/today_check.py"
       - "mobile/test/screen_check.py"
+      - "mobile/test/capture_check.py"
+      - "mobile/src/Screen.tsx"
+      - "mobile/src/screens/Today.tsx"
+      - "mobile/src/screens/DayTools.tsx"
+      - "shared/src/capture.ts"
       - "mobile/test/phone.py"
       - ".github/workflows/keyboard.yml"
   workflow_dispatch:
@@ -90,4 +95,5 @@ jobs:
             python3 check/mobile/test/tasks_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
             python3 check/mobile/test/today_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
             python3 check/mobile/test/screen_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
+            python3 check/mobile/test/capture_check.py mobile/android/app/build/outputs/apk/release/app-release.apk
             python3 check/mobile/test/widget_check.py mobile/android/app/build/outputs/apk/release/app-release.apk

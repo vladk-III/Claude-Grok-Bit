@@ -205,7 +205,7 @@ function Main() {
         )}
       </View>
     </SafeAreaView>
-    {screen && <ScreenOverlay key={screen.uri} shared={screen} onClose={closeScreen} />}
+    {screen && <ScreenOverlay key={screen.uri ?? "own"} shared={screen} onClose={closeScreen} />}
     {talk && <TalkOverlay key={talk.n} app={talk.app} run={talk.run} onClose={closeTalk} />}
     </View>
   );

@@ -29,7 +29,10 @@ import { DEFAULT_PROVIDERS, PRESET_AGENTS, dropBuiltInCrews, newId, normalizeAge
 import { addToInbox, progressText, readInbox, removeFromInbox, type Routine } from "./routines";
 import { MiniAppStore, type AppData } from "./apps/store";
 import { dayExtras, habitsOf, type Extra } from "./apps/also";
-import { acceptDraft, clockAt, draftNow, undoDraft, type DayDraft } from "./apps/schedule";
+import { focusNow, learned, nextUp, type Focus, type NextUp } from "./apps/keep";
+import { acceptDraft, clockAt, draftNow, roughly, undoDraft, type DayDraft } from "./apps/schedule";
+import { helperDeps, helperFor } from "./apps/talk";
+import { weekOf, type Week } from "./week";
 import { localDate, type MiniApp } from "./apps/spec";
 import { detail, nameOf, type Added } from "./apps/tasks";
 import { dayLines, type DayEvent, type DayLine } from "./apps/today";
@@ -555,6 +558,7 @@ export function useCrewbit(options: {
             if (data) request.pictures[p.id] = data;
           }
         }
+        appStore.kept = () => ({ chats: stateRef.current.conversations, memories: stateRef.current.memories ?? [], except: convId });
         if (s.runMode === "server") {
           await runOnServer(fetchImpl, s.server, request, onEvent, controller.signal);
         } else {
@@ -640,6 +644,14 @@ export function useCrewbit(options: {
     /** Actions waiting for the user's OK, oldest first. */
     approvals,
     answerApproval,
+    /** Has an agent on the user's own devices read something for the app; null when there is none. */
+    homeReader: (signal: AbortSignal, onStatus?: (text: string) => void) => {
+      const s = stateRef.current;
+      const agent = helperFor({}, s);
+      if (!agent) return null;
+      const deps = helperDeps(agent, s, { store: appStore, fetch: fetchImpl, runOptions: { ...runOptionsRef.current, storage }, signal, ask: () => Promise.resolve(null), onStatus });
+      return { agent, ask: (rules: string, text: string) => deps.generate({ system: rules, messages: [{ role: "user", content: text + (deps.noThink ? "\n/no_think" : "") }], maxTokens: 600, temperature: 0.1 }) };
+    },
     /** Apps the user's agents built, and the store that keeps their data. */
     apps,
     appStore,
@@ -806,6 +818,34 @@ export async function tickHabit(store: MiniAppStore, x: Extra) {
   if (habit) await store.handle(x.app, { op: "add", table: x.table, values: { [habit.what.name]: x.title, [habit.day.name]: localDate() } });
 }
 
+/** What the user is working on, kept up to date while it is on screen. */
+export function useFocus(store: MiniAppStore): { focus: Focus | null; minutes: number } {
+  const [now, setNow] = useState(() => ({ focus: focusNow(store), at: Date.now() }));
+  useEffect(() => {
+    const show = () => setNow({ focus: focusNow(store), at: Date.now() });
+    show();
+    const timer = setInterval(show, 10_000);
+    const stop = store.subscribe(show);
+    return () => (clearInterval(timer), stop());
+  }, [store]);
+  return { focus: now.focus, minutes: now.focus ? Math.max(0, Math.floor((now.at - now.focus.startedAt) / 60_000)) : 0 };
+}
+/** The task to do now. `skip`: those the user passed on. */
+export function useNext(store: MiniAppStore, events: DayEvent[], skip: string[]): NextUp | null {
+  const lines = useDay(store, events);
+  return useMemo(() => {
+    const past = learned(store);
+    return nextUp(lines, (t) => past(t)?.minutes ?? roughly(t).minutes ?? 30, new Date(), skip);
+  }, [lines, store, skip]);
+}
+/** The last seven days in numbers. */
+export function useWeek(store: MiniAppStore): Week {
+  const get = () => weekOf(store.list().map((app) => ({ app, rows: store.dataOf(app.id).rows })));
+  const [week, setWeek] = useState(get);
+  useEffect(() => (setWeek(get()), store.subscribe(() => setWeek(get()))), [store]);
+  return week;
+}
+
 /** A draft of the day, as the user is changing it and as it is in their lists. */
 export function useDraft(store: MiniAppStore, draft: DayDraft) {
   const [, again] = useState(0);
@@ -843,6 +883,6 @@ export function useAdded(store: MiniAppStore, added: Added[]): { entry: Added; t
     const app = store.get(entry.app);
     const table = app?.tables.find((t) => t.name === entry.table);
     const row = table && store.dataOf(entry.app).rows[table.name]?.find((r) => r.id === entry.row);
-    return app && table && row ? [{ entry, title: nameOf(table, row), detail: detail(app, table, row).trim().split("\n").join(" · ") }] : [];
+    return app && table && row ? [{ entry, title: nameOf(table, row), detail: detail(app, table, row).trim().split("\n").filter((x) => !x.toLowerCase().endsWith(`: ${nameOf(table, row).toLowerCase()}`)).join(" · ") }] : [];
   });
 }

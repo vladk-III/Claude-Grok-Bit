@@ -2,6 +2,7 @@
 // device, and checks every entry against the app's tables.
 import { newId } from "../ids";
 import type { KeyValueStorage } from "../react";
+import type { Conversation, Memory } from "../types";
 import { withNext } from "./todo";
 import { DAY_PREFS, type DayEvent, type DayPrefs } from "./today";
 import { coerce, type AppField, type AppHelp, type MiniApp, type Row, type Value } from "./spec";
@@ -72,6 +73,8 @@ export class MiniAppStore {
   homeScreen?: (app: MiniApp) => string;
   /** What the phone's calendar has in the coming days; undefined when Crewbit may not look. Only set in the phone app. */
   events?: () => Promise<DayEvent[] | undefined>;
+  /** Chats and memories on this device, to search in. Only set while the app is open. */
+  kept?: () => { chats: Conversation[]; memories: Memory[]; except?: string };
   day: DayPrefs = DAY_PREFS;
   async setDay(day: DayPrefs) {
     await this.ready;
@@ -221,6 +224,10 @@ export class MiniAppStore {
     }
     if (req.op !== "update") throw new Error("Unknown request.");
     const row = { ...old, ...this.check(table.fields, values, false) } as Row;
+    // When it was ticked off, for looking back. Field names are lower case, so it can't be one of them.
+    const box = table.fields.find((f) => f.type === "yesno" && !!old[f.name] !== !!row[f.name]);
+    if (box && row[box.name]) row.doneAt = Number.isFinite(req.at) ? req.at! : Date.now();
+    else if (box) delete (row as Record<string, Value>).doneAt;
     await put(withNext(table, rows.map((r) => (r === old ? row : r)), old, row, Number.isFinite(req.at) ? req.at! : Date.now()));
     return row;
   }

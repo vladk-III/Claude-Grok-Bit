@@ -68,6 +68,17 @@
       android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize"
       android:windowSoftInputMode="adjustResize"
       android:theme="@style/CrewbitTalk" />
+    <!-- A tile in the quick settings: swipe down anywhere and say what's on your mind. -->
+    <service
+      android:name=".DumpTile"
+      android:exported="true"
+      android:icon="@drawable/crewbit_icon_mic"
+      android:label="@string/crewbit_dump_name"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
     <!-- In the phone's share list, for screenshots and text. -->
     <activity
       android:name=".ScreenActivity"
