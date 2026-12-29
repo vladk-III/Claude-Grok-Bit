@@ -47,7 +47,13 @@ close_app()
 save({"crewbit:apps": [APP], "crewbit:app:app_widget": {"rows": {"items": ROWS}, "kept": {}}})
 launch()
 tap(wait_for("the apps button", lambda: find(text="Your apps"), 60))
-tap(wait_for("the app in the list", lambda: find(text="Open Shopping"), 30))
+wait_for("the list of apps", lambda: find(text="Build"), 30)
+for _ in range(8):  # below the day, which is long when there are events
+    if find(text="Open Shopping"):
+        break
+    shell("input swipe 500 1700 500 1100 500")
+    time.sleep(1)
+tap(wait_for("the app in the list", lambda: find(text="Open Shopping"), 10))
 pin()
 shell("input keyevent KEYCODE_HOME")
 wait_for("the widget with today's total", lambda: find(text="Shopping") and find(text="$7.50"), 30)

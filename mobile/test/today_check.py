@@ -136,7 +136,4 @@ launch()
 tomorrow = str(today + datetime.timedelta(days=1))
 wait_for("it is on tomorrow's list", lambda: any(t[1] == tomorrow and not t[2] for t in tasks()), 60)
 shell("service call alarm 3 s16 UTC; settings put global auto_time 1")
-# The checks after this one look for things further down in the app.
-shell("content delete --uri content://com.android.calendar/events")
-print("  events left:", shell("content query --uri content://com.android.calendar/events --projection title --where deleted=0").strip())
 print("PASS")
