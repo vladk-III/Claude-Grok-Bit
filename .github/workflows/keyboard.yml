@@ -30,6 +30,7 @@ on:
       - "mobile/src/screens/Today.tsx"
       - "mobile/src/screens/DayTools.tsx"
       - "shared/src/capture.ts"
+      - "shared/src/screen.ts"
       - "mobile/test/phone.py"
       - ".github/workflows/keyboard.yml"
   workflow_dispatch:

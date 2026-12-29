@@ -47,6 +47,25 @@ export function pieces(text: string): string[] {
   return out.map((p) => p.replace(FILLER, "").replace(/[\s,;]+$/, "").trim()).filter((p) => /[\p{L}\p{N}]{2}/u.test(p));
 }
 
+/** Over already, or only an idea: nothing to do, whoever reads it. */
+const OVER = /^(?:just |already |finally )*(?:paid|spent|bought|had|went|did|saw|met|was|were|ran|got|sent|told|made|took|gave|found|came|left|(?!need|feed|speed|seed|embed)\w{2,}ed)\b(?! to\b)/i;
+const IDEA = /^(?:(?:an? )?idea\b|maybe\b|perhaps\b|what if\b|i wonder\b|wouldn'?t it\b|could\b|might\b|(?:i )?(?:had|have) (?:a|an|this) (?:thought|idea)\b)/i;
+/** Tells how things are, instead of what to do. */
+const TELLS = /^(?!i\b|we\b|remind\b|don't\b)[^,]{1,40}? (?:will|is|are|was|were|has|had|wants|wanted|says|said|showed|thinks|thought|found|liked|likes)\b/i;
+
+const DUTY = /\bI(?:'ll| will| need to| have to| must|'ve got to| have got to| promised to| agreed to| offered to| should|'m going to| am going to|'m supposed to| am supposed to) (?!not\b|never\b|be\b|think\b|see\b|say\b|have\b|know\b)(.+)$/;
+/** What the user says they have to do, in a longer text: "I promised to send Priya the list by Wednesday and to book a room". */
+export function duties(text: string): string[] {
+  return text.split(/\n+|(?<=[\p{L}\p{N})][.!?;])\s+/u).flatMap((raw) => {
+    const s = raw.trim().replace(/^[-*•–]\s*/, "").replace(/[.;]+$/, "");
+    const m = !s.endsWith("?") && !/\b(?:if|when|unless) I\b/i.test(s) && s.match(DUTY);
+    if (!m || s.length > 220) return [];
+    // "I need to prepare that": what "that" is stands before it.
+    if (/^\w+ (?:it|that|this|them|these|those)\b/i.test(m[1])) return [s];
+    return m[1].split(new RegExp(`,? and (?:to |I(?:'ll| will| need to| have to) )?(?=(?:${DO})\\b)`, "i")).map((x) => x.trim()).filter((x) => x.length > 3);
+  });
+}
+
 export interface Sorted extends ScreenFound {
   /** Kept as a note: the whole text, or what couldn't be placed. */
   note?: Added;
@@ -68,20 +87,37 @@ export async function sortOut(text: string, store: MiniAppStore, o: ScreenOption
     out.note = await putNote(store, what, now);
   };
 
-  if (body.length > TEXT) {
+  const known: string[] = [];
+  const add = async (what: string) => {
+    const got = await addTask(store, what.replace(/^(?:(?:i|we) )?(?:really |still )?(?:need|have|got|gotta|must)(?: to)? (?=\p{L}+ \p{L})/iu, ""), true);
+    if (!got) return;
+    known.push(got.title);
+    if (got.already) out.already.push(got.title);
+    else out.added.push({ app: got.app, table: got.table, row: got.row });
+  };
+
+  // Whole sentences that tell something: minutes or a report, and not a list of things.
+  const tells = pieces(body).filter((p) => p.split(" ").length >= 7 && !VERB.test(p) && !DUTY.test(p));
+  if (body.length > TEXT || tells.length >= 4) {
     // First of all it's safe; what an agent makes of it comes on top.
     await keep(body);
+    for (const what of duties(body).slice(0, 10)) await add(what);
     if (!o.ask) return out;
+    // A title is no task.
+    const title = body.split("\n")[0];
+    if (body.includes("\n") && title.length < 90 && !/[.!?;]$/.test(title) && !VERB.test(title) && !/^\W*(?:[-*•–]|\d+[.)]) /.test(title)) known.push(title);
     const parts: string[] = [];
     for (const line of body.split("\n").flatMap((l) => l.match(/[\s\S]{1,3000}(?:\s|$)|[\s\S]{1,3000}/g) ?? [])) {
       if (!parts.length || parts[parts.length - 1].length + line.length > PART) parts.push(line);
       else parts[parts.length - 1] += `\n${line}`;
     }
-    for (const part of parts.slice(0, PARTS)) take(await readScreen(part, store, { ...o, from: "notes" }));
+    for (const part of parts.slice(0, PARTS)) take(await readScreen(part, store, { ...o, from: "notes", known }));
     return out;
   }
 
   const rest: string[] = [];
+  /** Where an agent would only make something up. */
+  const plain: string[] = [];
   for (const piece of pieces(body)) {
     const note = noteSaid(piece);
     if (note) {
@@ -91,9 +127,14 @@ export async function sortOut(text: string, store: MiniAppStore, o: ScreenOption
     const lists = () => store.list().map((app) => ({ app, rows: store.dataOf(app.id).rows }));
     const buy = piece.match(/^(?:buy|get|pick up|we need|i need|need)(?: some| more)? (.+)$/i);
     const logs = logSaid(piece, lists(), now);
+    if (!logs.length && OVER.test(piece)) logs.push(...logSaid(`I ${piece}`, lists(), now));
     if (!logs.length && buy) logs.push(...logSaid(`I need to buy ${buy[1]}`, lists(), now));
     if (logs.length) {
       out.added.push(...(await logAll(store, logs)));
+      continue;
+    }
+    if (OVER.test(piece) || IDEA.test(piece)) {
+      plain.push(piece);
       continue;
     }
     const event = eventSaid(piece, now);
@@ -103,20 +144,20 @@ export async function sortOut(text: string, store: MiniAppStore, o: ScreenOption
       out.events.push(set);
       continue;
     }
-    if (VERB.test(piece) || taskSaid(piece, now) || /^(?:i|we)(?:'ve got| have| need| must| gotta|'ve)(?: to)? (?:to )?\p{L}/iu.test(piece) || (piece.length < 80 && dateIn(piece, true, now) && !/^(?:i|we|he|she|they|it|there)\b/i.test(piece))) {
-      const got = await addTask(store, piece, true);
-      if (got?.already) out.already.push(got.title);
-      else if (got) out.added.push({ app: got.app, table: got.table, row: got.row });
+    if (VERB.test(piece) || taskSaid(piece, now) || /^(?:i|we)(?:'ve got| have| need| must| gotta|'ve)(?: to)? (?:to )?\p{L}/iu.test(piece) || /^(?:need|have|got) to \p{L}/iu.test(piece) || (piece.length < 80 && dateIn(piece, true, now) && !TELLS.test(piece) && !/^(?:i|we|he|she|they|it|there)\b/i.test(piece))) {
+      await add(piece);
       continue;
     }
     rest.push(piece);
   }
-  if (!rest.length) return out;
+  if (!rest.length && !plain.length) return out;
   const left = rest.join("\n");
   let placed = 0;
   // A few words are a note; more than that, an agent may see what is in it.
-  if (o.ask && left.length > 25) placed = take(await readScreen(left, store, { ...o, from: "notes" }).catch(() => ({ added: [], events: [], already: [], suggest: [] })));
-  if (placed < rest.length) await keep(left);
+  if (o.ask && left.length > 25) placed = take(await readScreen(left, store, { ...o, from: "notes", known }).catch(() => ({ added: [], events: [], already: [], suggest: [] })));
+  // What was placed isn't kept twice; when in doubt it is.
+  const kept = [...plain, ...(placed < rest.length ? rest : [])];
+  if (kept.length) await keep(kept.join("\n"));
   return out;
 }
 

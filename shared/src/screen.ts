@@ -120,6 +120,26 @@ function onScreen(value: string, screen: { words: string[]; digits: string }, nu
   return (long.length ? long : own).some((w) => screen.words.some((x) => x === w || (w.length >= 4 && x.startsWith(w.slice(0, Math.max(4, w.length - 3))))));
 }
 
+const HOURS = "twelve one two three four five six seven eight nine ten eleven".split(" ");
+/** Whether the text names that hour, as 15, 3 or "noon": small models like to add a time from the example. */
+function saysHour(time: string, text: string): boolean {
+  const hour = Number(time.slice(0, 2));
+  const said = new Set((text.match(/(?<![\d.,])\d{1,2}(?![\d,])/g) ?? []).map(Number));
+  return said.has(hour) || said.has(hour % 12 || 12) || (hour === 12 && /\bnoon\b/i.test(text)) || (hour === 0 && /\bmidnight\b/i.test(text)) || new RegExp(`\\b${HOURS[hour % 12]}\\b`, "i").test(text);
+}
+/** The same thing in other words or another order. */
+export function alike(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((s) => [...new Set(words(s).filter((w) => w.length >= 4))]);
+  const both = x.filter((w) => y.some((v) => v === w || (w.length > 5 && v.startsWith(w.slice(0, -2))))).length;
+  return both > 0 && both >= Math.min(x.length, y.length) * 0.75;
+}
+const OTHER = /^(?!I\b|We\b)(?:\p{Lu}\p{L}+|he|she|they)(?: and \p{Lu}\p{L}+)? (?:will|is going to|has to|needs to|promised|agreed|offered|wants to|takes care)\b/iu;
+/** Whether the text says that someone else does this. */
+function othersJob(title: string, text: string): boolean {
+  const from = text.split(/\n|(?<=[.!?])\s/).map((s) => s.trim()).filter((s) => alike(title, s));
+  return from.length > 0 && from.every((s) => OTHER.test(s) && !/\bI\b/.test(s));
+}
+
 export interface ScreenOptions {
   /** Has an agent read it: its rules and the text go in, the reply comes out. */
   ask?: (rules: string, text: string) => Promise<string>;
@@ -127,6 +147,8 @@ export interface ScreenOptions {
   dayFirst?: boolean;
   /** What the text is: read off a screenshot, or the user's own notes. */
   from?: "screenshot" | "notes";
+  /** Tasks that were found in it already, in other words perhaps. */
+  known?: string[];
 }
 
 export async function readScreen(text: string, store: MiniAppStore, o: ScreenOptions = {}): Promise<ScreenFound> {
@@ -150,14 +172,16 @@ export async function readScreen(text: string, store: MiniAppStore, o: ScreenOpt
       const key = words(title).join(" ");
       if (title.length < 3 || seen.has(key) || !onScreen(title, screen)) continue;
       seen.add(key);
+      if (own && ((o.known ?? []).some((k) => alike(k, title)) || othersJob(title, body))) continue;
       const said = values.day ?? values.date ?? values.due ?? "";
       const start = values.time ?? values.start ?? "";
       const day = dayOf(said, true, now, o.dayFirst) ?? dayOf(start, true, now, o.dayFirst);
-      const time = timeOf(start, now) ?? (said && timeIn(said, now)?.time) ?? null;
+      const real = (t: string | null | undefined) => (t && saysHour(t, body) ? t : null);
+      const time = real(timeOf(start, now)) ?? real(said ? timeIn(said, now)?.time : null);
       if (to.kind === "event" && day) {
         // Over already: nothing to put in a calendar.
         if (day < today) continue;
-        const end = values.end && timeOf(values.end, now);
+        const end = real(values.end ? timeOf(values.end, now) : null);
         const place = values.place ?? values.location;
         out.events.push({ title: cap(title), start: time ? `${day}T${time}` : day, ...(time && end && end > time && { end: `${day}T${end}` }), ...(place && onScreen(place, screen) && { place: place.slice(0, 100) }) });
         continue;

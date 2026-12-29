@@ -12,7 +12,7 @@ import { localDate } from "./apps/spec";
 import { putTask } from "./apps/tasks";
 import { dayLines } from "./apps/today";
 import { draftDay } from "./apps/schedule";
-import { dumpSaid, pieces, sortOut } from "./capture";
+import { dumpSaid, duties, pieces, sortOut } from "./capture";
 import { findAll, hitText, recallAsked, recallQuery } from "./find";
 import { weekAsked, weekOf, weekText } from "./week";
 
@@ -254,4 +254,37 @@ test("chat: a big task is split into steps on the list", async () => {
   assert.equal(nextUp(lines, (t) => (t.startsWith("Sweep") ? 5 : 30))!.title, "Sort one shelf");
   assert.match(r.replies[0].text, /^\*\*Garage cleanup\*\* in 3 steps/);
   assert.equal(r.replies[0].added?.length, 3);
+});
+
+const MEETING = `Kickoff with the design team, Tuesday
+Priya showed the new colours. Most people liked the blue, Tom found it too cold. We agreed to test two versions with customers.
+Tom will build the test page by Thursday. I promised to send Priya the customer list by Wednesday and to book a room for the next meeting on January 12 at 10am.
+Budget is 4,000 for now. Finance wants an overview, I need to prepare that by the end of the month.
+Open question: do we need new photos? Sarah knows a photographer.`;
+
+test("notes from a meeting: the user's own jobs, without a model or in spite of one", async () => {
+  assert.deepEqual(duties(MEETING), ["send Priya the customer list by Wednesday", "book a room for the next meeting on January 12 at 10am", "Finance wants an overview, I need to prepare that by the end of the month"]);
+  assert.deepEqual(duties("If I have to go, call me. Do I need to pay? I will be late. Tom said I should rest."), ["rest"]);
+  const want = [["Send Priya the customer list", "2026-12-30"], ["Book a room for the next meeting", "2027-01-12"], ["Finance wants an overview, I need to prepare that", "2026-12-31"]];
+  const alone = await withApps("Task tracker");
+  assert.ok((await sortOut(MEETING, alone, { now: NOW })).note);
+  assert.deepEqual(rowsOf(alone, "Task tracker").map((r) => [r.task, r.due]), want);
+  // What a small model really wrote: the same again, someone else's job, and a time from the example.
+  const s = await withApps("Task tracker");
+  const reply = "ADD 1 | task: Kickoff with the design team, Tuesday | day: Tuesday\nADD 1 | task: Send the customer list to Priya | day: Wednesday | time: 3pm\nADD 1 | task: Build the test page | day: Thursday\nADD 1 | task: Ask Sarah about the photographer | time: 3pm";
+  await sortOut(MEETING, s, { now: NOW, ask: async () => reply });
+  assert.deepEqual(rowsOf(s, "Task tracker").map((r) => [r.task, r.due]), [...want, ["Ask Sarah about the photographer", localDate()]]);
+  assert.ok(rowsOf(s, "Task tracker").every((r) => r.reminder !== "15:00"));
+});
+
+test("what is over is no task, and an idea is a note", async () => {
+  const s = await withApps("Task tracker", "Shopping list", "Spending tracker");
+  let asked = 0;
+  const got = await sortOut("had a thought about the garden, maybe tomatoes by the shed. need to ring the plumber about the leak before thursday and we're out of coffee and dish soap. also paid 45 bucks for gas yesterday. fixed the door", s, { now: NOW, ask: async () => (asked++, "ADD 1 | task: Think about the garden") });
+  assert.deepEqual(rowsOf(s, "Task tracker").map((r) => [r.task, r.due]), [["Ring the plumber about the leak", "2026-12-31"]]);
+  assert.deepEqual(rowsOf(s, "Shopping").map((r) => r.item), ["Coffee", "Dish soap"]);
+  assert.deepEqual(rowsOf(s, "Spending").map((r) => [r.what, r.amount, r.date]), [["Gas", 45, back(1)]]);
+  assert.equal(asked, 0);
+  assert.match(String(rowsOf(s, "Notes")[0].note), /tomatoes by the shed\.\nfixed the door/);
+  assert.ok(got.note);
 });
