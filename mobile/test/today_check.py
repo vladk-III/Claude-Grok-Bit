@@ -66,13 +66,13 @@ screenshot("ask-day")
 shell("input keycombination 113 29; input keyevent 67; input keyevent 4")
 time.sleep(1)
 wait_for("the box for tasks", lambda: find(text="Add a task"), 10)
-for said in ("call mom at 11pm", "water plants"):
+for said in ("call the bank at 11pm", "water plants"):
     tap(find(text="Add a task"))
     time.sleep(1)
     write(said)
     shell("input keyevent 66")
     time.sleep(2)
-wait_for("both in the app's storage", lambda: tasks() == [("Call mom", str(today), False), ("Water plants", str(today), False)], 20)
+wait_for("both in the app's storage", lambda: tasks() == [("Call the bank", str(today), False), ("Water plants", str(today), False)], 20)
 screenshot("today-app")
 
 # A draft around the event, without a model; the times are kept once it is accepted.
@@ -101,10 +101,10 @@ wait_for("the home screen asks", lambda: find(text="Cancel"), 20)
 tap(find(text="Add to home screen") or find(text="Add automatically") or find(text="Add") or fail("no button to place the widget"))
 time.sleep(3)
 shell("input keyevent KEYCODE_HOME")
-wait_for("the widget with the day", lambda: find(text="Tick Water plants") or find(text="Tick Call mom"), 30)
+wait_for("the widget with the day", lambda: find(text="Tick Water plants") or find(text="Tick Call the bank"), 30)
 screenshot("today-widget")
 close_app()
-ticked = "Call mom" if find(text="Tick Call mom") else "Water plants"
+ticked = "Call the bank" if find(text="Tick Call the bank") else "Water plants"
 tap(find(text=f"Tick {ticked}"))
 wait_for("it is ticked off", lambda: not find(text=f"Tick {ticked}"), 20)
 still_home()
