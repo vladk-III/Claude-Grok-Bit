@@ -21,6 +21,7 @@ import type { CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";
 import type { Nav } from "../nav";
 import { loadResearchConfig, saveResearchConfig } from "../connectors";
+import { DeviceSyncSection } from "./DeviceSync";
 import { ConnectorsSection } from "./ConnectorsSection";
 import { MemorySection } from "./Memory";
 import { Button, Chip, Field, Input, Row, useTheme } from "../ui";
@@ -36,6 +37,7 @@ export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; na
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
       <Text style={{ color: t.text, fontSize: 24, fontWeight: "600" }}>Settings</Text>
       {connectFirst && <ConnectorsSection app={app} connectors={connectors} />}
+      <DeviceSyncSection />
       <Providers app={app} />
       <MemorySection app={app} />
       <WebResearch />

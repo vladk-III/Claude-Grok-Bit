@@ -36,6 +36,8 @@ import { focusNow, learned, nextUp, type Focus, type NextUp } from "./apps/keep"
 import { acceptDraft, clockAt, draftNow, roughly, undoDraft, type DayDraft } from "./apps/schedule";
 import { helperDeps, helperFor } from "./apps/talk";
 import { weekOf, type Week } from "./week";
+import type { DeviceSync, SyncState } from "./sync/engine";
+import { stateSource } from "./sync/state";
 import { localDate, type MiniApp } from "./apps/spec";
 import { detail, nameOf, type Added } from "./apps/tasks";
 import { dayLines, type DayEvent, type DayLine } from "./apps/today";
@@ -175,6 +177,8 @@ export function useCrewbit(options: {
   pictures?: PictureStore;
   /** The apps agents built, when something besides this screen works with them too. */
   appStore?: MiniAppStore;
+  /** Keeps this device in step with the user's others; `room`: how many characters of chats fit here. */
+  deviceSync?: { sync: DeviceSync; room: number };
 }) {
   const { storage, fetch: fetchImpl } = options;
   const [appStore] = useState(() => options.appStore ?? new MiniAppStore(storage));
@@ -220,6 +224,8 @@ export function useCrewbit(options: {
       mountedRef.current = false;
     };
   }, []);
+  /** Synced changes in our state, waiting to be stored. */
+  const storedRef = useRef<{ done(): void; failed(err: Error): void }[]>([]);
   /** Inbox chats now in our state, to clear from the inbox once that is saved. */
   const receivedRef = useRef<string[]>([]);
   const stateRef = useRef(state);
@@ -259,20 +265,54 @@ export function useCrewbit(options: {
   // Save (debounced, so streaming tokens don't hammer storage).
   useEffect(() => {
     if (!loaded) return;
+    // Those whose change is in this state; later ones wait for the next.
+    const waiting = [...storedRef.current];
     const t = setTimeout(async () => {
       const received = receivedRef.current.filter((id) => state.conversations.some((c) => c.id === id));
+      storedRef.current = storedRef.current.filter((w) => !waiting.includes(w));
       try {
         await storage.setItem(STORAGE_KEY, JSON.stringify(state));
+        waiting.forEach((w) => w.done());
         if (received.length > 0) {
           await removeFromInbox(storage, received);
           receivedRef.current = receivedRef.current.filter((id) => !received.includes(id));
         }
       } catch {
         /* storage full or unavailable */
+        waiting.forEach((w) => w.failed(new Error("This device's storage is full.")));
       }
     }, 400);
     return () => clearTimeout(t);
   }, [state, loaded, storage]);
+
+  // ---- syncing with the user's other devices -------------------------------
+
+  const runningRef = useRef(runningId);
+  runningRef.current = runningId;
+  const deviceSync = options.deviceSync?.sync;
+  const room = options.deviceSync?.room ?? 0;
+  useEffect(() => {
+    if (!loaded || !deviceSync) return;
+    return deviceSync.attach(
+      stateSource({
+        get: () => stateRef.current,
+        set: (change) =>
+          new Promise<void>((done, failed) => {
+            storedRef.current.push({ done, failed });
+            setState((s) => {
+              const next = change(s);
+              return { ...next, activeId: next.conversations.some((c) => c.id === s.activeId) ? s.activeId : null };
+            });
+          }),
+        memories: () => deviceSync.sharesMemories,
+        busy: (id) => id === runningRef.current,
+        room,
+      }),
+    );
+  }, [loaded, deviceSync, room]);
+  useEffect(() => {
+    if (loaded && !runningId) deviceSync?.changed();
+  }, [loaded, runningId, deviceSync, state.agents, state.crews, state.providers, state.conversations, state.memories]);
 
   // ---- GitHub sync --------------------------------------------------------
 
@@ -936,4 +976,10 @@ export function useEntries(store: MiniAppStore): number {
   const [version, again] = useState(0);
   useEffect(() => store.subscribe(() => again((n) => n + 1)), [store]);
   return version;
+}
+
+const OFF: SyncState = { state: "off", memories: false, left: 0 };
+/** How syncing with the user's other devices is going. */
+export function useSyncState(sync: DeviceSync | undefined): SyncState {
+  return useSyncExternalStore(sync?.subscribe ?? (() => () => {}), sync?.get ?? (() => OFF), sync?.get ?? (() => OFF));
 }

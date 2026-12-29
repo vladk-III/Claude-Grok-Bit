@@ -78,7 +78,7 @@ file(DOWNLOAD https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.27.0/http
 
 find_package(Threads REQUIRED)
 add_executable(crewbit-helper src/main.cpp src/advertise.cpp src/awake.cpp src/engine.cpp src/finder.cpp src/host.cpp
-                              src/net.cpp src/process.cpp)
+                              src/net.cpp src/process.cpp src/sync.cpp)
 target_include_directories(crewbit-helper PRIVATE "${CREWBIT_ENGINE}/ggml/include" "${CREWBIT_ENGINE}/vendor")
 target_link_libraries(crewbit-helper PRIVATE mtmd llama ggml ggml-rpc Threads::Threads)
 if (WIN32)

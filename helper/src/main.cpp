@@ -27,7 +27,7 @@
 #include <windows.h>
 #endif
 
-static const char * kVersion = "1.3";
+static const char * kVersion = "1.4";
 static const int kDefaultPort = 50052;  // the same port Crewbit's phone helpers use
 
 struct Options {
@@ -41,6 +41,7 @@ struct Options {
     std::string name;
     bool main = true;  // may be the main device
     int main_port = 50054;
+    int sync_port = 50055;
     std::string models;
     std::vector<std::string> origins = {"https://vladk-iii.github.io"};
 };
@@ -59,6 +60,7 @@ static void usage() {
         "  --host ADDR     address to listen on (default 0.0.0.0, every network)\n"
         "  --models DIR    where models for this computer are kept\n"
         "  --main-port N   port the Crewbit website finds this program on (default 50054)\n"
+        "  --sync-port N   port phones sync with this computer on (default 50055)\n"
         "  --origin URL    another website that may use it, for your own copy of Crewbit\n"
         "  --no-main       only lend this computer; don't let the website run models on it\n",
         kVersion, kDefaultPort);
@@ -84,6 +86,7 @@ static bool parse(int argc, char ** argv, Options & o) {
         else if (a == "--allow-sleep") o.awake = false;
         else if (a == "--models") o.models = next("--models");
         else if (a == "--main-port") o.main_port = std::atoi(next("--main-port"));
+        else if (a == "--sync-port") o.sync_port = std::atoi(next("--sync-port"));
         else if (a == "--origin") o.origins.push_back(next("--origin"));
         else if (a == "--no-main") o.main = false;
         else if (a == "--version" || a == "-v") {
@@ -207,6 +210,7 @@ int main(int argc, char ** argv) {
     if (o.main) {
         HostOptions h;
         h.port = o.main_port;
+        h.sync_port = o.sync_port;
         h.threads = o.threads;
         h.cpu_only = o.cpu_only;
         h.version = kVersion;

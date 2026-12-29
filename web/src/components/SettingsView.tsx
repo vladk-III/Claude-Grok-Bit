@@ -11,6 +11,7 @@ import {
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../shells/common";
+import { DeviceSyncSection } from "./DeviceSyncSection";
 import { ConnectorsSection } from "./ConnectorsSection";
 import { LocalModelsSection } from "./LocalModelsSection";
 import { MemorySection } from "./Memory";
@@ -26,6 +27,7 @@ export function SettingsView({ app, nav, onOpenComputer }: { app: CrewbitState; 
   }, [nav]);
   return (
     <div className="page form">
+      {onOpenComputer && <DeviceSyncSection />}
       <ProvidersSection app={app} />
       <MemorySection app={app} />
       <ResearchSection />

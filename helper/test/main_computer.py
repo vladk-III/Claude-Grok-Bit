@@ -11,7 +11,7 @@ tmp = tempfile.mkdtemp()
 models = os.path.join(tmp, "data", "models")
 os.makedirs(models)
 shutil.copy(model, os.path.join(models, "smol.gguf"))
-API, HELLO = 50154, 50053
+API, HELLO, SYNC = 50154, 50053, 50155
 SITE = "https://vladk-iii.github.io"
 started = []
 atexit.register(lambda: [p.kill() for p in started])
@@ -36,7 +36,7 @@ def phone(port):
 
 
 def main_computer():
-    return run("--no-advertise", "--port", 50190, "--main-port", API, "--models", models, *sys.argv[3:])
+    return run("--no-advertise", "--port", 50190, "--main-port", API, "--sync-port", SYNC, "--models", models, *sys.argv[3:])
 
 
 def call(path, body=None, headers=None, timeout=120):
@@ -124,6 +124,32 @@ if outside:
         s.settimeout(3)
         check(s.connect_ex((outside[0], API)) != 0, "other devices can't reach it")
 
+# Syncing: the browser makes a box, phones use it on their own port.
+box = {"box": "ab" * 16, "door": "12" * 16}
+
+
+def sync(what, body, port=SYNC, headers=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/sync/{what}", json.dumps({**box, **body}).encode(), {"Content-Type": "application/json", **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+wait("it listens for phones that sync", lambda: status()["sync"] == {"port": SYNC, "error": ""} and sync("list", {})[0] == 403)
+check(call("/api/sync/open", {"box": "../../x", "door": "12" * 16})[0] == 400 and call("/api/sync/open", box)[0] == 200, "a box can be made, but nowhere else")
+check(sync("list", {"door": "34" * 16})[0] == 403 and call("/api/sync/open", {**box, "door": "34" * 16})[0] == 400, "without its door it stays shut")
+name, piece = "cd" * 16, "x" * 3_000_000
+code, was = sync("put", {"name": name, "base": "", "body": piece})
+check(code == 200 and sync("get", {"name": name}) == (200, {"rev": was["rev"], "body": piece}), "a large piece comes back as it was")
+check(sync("put", {"name": name, "base": "", "body": "y"})[0] == 409, "nobody overwrites what they haven't seen")
+check(sync("put", {"name": "../evil", "base": "", "body": "y"})[0] == 400 and sync("put", {"name": "ef" * 16, "base": "", "body": "y" * 25_000_100})[0] == 413, "odd names and huge pieces are refused")
+check(sync("list", {}, headers={"Content-Type": "text/plain"})[0] == 415, "websites can't slip in")
+code, now = sync("put", {"name": name, "base": was["rev"], "body": "second"}, port=API)
+rev = sync("list", {})[1]
+check(rev["parts"] == {name: now["rev"]} and sync("list", {"since": rev["rev"]})[1].get("same") is True, "both doors lead to the same box")
+
 token = status()["token"]
 wait("it can lend this computer too", lambda: socket.create_connection(("127.0.0.1", 50190), 3).close() is None, 40)
 wait("it listens for phones", lambda: not status()["helloError"] and socket.create_connection(("127.0.0.1", HELLO), 3).close() is None, 10)
@@ -183,6 +209,9 @@ main.kill()
 main.wait()
 main = main_computer()
 wait("it remembers the phones after a restart", lambda: len(status()["helpers"]) == 2 and status()["token"] == token)
+wait("and what was synced", lambda: sync("list", {})[1] == rev and sync("get", {"name": name})[1]["body"] == "second")
+call("/api/sync/forget", box)
+check(sync("list", {})[0] == 403, "until it's told to forget it")
 check("Paris" in ask("What is the capital of France?")[0], "and answers right away")
 check(call("/api/models/delete", {"file": "smol.gguf"})[0] == 200 and not status()["models"], "a model can be deleted")
 for p in started:

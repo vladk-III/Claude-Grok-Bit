@@ -243,6 +243,17 @@ export class MiniAppStore {
     if (rows.length) await this.setData(id, { ...data, rows: { ...data.rows, [table]: [...(data.rows[table] ?? []), ...rows] } });
   }
 
+  /** False when its saved data couldn't be read. */
+  readable = (id: string) => !this.broken.has(id);
+  /** Puts in place what the user's devices agreed on: in memory at once, and stored when it resolves. */
+  async adopt(app: MiniApp, data: AppData) {
+    if (this.broken.has(app.id) || JSON.stringify(data).length > MAX_DATA) throw new NotSaved(`There is no room for ${app.name} on this device.`);
+    const saved = this.setData(app.id, data);
+    const old = this.get(app.id);
+    const listed = this.setApps(old ? this.apps.map((a) => (a.id === app.id ? app : a)) : [...this.apps, app]);
+    await Promise.all([saved, listed]);
+  }
+
   /** Everything, for the backup file. */
   dump = () => this.apps.map((app) => ({ app, data: this.dataOf(app.id) }));
   /** Adds the apps of a backup that aren't here. */

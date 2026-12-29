@@ -16,6 +16,9 @@ export interface ComputerStatus {
   app: string;
   version: string;
   name: string;
+  /** Since version 1.4. */
+  id?: string;
+  sync?: { port: number; error: string };
   addresses: string[];
   token: string;
   helloError: string;

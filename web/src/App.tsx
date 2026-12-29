@@ -1,30 +1,15 @@
 import { pictures } from "./pictures";
 import { useEffect, useMemo } from "react";
-import type { FetchLike } from "@crewbit/shared";
-import { useCrewbit, type KeyValueStorage } from "@crewbit/shared/react";
+import { useCrewbit } from "@crewbit/shared/react";
 import { ConnectorsProvider, useConnectors } from "./connectors/context";
 import { createLocalRuntime } from "./local/runtime";
 import { DesktopShell } from "./shells/DesktopShell";
 import { MobileShell } from "./shells/MobileShell";
+import { appStore, browserFetch, deviceSync, storage } from "./runtime";
 import { useIsPhone } from "./useIsPhone";
 
-const storage: KeyValueStorage = {
-  getItem: (k) => {
-    try {
-      return localStorage.getItem(k);
-    } catch {
-      return null;
-    }
-  },
-  setItem: (k, v) => {
-    try {
-      localStorage.setItem(k, v);
-    } catch {
-      /* private mode or quota exceeded */
-    }
-  },
-};
-const browserFetch = ((url, init) => fetch(url, init)) as FetchLike;
+/** Browsers keep about 5 million characters per website, and the apps need some of it. */
+const SYNC = { sync: deviceSync, room: 3_000_000 };
 
 export default function App() {
   return (
@@ -37,7 +22,7 @@ export default function App() {
 function Main() {
   const { host } = useConnectors();
   const runOptions = useMemo(() => ({ tools: host, local: createLocalRuntime() }), [host]);
-  const app = useCrewbit({ storage, fetch: browserFetch, defaultRunMode: "direct", runOptions, pictures });
+  const app = useCrewbit({ storage, fetch: browserFetch, defaultRunMode: "direct", runOptions, pictures, appStore, deviceSync: SYNC });
   const isPhone = useIsPhone();
   const { syncNow, github } = app;
 
@@ -48,6 +33,9 @@ function Main() {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [github.enabled, syncNow]);
+
+  // The Crewbit Helper answers on this computer only, so phones' browsers have nothing to sync with.
+  useEffect(() => (app.loaded && !isPhone ? deviceSync.watch(10) : undefined), [app.loaded, isPhone]);
 
   if (!app.loaded) return null;
   // Phones get their own layout: bottom tabs, full-screen chat list, big tap targets.

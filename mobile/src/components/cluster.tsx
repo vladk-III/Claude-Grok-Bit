@@ -195,7 +195,9 @@ export function ScanCode({ c: { busy, join, setStatus } }: { c: ClusterState }) 
       <QrScanner
         visible={scanning}
         onClose={() => setScanning(false)}
-        onPaired={(info) => {
+        read={decodeAnyPairing}
+        where="the main phone"
+        onRead={(info) => {
           setScanning(false);
           void join(info);
         }}

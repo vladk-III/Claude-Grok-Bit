@@ -17,6 +17,7 @@ import { pictures } from "./src/pictures";
 import { localRuntime, storage, streamingFetch } from "./src/runtime";
 import { accounts, createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
 import { appStore } from "./src/appStore";
+import { deviceSync, SYNC_ROOM } from "./src/deviceSync";
 import { useHomeWidgets } from "./src/homeWidgets";
 import { useKeyboardInset } from "./src/keyboard";
 import { closeScreen, ScreenOverlay, useScreen } from "./src/Screen";
@@ -38,6 +39,8 @@ export interface ConnectorsHandle {
   host: ToolHost;
   refresh(): Promise<void>;
 }
+
+const SYNC = { sync: deviceSync, room: SYNC_ROOM };
 
 function Main() {
   // Connector readiness (files added, permissions granted), refreshed on demand.
@@ -82,6 +85,7 @@ function Main() {
     storage,
     pictures,
     appStore,
+    deviceSync: SYNC,
     fetch: streamingFetch,
     defaultRunMode: "direct",
     defaultServerUrl: process.env.EXPO_PUBLIC_CREWBIT_SERVER_URL ?? "",
@@ -110,6 +114,22 @@ function Main() {
     const sub = AppState.addEventListener("change", (s) => s === "active" && void syncNow());
     return () => sub.remove();
   }, [github.enabled, syncNow]);
+
+  // In step with the computer while the app is in front.
+  useEffect(() => {
+    if (!app.loaded) return;
+    let stop = deviceSync.watch(15);
+    const sub = AppState.addEventListener("change", (s) => {
+      stop();
+      if (s === "active") stop = deviceSync.watch(15);
+      // What was changed last still goes out.
+      else if (s === "background") void deviceSync.sync();
+    });
+    return () => {
+      stop();
+      sub.remove();
+    };
+  }, [app.loaded]);
 
   // Routines: keep Android's alarms in step, take in finished reports, make up for
   // missed ones, and open the chat of a notification that was tapped.

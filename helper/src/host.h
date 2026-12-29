@@ -5,6 +5,7 @@
 
 struct HostOptions {
     int port = 50054;
+    int sync_port = 50055;   // where phones sync with this computer
     int hello_port = 50053;  // where phones report in after scanning the code
     int threads = 4;
     bool cpu_only = false;

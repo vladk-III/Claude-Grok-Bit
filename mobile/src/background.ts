@@ -22,6 +22,7 @@ import { readSavedState, type RunWatcher } from "@crewbit/shared/react";
 import { backgroundAgents } from "../modules/background-agents";
 import { createNativeToolHost, readConnectorState } from "./connectors";
 import { appStore } from "./appStore";
+import { deviceSync } from "./deviceSync";
 import { dayEvents } from "./dayEvents";
 import { localRuntime, storage, streamingFetch } from "./runtime";
 
@@ -156,6 +157,8 @@ export async function runNow(routine: Routine, data: RoutineData, dueAt: number)
     const tools = createNativeToolHost(await readConnectorState());
     // What was ticked in a widget counts, and the widgets and reminders get what is added. Loaded here, as it needs this file too.
     if (routine.plan) await (await import("./homeWidgets")).syncHomeWidgets().catch(() => {});
+    // And what was changed on the computer, when it's on.
+    if (routine.plan) await deviceSync.sync();
     const report = await runRoutine(routine, data, {
       fetch: streamingFetch,
       runOptions: { tools, local: localRuntime, storage },

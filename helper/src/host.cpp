@@ -9,6 +9,7 @@
 #include "net.h"
 #include "process.h"
 #include "sock.h"
+#include "sync.h"
 
 #include <nlohmann/json.hpp>
 
@@ -55,6 +56,7 @@ struct Seen {
 struct Host {
     HostOptions o;
     Engine engine;
+    SyncBoxes sync;
     std::mutex work;  // one load or reply at a time
 
     std::mutex m;  // guards everything below
@@ -79,7 +81,7 @@ struct Host {
         bool active = false, cancel = false;
     } download;
 
-    explicit Host(const HostOptions & opts) : o(opts), engine(opts.threads, opts.cpu_only) {}
+    explicit Host(const HostOptions & opts) : o(opts), engine(opts.threads, opts.cpu_only), sync(opts.dir / "sync") {}
 
     // ── Settings ──────────────────────────────────────────────────────
 
@@ -419,7 +421,8 @@ struct Host {
             const double done = download.active ? (double) fs::file_size(part(download.file), ec) : 0;
             down = {{"file", download.file}, {"active", download.active}, {"doneBytes", ec ? 0 : done}, {"totalBytes", download.total}, {"error", download.error}};
         }
-        return {{"app", "crewbit-main-computer"}, {"version", o.version}, {"name", o.name}, {"addresses", lan_addresses()},
+        return {{"app", "crewbit-main-computer"}, {"version", o.version}, {"name", o.name}, {"addresses", lan_addresses()}, {"id", o.id},
+                {"sync", {{"port", o.sync_port}, {"error", sync.error()}}},
                 {"token", token}, {"helloError", hello_error}, {"memoryMb", engine.local_mb()}, {"totalMemoryMb", engine.total_mb()},
                 {"freeDiskBytes", free}, {"modelsDir", o.models.u8string()}, {"share", share}, {"helpers", phones}, {"models", list}, {"download", down},
                 {"engine", {{"state", state}, {"model", model}, {"progress", progress}, {"error", error}, {"split", split}, {"busy", busy}, {"tokensPerSecond", speed}}}};
@@ -501,6 +504,17 @@ static void routes(httplib::Server & http, Host & host) {
     };
 
     http.Get("/api/status", [&](const httplib::Request &, httplib::Response & res) { answer(res, host.status()); });
+
+    // Syncing the user's devices: the browser here makes the box, phones use it on their own port.
+    host.sync.routes(http);
+    post("/api/sync/open", [&](const json & j) {
+        host.sync.open(j.value("box", ""), j.value("door", ""));
+        return json{{"ok", true}};
+    });
+    post("/api/sync/forget", [&](const json & j) {
+        host.sync.forget(j.value("box", ""), j.value("door", ""));
+        return json{{"ok", true}};
+    });
 
     // Showing the code again lets phones back in that were removed.
     post("/api/pair", [&](const json &) {
@@ -778,6 +792,7 @@ bool start_host(const HostOptions & o) {
         }
         http->listen_after_bind();
     }).detach();
+    host->sync.listen(o.sync_port);
     std::thread([] { host->listen_for_phones(); }).detach();
     std::thread([] { host->watch(); }).detach();
     return ready;

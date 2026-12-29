@@ -2,10 +2,10 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useRef } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
-import { decodeAnyPairing, type AnyPairing } from "@crewbit/shared";
 import { Button } from "../ui";
 
-export function QrScanner({ visible, onClose, onPaired }: { visible: boolean; onClose: () => void; onPaired: (p: AnyPairing) => void }) {
+/** `read` makes sense of a code, or gives null for one that is something else. `where`: the device that shows it. */
+export function QrScanner<T>({ visible, onClose, read, onRead, where }: { visible: boolean; onClose: () => void; read: (text: string) => T | null; onRead: (it: T) => void; where: string }) {
   const [permission, requestPermission] = useCameraPermissions();
   const done = useRef(false);
   return (
@@ -17,23 +17,23 @@ export function QrScanner({ visible, onClose, onPaired }: { visible: boolean; on
             facing="back"
             barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
             onBarcodeScanned={({ data }) => {
-              const info = decodeAnyPairing(data);
+              const info = read(data);
               if (!info || done.current) return;
               done.current = true;
-              onPaired(info);
+              onRead(info);
             }}
           />
         ) : (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 16 }}>
             <Text style={{ color: "#fff", textAlign: "center", fontSize: 16 }}>
-              Crewbit needs the camera to scan the code shown on the main phone. Nothing is recorded.
+              Crewbit needs the camera to scan the code shown on {where}. Nothing is recorded.
             </Text>
             <Button title="Allow camera" kind="primary" onPress={() => void requestPermission()} />
           </View>
         )}
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 40, alignItems: "center", gap: 12 }}>
           <Text style={{ color: "#fff", backgroundColor: "#0008", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}>
-            Point at the QR code on the main phone
+            Point at the QR code on {where}
           </Text>
           <Pressable onPress={onClose} style={{ backgroundColor: "#fff", paddingHorizontal: 24, paddingVertical: 10, borderRadius: 999 }}>
             <Text style={{ fontWeight: "600" }}>Cancel</Text>

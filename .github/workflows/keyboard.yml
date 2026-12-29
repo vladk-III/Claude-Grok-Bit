@@ -33,6 +33,11 @@ on:
       - "shared/src/screen.ts"
       - "shared/src/ask.ts"
       - "shared/src/agenda.ts"
+      - "shared/src/sync/**"
+      - "mobile/src/deviceSync.ts"
+      - "mobile/src/screens/DeviceSync.tsx"
+      - "mobile/test/sync_check.py"
+      - "mobile/test/sync_device.mts"
       - "mobile/test/phone.py"
       - ".github/workflows/keyboard.yml"
   workflow_dispatch:
@@ -100,4 +105,5 @@ jobs:
             python3 check/mobile/test/screen_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo screen >> failed.txt
             python3 check/mobile/test/capture_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo capture >> failed.txt
             python3 check/mobile/test/widget_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo widget >> failed.txt
+            python3 check/mobile/test/sync_check.py mobile/android/app/build/outputs/apk/release/app-release.apk || echo sync >> failed.txt
             ! cat failed.txt

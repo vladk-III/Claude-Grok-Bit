@@ -48,7 +48,30 @@ only to that provider. They are never uploaded to GitHub. Each device needs its 
 Then go to **Agents**, open an agent, and pick its **provider** and **model**. For non-Claude
 providers, **Load list** fetches the provider's available models.
 
-### 3. Save your agents and history to GitHub (optional, recommended)
+### 3. Sync your phone and computer, without a cloud
+
+Tasks, notes, apps, agents, crews and chats, the same on both. They go over your own Wi-Fi.
+
+1. On the computer, open the website in Chrome, Edge or Firefox → **Settings → Sync with your phone**. It has you
+   download and open **Crewbit Helper** (1.4 or later), a small free program, and then shows a code.
+2. On the phone, in the Crewbit app (not the browser): **Settings → Sync with your computer → Scan the code**.
+
+That's all. A second phone or tablet scans the same code, or the one under **Add another device** on the first.
+
+- **They needn't be on at the same time.** Crewbit Helper keeps the latest version, so what you change on the phone is
+  there when you open the computer, and the other way round. It has to be running, on the same Wi-Fi, for a device
+  to pass on its changes; until then they wait.
+- **Nothing gets lost.** If you change a task on both while apart, both changes are kept, field by field. Only when
+  the very same field was changed twice does the later one win.
+- **Locked.** Everything is encrypted (XChaCha20-Poly1305) with a key that is only in the code. Crewbit Helper and
+  anyone on your Wi-Fi see noise. So don't share a picture of the code.
+- **What stays behind:** API keys and sign-ins, routines, pictures in chats, and each device's own models: an agent
+  that runs on the phone's model uses one of the computer's there. What agents **remember** about you stays too,
+  unless you switch it on on both devices.
+- The phone syncs while Crewbit is open, and before a routine that plans your day. A task you add on the computer
+  reaches the phone's widgets and reminders at that moment, not before.
+
+### 4. Save your agents and history to GitHub (optional)
 
 1. Create a new **private** repository, e.g. `crewbit-data`, at <https://github.com/new>.
    Tick "Add a README file".
@@ -240,7 +263,8 @@ and then, never).
 **Memories stay on the device.** They are never synced to GitHub, and only agents on your own devices
 are told: on-device models, the phone cluster, or a computer on your own network (Ollama, for example).
 If anyone in a crew uses an online provider, nobody in it is told, because agents read each other's
-replies. An online agent still sees everything written in its own chat. **Online agents too** in Settings → Memory lifts that. Each device has its own memories. The
+replies. An online agent still sees everything written in its own chat. **Online agents too** in Settings → Memory lifts that. Each device has its own memories, unless
+you share them between your devices (Settings → Sync with your phone). The
 web app's backup file (Settings → Backup) includes them.
 
 An earlier version did sync them. The app moves what's in `memory.json` back to the device and deletes
@@ -408,7 +432,7 @@ Crewbit finds the entry itself, and asks which one you mean if several fit.
 
 Agents on your own devices can use the data in your apps. An online agent can build apps, but
 sees what's stored in them only after you switch on "Can read and change the data in your own
-apps" for it. Apps and their data are not synced to GitHub; **Settings → Backup** in the web app
+apps" for it. Apps and their data are not synced to GitHub, only between your own devices; **Settings → Backup** in the web app
 includes them. An app's page runs in a closed frame that has no internet access and can't reach
 your chats, keys or other apps.
 
@@ -553,7 +577,7 @@ packages the server together with the web app.
 
 | Path      | What it is |
 |-----------|------------|
-| `shared/` | The engine that runs crews and tool calls (`engine/`), connector tool definitions (`connectors.ts`), provider adapters, GitHub sync (`github.ts`), and the `useCrewbit` React hook |
+| `shared/` | The engine that runs crews and tool calls (`engine/`), connector tool definitions (`connectors.ts`), provider adapters, GitHub sync (`github.ts`), syncing between your devices (`sync/`), and the `useCrewbit` React hook |
 | `web/`    | Vite + React web app (deployed to GitHub Pages) |
 | `mobile/` | Expo (React Native) app; `modules/sms-reader` is the native Android text-message reader |
 | `server/` | Optional Express server that runs the same engine |

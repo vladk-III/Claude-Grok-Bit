@@ -10,7 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.crewbit.app",
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Crewbit uses your Wi-Fi to link with your main phone, so this device can help run a bigger AI model.",
+        "NSLocalNetworkUsageDescription": "Crewbit uses your Wi-Fi to link with your main phone, so this device can help run a bigger AI model, and with your computer to sync.",
         "NSBonjourServices": [
           "_privatelm._tcp"
         ],
@@ -83,6 +83,7 @@
         }
       ],
       "./plugins/with-llama-packaging",
+      "./plugins/with-room",
       "./plugins/with-widget-engine",
       "./plugins/with-ios-widget",
       "./plugins/with-quiet-reader"
