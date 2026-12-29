@@ -87,12 +87,7 @@ screenshot("week")
 # A spreadsheet from the phone's downloads becomes an app.
 shell("printf 'Date,Shop,Amount\\n12/27/2026,Rewe,$12.50\\n12/28/2026,Aldi,$3\\n' > /sdcard/Download/household_costs.csv")
 shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/household_costs.csv")
-for _ in range(12):
-    if find(text="Make one from a spreadsheet"):
-        break
-    shell("input swipe 500 1700 500 900 400")
-    time.sleep(1)
-tap(find(text="Make one from a spreadsheet"))
+tap(scroll_to("Make one from a spreadsheet"))
 time.sleep(4)
 screenshot("pick-file")
 if not find(text="household_costs.csv"):

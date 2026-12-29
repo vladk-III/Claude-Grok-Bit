@@ -37,6 +37,8 @@ def contact(name, day):
         print("  contact:", shell(f"content insert --uri {DATA} --bind raw_contact_id:i:{raw} --bind mimetype:s:vnd.android.cursor.item/{kind} {more}").strip() or "ok")
 
 
+# Without the agent and the computer of earlier checks, which are gone.
+shell(f"pm clear {PKG}")
 install(sys.argv[1])
 clean_home()
 close_app()
@@ -83,23 +85,14 @@ screenshot("messages-closed")
 # Birthdays: from the contacts, and in Today.
 launch()
 tap(wait_for("the apps again", lambda: find(text="Your apps"), 60))
-for _ in range(8):
-    if find(text="🎂 People") or find(text="People"):
-        break
-    shell("input swipe 700 2200 700 900 400")
-    time.sleep(1)
-tap(find(text="🎂 People") or find(text="People") or fail("no ready-made list of people"))
+tap(scroll_to("People", "🎂 People"))
 tap(wait_for("the button for the contacts", lambda: find(text="Add birthdays from my contacts"), 30))
 wait_for("both birthdays", lambda: people() == [("Sarah", f"1990-{today:%m-%d}"), ("Tom", f"1904-{today + datetime.timedelta(days=5):%m-%d}")], 30)
 time.sleep(2)
 screenshot("people")
 tap(find(text="All apps") or fail("no way back"))
 time.sleep(2)
-for _ in range(5):
-    if find(text="Sarah’s birthday"):
-        break
-    shell("input swipe 700 1000 700 2000 400")
-    time.sleep(1)
+scroll_to("Sarah’s birthday", up=True)
 wait_for("the birthday in Today", lambda: find(text="Sarah’s birthday") and find(text="Tom’s birthday"), 20)
 screenshot("birthdays-today")
 shell("settings put global auto_time 1")

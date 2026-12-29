@@ -111,6 +111,17 @@ def find(**want):
     return None
 
 
+def scroll_to(*texts, tries=12, up=False):
+    """Scrolls until one of the texts can be tapped: not under the tabs, nor at the very top."""
+    for _ in range(tries):
+        at = next(filter(None, (find(text=x) for x in texts)), None)
+        if at and 350 < at[1] < 2650:
+            return at
+        shell("input swipe 500 900 500 1700 400" if up else "input swipe 500 1700 500 900 400")
+        time.sleep(1)
+    fail(f"“{texts[0]}” is nowhere to tap")
+
+
 def tap(at):
     shell(f"input tap {at[0]} {at[1]}")
 

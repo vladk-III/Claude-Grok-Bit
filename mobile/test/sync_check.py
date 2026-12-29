@@ -42,7 +42,8 @@ write(code)
 shell("input keyevent 66")
 time.sleep(1)
 tap(wait_for("the button", lambda: find(text="Connect"), 10))
-wait_for("it is in step", lambda: "In step with Test PC" in shell("uiautomator dump /sdcard/ui.xml; cat /sdcard/ui.xml"), 40)
+# A code that was typed doesn't have the computer's name.
+wait_for("it is in step", lambda: "In step with your computer" in shell("uiautomator dump /sdcard/ui.xml; cat /sdcard/ui.xml"), 40)
 screenshot("sync-on")
 
 # A task made on the phone, through the box that needs no agent.
