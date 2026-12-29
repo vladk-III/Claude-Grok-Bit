@@ -48,11 +48,7 @@ screenshot("sync-on")
 
 # A task made on the phone, through the box that needs no agent.
 close_app()
-tile = f"{PKG}/expo.modules.homewidgets.DumpTile"
-shell(f"cmd statusbar add-tile {tile}")
-time.sleep(3)
-shell(f"cmd statusbar click-tile {tile}")
-wait_for("the box", lambda: find(text="What's on your mind?"), 60)
+tap_tile()
 time.sleep(2)
 write("call the bank tomorrow, water the plants")
 tap(wait_for("sort it out", lambda: find(text="Sort it out"), 10))

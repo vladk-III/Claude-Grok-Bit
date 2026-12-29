@@ -115,7 +115,7 @@ def scroll_to(*texts, tries=12, up=False):
     """Scrolls until one of the texts can be tapped: not under the tabs, nor at the very top."""
     for _ in range(tries):
         at = next(filter(None, (find(text=x) for x in texts)), None)
-        if at and 350 < at[1] < 2650:
+        if at and 350 < at[1] < 2770:
             return at
         shell("input swipe 500 900 500 1700 400" if up else "input swipe 500 1700 500 900 400")
         time.sleep(1)
@@ -124,6 +124,28 @@ def scroll_to(*texts, tries=12, up=False):
 
 def tap(at):
     shell(f"input tap {at[0]} {at[1]}")
+
+
+def tap_tile():
+    """The quick-settings tile, with Crewbit closed. Tapped again like a person would; says how often it took."""
+    tile = f"{PKG}/expo.modules.homewidgets.DumpTile"
+    shell("logcat -c")
+    shell(f"cmd statusbar add-tile {tile}")
+    time.sleep(3)
+    for n in (1, 2, 3):
+        if n == 3:
+            shell(f"cmd statusbar remove-tile {tile}")
+            time.sleep(2)
+            shell(f"cmd statusbar add-tile {tile}")
+            time.sleep(3)
+        shell(f"cmd statusbar click-tile {tile}")
+        for _ in range(8):
+            if find(text="What's on your mind?"):
+                print(f"OK: the box, at tap {n} on the tile", flush=True)
+                return
+            time.sleep(1)
+        print(f"  tap {n} on the tile did nothing:", shell("logcat -d | grep -iE 'tile|BackgroundActivity|Background activity|DumpTile' | tail -25"), flush=True)
+    fail("the tile doesn't open the box")
 
 
 def notifications():

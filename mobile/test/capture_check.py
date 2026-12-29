@@ -21,10 +21,7 @@ assert "Brain dump" in shell("dumpsys shortcut"), "no shortcut on Crewbit's icon
 close_app()
 
 # The real tile: added, then tapped with Crewbit closed.
-tile = f"{PKG}/expo.modules.homewidgets.DumpTile"
-shell(f"cmd statusbar add-tile {tile}")
-time.sleep(3)
-shell(f"cmd statusbar click-tile {tile}")
+tap_tile()
 box = wait_for("the box", lambda: find(text="What's on your mind?"), 60)
 time.sleep(2)
 write("call the bank tomorrow, dentist friday 3pm, pay the rent, water the plants")
