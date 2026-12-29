@@ -74,6 +74,9 @@ export function useCluster() {
   }, []);
   useEffect(() => {
     void measure();
+    // Shows a helper that leaves or comes back while this screen is open.
+    const id = setInterval(() => void measure(), 10_000);
+    return () => clearInterval(id);
   }, [workersKey, measure]);
 
   const run = async (label: string, fn: () => Promise<void>) => {

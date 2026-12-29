@@ -153,8 +153,8 @@ builds ggml (Metal, CPU and RPC) from the same llama.cpp source into an xcframew
 * **One process**: iOS apps can't start a separate worker process, so
   `patches/rpc-server-control.patch` adds a way to stop the RPC server from another thread.
 * **Background**: iOS suspends sockets and GPU work, so helping pauses when the app leaves the screen
-  and resumes when it returns. A main phone using the model at that moment loses it: llama.cpp ends
-  the app when a helper disappears mid-answer.
+  and resumes when it returns. A main device using the model at that moment carries on without it
+  (see *When helpers leave*).
 * **Memory**: iOS caps each app, so the helper offers `os_proc_available_memory()` minus 500 MB, not
   all of the device's RAM.
 
@@ -183,7 +183,7 @@ another one* → **Overnight**. Use home Wi-Fi: a private network ends when Crew
 * looks for helpers that don't answer, for longer while locked, and follows them by id to a new
   address (routers hand those out);
 * refuses a model that's too big without the missing helper, instead of running out of memory;
-* starts an answer once more, without the helper, if one leaves before the first word.
+* carries on without a helper that leaves (see *When helpers leave*).
 
 **Wi-Fi**: Android's low-latency lock only works with the screen on, and since Android 14 the older
 high-performance lock is treated the same. A radio that has just sent something stays awake though,
@@ -218,11 +218,33 @@ finds ones that moved by their id with its own small mDNS search (`finder.cpp`).
 
 **Splitting** (`plan_layers` in `engine.cpp`): layers by free memory, chat memory included. With *Only
 use the phones when a model doesn't fit*, the computer takes all it can and the roomiest phones the
-rest, as each phone adds two round trips to every word. A phone that leaves before the first word is
-left out and the reply starts again; later than that, the chat says so.
+rest, as each phone adds two round trips to every word. `--memory MB` limits what the computer uses.
 
 `helper/test/main_computer.py` checks all this with two stand-in phones, on Windows, macOS and Linux in
 CI. `web/test/computer_flow.mjs` clicks through the setup with the real program.
+
+### When helpers leave
+
+Phones walk out of range, run out of battery or get closed. A main phone and a main computer
+(Crewbit Helper 1.5 and later) treat that the same way:
+
+* **Mid-reply**, the reply goes on at the same word. The model is loaded again with the devices still
+  there, reads the chat and the words it had already written, and continues. That costs the time of a
+  load; nothing is lost or said twice. It gives up after 5 helpers left during one reply.
+* **Needed but gone**: if the model doesn't fit without a helper that answered in the last 10 minutes,
+  it waits up to a minute for it, then goes on. After that, the chat says who is missing.
+* **Back again**: a returning helper takes part from the next message, also at a new address.
+* **Unreliable**: leaving once is forgiven. One that leaves again within the hour, or accepts the
+  connection without answering (usually because it's helping another device), sits out for 2 minutes,
+  then 4, up to 30, unless the model doesn't fit without it. Loading a model by hand gives every
+  helper a fresh start. The rules are in `HelperHealth` (`shared/src/pairing.ts`) and `helper/src/health.h`.
+* **Frozen**: a paused app keeps its connection but never answers, so waiting for a reply has a limit
+  that grows with the work the helper was sent: 45 seconds for a word, up to 5 minutes for a long
+  text (`patches/stalled-helper.patch`). Out of range or switched off is noticed within about 25 seconds.
+
+`helper/test/leaving_phones.py` does all this to a real main computer with stand-in phones. It forces
+replies to be a fixed text, so one missing or repeated word fails it. `overnight_check.py main` ends the
+helper while a phone (an emulator) writes a reply. None of it has been tried on real phones yet.
 
 ## 5. Latency measurement and unreachable helpers (▶ 0:37)
 

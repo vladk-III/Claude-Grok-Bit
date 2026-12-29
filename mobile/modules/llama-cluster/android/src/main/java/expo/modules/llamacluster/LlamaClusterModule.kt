@@ -198,6 +198,11 @@ class LlamaClusterModule : Module() {
             }, "llama-generate").also { it.start() }
         }
 
+        /** The next generate(), with the same messages, goes on where the last one lost a helper. */
+        Function("carryOn") {
+            if (!generating.get()) ClusterNative.nativeCarryOn()
+        }
+
         Function("stop") {
             if (generating.get()) Native.nativeStop()
         }

@@ -48,6 +48,9 @@ object ClusterNative {
     /** True when a helper holding part of the loaded model is gone. */
     external fun nativeHelperLost(): Boolean
 
+    /** The next reply goes on where the last one stopped, after a helper left. */
+    external fun nativeCarryOn()
+
     /** Worker: the connected master's address, or null. */
     external fun nativeWorkerPeer(): String?
 

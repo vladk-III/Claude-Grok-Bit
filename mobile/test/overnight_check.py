@@ -9,7 +9,8 @@ helper: the emulator is the locked phone that helps. It's set up step by step,
   when unplugged and idle, and carry on when it's charging again.
 main: the emulator is the locked phone with the routine, and this computer runs
   Crewbit Helper. The app is closed; the report has to be made with the helper,
-  which only starts sharing after the routine has started.
+  which only starts sharing after the routine has started, and which leaves in
+  the middle of a reply.
 """
 import json
 import os
@@ -62,6 +63,12 @@ def runs_model():
     reply = [line for line in out.stdout.splitlines() if line.startswith("REPLY")]
     print(f"  {reply or (out.returncode, (out.stdout + out.stderr)[-600:])} in {time.time() - start:.0f}s", flush=True)
     return out.returncode == 0 and "Paris" in out.stdout
+
+
+def logged(text):
+    """The last line in the phone's log with this text, or ""."""
+    lines = [x for x in adb("logcat", "-d").splitlines() if text in x]
+    return lines[-1].strip() if lines else ""
 
 
 def lock_held():
@@ -176,6 +183,7 @@ def check_main():
     print("== The routine starts by itself, the helper a little later")
     wait_for("Android starts the routine", service_running, due - int(shell("date +%s")))
     time.sleep(5)
+    adb("logcat", "-c")
     helper = subprocess.Popen([tool, "--host", "0.0.0.0", "--no-advertise", "--no-cache"], stdout=subprocess.DEVNULL)
 
     def cpu():
@@ -186,13 +194,16 @@ def check_main():
     time.sleep(1)
     idle = cpu()
     try:
+        wait_for("the helper works on a reply", lambda: cpu() - idle > 0.5 and logged("Starting generation loop"), 5 * 60)
+        work = cpu() - idle
+        helper.kill()
+        helper.wait()
+        print("OK: the helper left")
         inbox = wait_for("the report is saved", lambda: saved("crewbit:inbox"), 8 * 60)
         print("  report:", json.dumps(inbox)[-700:])
-        work = cpu() - idle
+        print("  after the helper left:", logged("Carrying on after") or "no reply was cut off, so none had to be carried on")
         print(f"  the helper worked {work:.1f}s of processor time")
-        if work < 0.5:
-            fail("the helper wasn't used")
-        if "didn't answer" in json.dumps(inbox) or "Lost the connection" in json.dumps(inbox):
+        if "didn't answer" in json.dumps(inbox) or "Lost the connection" in json.dumps(inbox) or "helper left" in json.dumps(inbox):
             fail("the report has an error instead of an answer")
         wait_for("the report is announced", lambda: announced("Night report is ready"), max(60, due - int(shell("date +%s")) + 45))
         wait_for("the background service ends with the work", lambda: not service_running(), 20)

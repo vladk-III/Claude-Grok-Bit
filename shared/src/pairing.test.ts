@@ -7,6 +7,8 @@ import {
   encodePairing,
   encodeWifiPairing,
   followMoved,
+  helperInError,
+  HelperHealth,
   latencyRating,
   tokenOverheadMs,
   tooBig,
@@ -63,4 +65,30 @@ test("a model that only fits with the helpers isn't tried without them", () => {
   assert.equal(tooBig(4.7e9, 8000), false);
   assert.equal(tooBig(8.5e9, 8000), true);
   assert.equal(tooBig(0, 8000), false);
+});
+
+test("helpers: leaving once is forgiven, leaving again and again isn't", () => {
+  const min = 60_000;
+  const h = new HelperHealth();
+  h.failed("a", 0);
+  assert.equal(h.resting("a", 1), false);
+  h.failed("a", 5 * min);
+  assert.equal(h.resting("a", 6 * min), true);
+  assert.equal(h.resting("b", 6 * min), false);
+  assert.equal(h.resting("a", 7 * min), false);
+  for (let i = 0; i < 9; i++) h.failed("a", 8 * min);
+  assert.equal(h.resting("a", 37 * min), true, "at most half an hour");
+  assert.equal(h.resting("a", 38 * min), false);
+  h.failed("a", 200 * min);
+  assert.equal(h.resting("a", 200 * min), false, "an hour later it starts afresh");
+  h.failed("b", 0, true);
+  assert.equal(h.resting("b", min), true, "one that is busy sits out right away");
+  h.forget();
+  assert.equal(h.resting("b", min), false);
+});
+
+test("helpers: the engine's errors say who it was", () => {
+  assert.deepEqual(helperInError("Cluster: the helper at 192.168.1.5:50052 didn't answer. It may be busy"), { endpoint: "192.168.1.5:50052", busy: true });
+  assert.deepEqual(helperInError("Lost the connection to the helper at 10.0.0.2:50190 while loading the model"), { endpoint: "10.0.0.2:50190", busy: false });
+  assert.equal(helperInError("Failed to load GGUF model"), null);
 });

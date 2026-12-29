@@ -475,6 +475,7 @@ function Run({ status, model, run }: { status: ComputerStatus; model: string | n
           <span className="muted small">Faster for smaller models, as every word otherwise waits for the Wi-Fi.</span>
         </span>
       </label>
+      {e.notice && <p className="note">{e.notice}</p>}
       {e.state === "loading" ? (
         <div className="note">
           Loading {model ? nice(model) : "the model"}… The phones get their part over Wi-Fi, which can take a few minutes for a big model.

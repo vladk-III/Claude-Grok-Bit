@@ -55,27 +55,29 @@ struct ChatResult {
     bool cut_off = false;
 };
 
-/// A helper left; `spoke` is whether part of the reply was already out.
+/// A helper left, or (`busy`) didn't take its part of the model.
 struct HelperLost {
     std::string endpoint;
-    bool spoke;
+    bool busy = false;
 };
 
 class Engine {
 public:
     Engine(int threads, bool cpu_only);
-    /// Loads a model; throws std::runtime_error with a message for the user.
+    /// Loads a model; throws std::runtime_error with a message for the user, or HelperLost.
     void load(const std::string & path, const std::vector<Helper> & helpers, bool share, std::function<void(float)> progress);
     void unload();
     bool loaded() const { return model_ != nullptr; }
     const std::string & path() const { return path_; }
     /// Endpoint of a helper holding part of the model that is gone, or "".
     std::string lost() const;
-    /// Writes a reply. `text(piece, thinking)` returns false to stop.
-    ChatResult chat(const ChatRequest & r, const std::function<bool(const std::string &, bool)> & text);
+    /// Writes a reply. `text(piece, thinking)` returns false to stop. `said` collects its
+    /// tokens; after HelperLost, the same call with them carries on where it stopped.
+    ChatResult chat(const ChatRequest & r, std::vector<int> & said, const std::function<bool(const std::string &, bool)> & text);
     /// Memory a model may use here, in MB.
     double local_mb() const;
     double total_mb() const;
+    double most_mb = 0;  // if set, local_mb() is this
 
     Plan plan;                    // of the loaded model
     std::vector<Helper> helpers;  // of the loaded model, in the plan's order

@@ -5,6 +5,7 @@
 // (httplib first: on Windows it has to come before windows.h)
 #include "engine.h"
 #include "finder.h"
+#include "health.h"
 #include "host.h"
 #include "net.h"
 #include "process.h"
@@ -73,6 +74,11 @@ struct Host {
     json split = json::array();
     std::set<std::string> holding;  // endpoints with part of the model
     std::string hello_error;
+    std::string notice;  // what happened to a helper lately, for the user
+    Health health;       // by key_of()
+    std::map<std::string, Clock::time_point> answered;  // by key_of(), its last sign of life
+    std::vector<Helper> left_out;  // of the loaded model
+    Clock::time_point asked{};     // when those were last asked whether they're back
     Clock::time_point watched{};  // when the website last looked
 
     struct {
@@ -81,7 +87,7 @@ struct Host {
         bool active = false, cancel = false;
     } download;
 
-    explicit Host(const HostOptions & opts) : o(opts), engine(opts.threads, opts.cpu_only), sync(opts.dir / "sync") {}
+    explicit Host(const HostOptions & opts) : o(opts), engine(opts.threads, opts.cpu_only), sync(opts.dir / "sync") { engine.most_mb = opts.memory_mb; }
 
     // ── Settings ──────────────────────────────────────────────────────
 
@@ -135,6 +141,25 @@ struct Host {
         return helpers;
     }
 
+    static std::string key_of(const Helper & h) { return h.id.empty() ? h.endpoint() : h.id; }
+    static double seconds() { return std::chrono::duration<double>(Clock::now().time_since_epoch()).count(); }
+    static std::string names(const std::vector<Helper> & list) {
+        std::string out;
+        for (size_t i = 0; i < list.size(); i++) out += (i == 0 ? "" : i + 1 == list.size() ? " and " : ", ") + list[i].name;
+        return out;
+    }
+
+    /// Notes that a helper left while it was needed.
+    void left(const HelperLost & l_) {
+        std::lock_guard<std::mutex> l(m);
+        for (const auto & h : helpers) {
+            if (h.endpoint() != l_.endpoint) continue;
+            health.failed(key_of(h), seconds(), l_.busy);
+            notice = h.name + (l_.busy ? " didn't take its part; it may be helping another device." : " left while it was needed.");
+            if (health.resting(key_of(h), seconds())) notice += " It sits out for a while. Load the model again to use it now.";
+        }
+    }
+
     /// Asks every helper for a sign of life; returns those that answered.
     std::vector<Helper> answering() {
         const auto all = current();
@@ -146,7 +171,9 @@ struct Host {
         std::lock_guard<std::mutex> l(m);
         for (size_t i = 0; i < all.size(); i++) {
             seen[all[i].endpoint()] = {ms[i], true};
-            if (ms[i] >= 0) ok.push_back(all[i]);
+            if (ms[i] < 0) continue;
+            ok.push_back(all[i]);
+            answered[key_of(all[i])] = Clock::now();
         }
         return ok;
     }
@@ -316,8 +343,40 @@ struct Host {
 
     // ── Running ───────────────────────────────────────────────────────
 
+    /// The helpers to load `file` with: the ones that answer and can be counted on. If the model
+    /// doesn't fit on those, also the others, and one that was there a moment ago is waited for.
+    std::vector<Helper> choose(const std::string & file, const std::function<bool()> & go_on) {
+        ModelNeeds needs;
+        const bool known = read_needs((o.models / file).u8string(), needs);
+        auto fits = [&](const std::vector<Helper> & with) { return !known || plan_layers(needs, engine.local_mb(), with, true).error.empty(); };
+        auto all = reachable();
+        const auto end = Clock::now() + std::chrono::seconds(o.wait_s);
+        for (;;) {
+            std::vector<Helper> steady, missing;
+            {
+                std::lock_guard<std::mutex> l(m);
+                for (const auto & h : all) {
+                    if (!health.resting(key_of(h), seconds())) steady.push_back(h);
+                }
+                for (const auto & h : helpers) {
+                    const auto was = answered.find(key_of(h));
+                    const bool here = std::any_of(all.begin(), all.end(), [&](const Helper & x) { return key_of(x) == key_of(h); });
+                    if (!here && was != answered.end() && Clock::now() - was->second < std::chrono::minutes(10)) missing.push_back(h);
+                }
+            }
+            if (fits(steady)) return steady;
+            if (fits(all) || missing.empty() || Clock::now() > end || !go_on()) return all;
+            {
+                std::lock_guard<std::mutex> l(m);
+                notice = "Waiting for " + names(missing) + " to come back.";
+            }
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            all = reachable();
+        }
+    }
+
     /// Gets `file` ready, with the helpers that answer. With `work` held.
-    void load(const std::string & file) {
+    void load(const std::string & file, const std::function<bool()> & go_on = [] { return true; }) {
         {
             std::lock_guard<std::mutex> l(m);
             state = "loading";
@@ -328,17 +387,34 @@ struct Host {
         }
         try {
             engine.unload();
-            const auto with = reachable();
+            std::vector<Helper> with = choose(file, go_on);
             bool spread;
             {
                 std::lock_guard<std::mutex> l(m);
                 spread = share;
             }
-            engine.load((o.models / file).u8string(), with, spread, [this](float f) {
-                std::lock_guard<std::mutex> l(m);
-                progress = f;
-            });
+            // One that doesn't take its part is left out, rather than failing the load.
+            for (size_t tries = with.size();; tries--) {
+                try {
+                    engine.load((o.models / file).u8string(), with, spread, [this](float f) {
+                        std::lock_guard<std::mutex> l(m);
+                        progress = f;
+                    });
+                    break;
+                } catch (const HelperLost & gone) {
+                    engine.unload();
+                    left(gone);
+                    with.erase(std::remove_if(with.begin(), with.end(), [&](const Helper & h) { return h.endpoint() == gone.endpoint; }), with.end());
+                    if (tries == 0) throw std::runtime_error("The helpers keep leaving. Check their Wi-Fi, then try again.");
+                }
+            }
             std::lock_guard<std::mutex> l(m);
+            left_out.clear();
+            for (const auto & h : helpers) {
+                if (std::none_of(with.begin(), with.end(), [&](const Helper & x) { return key_of(x) == key_of(h); })) left_out.push_back(h);
+            }
+            asked = Clock::now();
+            if (left_out.empty() || notice.rfind("Waiting", 0) == 0) notice.clear();
             split.push_back({{"name", o.name}, {"layers", engine.plan.local}});
             for (size_t i = 0; i < with.size(); i++) {
                 split.push_back({{"name", with[i].name}, {"endpoint", with[i].endpoint()}, {"layers", engine.plan.helpers[i]}});
@@ -356,9 +432,30 @@ struct Host {
         }
     }
 
-    /// The loaded model, or this one if it's another or a helper left. With `work` held.
-    void ready(const std::string & file) {
-        if (!engine.loaded() || engine.path() != (o.models / file).u8string() || !engine.lost().empty()) load(file);
+    /// Whether a helper the loaded model does without can take a part again. Asks at most every 20 s.
+    bool somebody_back() {
+        std::vector<Helper> away;
+        {
+            std::lock_guard<std::mutex> l(m);
+            if (!share || Clock::now() - asked < std::chrono::seconds(20)) return false;
+            asked = Clock::now();
+            for (const auto & h : left_out) {
+                // It may have been removed, or have another address by now.
+                for (const auto & x : helpers) {
+                    if (key_of(x) == key_of(h) && !health.resting(key_of(x), seconds())) away.push_back(x);
+                }
+            }
+        }
+        std::atomic<bool> back{false};
+        std::vector<std::thread> asks;
+        for (const auto & h : away) asks.emplace_back([&back, h] { if (probe_ms(h.host, h.port, 700) >= 0) back = true; });
+        for (auto & t : asks) t.join();
+        return back;
+    }
+
+    /// The loaded model, or this one if it's another, a helper left or one is back. With `work` held.
+    void ready(const std::string & file, const std::function<bool()> & go_on, bool started) {
+        if (!engine.loaded() || engine.path() != (o.models / file).u8string() || !engine.lost().empty() || (!started && somebody_back())) load(file, go_on);
     }
 
     ChatResult reply(const std::string & file, const ChatRequest & r, const std::function<bool(const std::string &, bool)> & text) {
@@ -372,21 +469,25 @@ struct Host {
                 h.busy = on;
             }
         } mark(*this);
+        std::vector<int> said;  // so a reply carries on at the same word when a helper leaves
+        const auto go_on = [&] { return text("", false); };
         for (int attempt = 0;; attempt++) {
-            ready(file);
             try {
-                const auto out = engine.chat(r, text);
+                ready(file, go_on, attempt > 0);
+            } catch (const std::exception & e) {
+                if (attempt == 0) throw;
+                throw std::runtime_error("A helper left in the middle of the reply, and it couldn't go on. " + std::string(e.what()));
+            }
+            try {
+                const auto out = engine.chat(r, said, text);
                 std::lock_guard<std::mutex> l(m);
                 if (out.reply_tokens > 4) speed = out.tokens_per_second;
                 return out;
-            } catch (const HelperLost & lost) {
-                std::string who = lost.endpoint;
-                for (const auto & h : current()) {
-                    if (h.endpoint() == lost.endpoint) who = h.name;
-                }
-                if (lost.spoke || attempt >= 1) {
+            } catch (const HelperLost & gone) {
+                left(gone);
+                if (attempt >= 5) {
                     drop();
-                    throw std::runtime_error("Lost the connection to " + who + ". Send your message again to carry on without it.");
+                    throw std::runtime_error("The helpers keep leaving. Check their Wi-Fi, then send your message again.");
                 }
             }
         }
@@ -425,7 +526,7 @@ struct Host {
                 {"sync", {{"port", o.sync_port}, {"error", sync.error()}}},
                 {"token", token}, {"helloError", hello_error}, {"memoryMb", engine.local_mb()}, {"totalMemoryMb", engine.total_mb()},
                 {"freeDiskBytes", free}, {"modelsDir", o.models.u8string()}, {"share", share}, {"helpers", phones}, {"models", list}, {"download", down},
-                {"engine", {{"state", state}, {"model", model}, {"progress", progress}, {"error", error}, {"split", split}, {"busy", busy}, {"tokensPerSecond", speed}}}};
+                {"engine", {{"state", state}, {"model", model}, {"progress", progress}, {"error", error}, {"split", split}, {"busy", busy}, {"tokensPerSecond", speed}, {"notice", notice}}}};
     }
 
     /// Keeps the phones' status fresh while someone is looking, and lets them sleep otherwise.
@@ -617,6 +718,9 @@ static void routes(httplib::Server & http, Host & host) {
             if (host.state == "loading" || host.busy) throw Bad{409, "It's still busy. Try again in a moment."};
             host.state = "loading";
             host.progress = 0;
+            // The user asked, so every helper gets another chance.
+            host.health.forget();
+            host.notice.clear();
         }
         std::thread([&host, file] {
             std::lock_guard<std::mutex> one(host.work);

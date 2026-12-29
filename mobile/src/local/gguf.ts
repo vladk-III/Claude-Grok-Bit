@@ -4,7 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FS from "expo-file-system/legacy";
 import { thinkSplitter, type LocalRuntime } from "@crewbit/shared";
 import { llama, PICTURE_MARK } from "../../modules/llama-cluster";
-import { applyClusterForLoad } from "./cluster";
+import { applyClusterForLoad, noteLostHelper } from "./cluster";
 
 const HF = "https://huggingface.co";
 const REGISTRY_KEY = "crewbit:gguf-models";
@@ -174,24 +174,38 @@ let counter = 0;
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Loads `file` (with the current cluster settings) unless it's already loaded. */
-export async function ensureLoaded(file: string, onProgress?: (p: number) => void, onStatus?: (text: string) => void, eyes?: string): Promise<void> {
+export async function ensureLoaded(file: string, onProgress?: (p: number) => void, onStatus?: (text: string) => void, eyes?: string, signal?: AbortSignal): Promise<void> {
   if (!llama) throw new Error("On-device models need the Crewbit Android app.");
   const path = nativePath(file);
   const size = (await downloadedGguf()).find((m) => m.file === file)?.sizeBytes;
   // The picture reader is small and stays on this phone. It has a key of its own,
   // so that chatting with the same model afterwards uses the helpers again.
   if (eyes) await llama.setCluster([], [], 1);
-  const clusterKey = eyes ? "eyes" : await applyClusterForLoad(size, onStatus);
+  const apply = async () => (eyes ? "eyes" : applyClusterForLoad(size, onStatus, signal));
+  let clusterKey = await apply();
   if (llama.loadedModel() === path && clusterKey === loadedClusterKey) return;
   const sub = onProgress ? llama.addListener("onLoadProgress", (e) => onProgress(e.progress)) : null;
   try {
-    await llama.loadModel(path, CONTEXT_SIZE, eyes ? nativePath(eyes) : null);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await llama.loadModel(path, CONTEXT_SIZE, eyes ? nativePath(eyes) : null);
+        break;
+      } catch (err) {
+        // A helper that doesn't take its part is left out, rather than failing the load.
+        const who = await noteLostHelper(err instanceof Error ? err.message : String(err));
+        if (!who || attempt >= MAX_TRIES || signal?.aborted) throw err;
+        onStatus?.(`Lost ${who}, loading again`);
+        clusterKey = await apply();
+      }
+    }
     loadedClusterKey = clusterKey;
   } finally {
     sub?.remove();
   }
 }
 let loadedClusterKey = "";
+/** How often a load or a reply starts over when helpers leave. */
+const MAX_TRIES = 6;
 
 /** Runs one reply after the ones before it. */
 function inTurn<T>(run: () => Promise<T>): Promise<T> {
@@ -201,7 +215,7 @@ function inTurn<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /** Loads a model, telling how far it is. */
-async function load(m: GgufModel, onStatus?: (text: string) => void, withEyes = false) {
+async function load(m: GgufModel, onStatus?: (text: string) => void, withEyes = false, signal?: AbortSignal) {
   let told = false;
   let loading = -1;
   const status = (text: string) => {
@@ -216,6 +230,7 @@ async function load(m: GgufModel, onStatus?: (text: string) => void, withEyes = 
     },
     status,
     withEyes ? m.eyes : undefined,
+    signal,
   );
   return told;
 }
@@ -266,11 +281,19 @@ export function createNativeLocalRuntime(): LocalRuntime {
             `${model} isn't downloaded on this phone. Download a model in Settings → On-device models, then pick it for this agent.`,
           );
         }
+        // Kept when a helper leaves mid-reply, so the reply goes on at the same word.
+        const feed = thinkSplitter(onText, onThinking);
+        let said = false;
         for (let attempt = 1; ; attempt++) {
-          let said = false;
-          if (await load(entry, onStatus)) onStatus?.("Thinking");
+          try {
+            if (await load(entry, onStatus, false, signal)) onStatus?.("Thinking");
+          } catch (err) {
+            if (attempt === 1) throw err;
+            throw new Error(`A helper left in the middle of the reply, and it couldn't go on. ${err instanceof Error ? err.message : String(err)}`);
+          }
+          if (signal.aborted) throw new Error("Stopped.");
           const id = `g${counter++}`;
-          const feed = thinkSplitter(onText, onThinking);
+          if (said) engine.carryOn();
           const sub = engine.addListener("onToken", (e) => {
             if (e.id !== id) return;
             said = true;
@@ -281,9 +304,11 @@ export function createNativeLocalRuntime(): LocalRuntime {
           try {
             return await engine.generate(id, messages, maxTokens ?? 1024, temperature ?? 0.7, grammar ?? null, null);
           } catch (err) {
-            // A helper left before the first word: carry on with the ones still there.
-            const lostHelper = engine.loadedModel() === null;
-            if (!lostHelper || said || attempt > 1 || signal.aborted) throw err;
+            // A helper left: carry on with the ones still there.
+            if (engine.loadedModel() !== null || signal.aborted) throw err;
+            const who = await noteLostHelper(err instanceof Error ? err.message : String(err));
+            if (attempt >= MAX_TRIES) throw new Error("The helpers keep leaving. Check their Wi-Fi, then send your message again.");
+            onStatus?.(`Lost ${who ?? "a helper"}, carrying on without it`);
           } finally {
             sub.remove();
             signal.removeEventListener("abort", stop);

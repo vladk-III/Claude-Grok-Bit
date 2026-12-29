@@ -7,7 +7,7 @@ import type { CrewbitState } from "@crewbit/shared/react";
 import { helper, llama, llamaSupported } from "../../modules/llama-cluster";
 import { FindHelpers, HelperList, Note, PrivateNetwork, ScanCode, WifiCode } from "../components/cluster";
 import { addLocalAgent, ensureLocalProvider } from "../local/agent";
-import { endpointOf, skippedHelpers, splitSummary } from "../local/cluster";
+import { endpointOf, skippedHelpers, splitSummary, trustHelpersAgain } from "../local/cluster";
 import {
   LOCAL_PROVIDER_ID,
   PICTURE_READER,
@@ -174,6 +174,7 @@ function Models({ app }: { app: CrewbitState }) {
   const warmUp = async (m: GgufModel) => {
     setLoading({ file: m.file, progress: 0 });
     setStatus("");
+    trustHelpersAgain();
     try {
       await ensureLoaded(m.file, (p) => setLoading({ file: m.file, progress: p }));
       const split = splitSummary();

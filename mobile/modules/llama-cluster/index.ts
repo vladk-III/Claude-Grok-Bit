@@ -90,6 +90,8 @@ interface LlamaClusterNative extends HelperNative {
     /** Path of a picture, shown to the model where a message says PICTURE_MARK. */
     picture: string | null,
   ): Promise<{ inputTokens: number; outputTokens: number }>;
+  /** After a helper left mid-reply: the next generate(), with the same messages, goes on at the same word. */
+  carryOn(): void;
   stop(): void;
   discover(timeoutMs: number): Promise<ClusterPeer[]>;
   probe(endpoint: string): Promise<boolean>;

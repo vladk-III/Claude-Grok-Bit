@@ -2,106 +2,9 @@
 
 python3 main_computer.py crewbit-helper model.gguf [more options for the main computer]
 """
-import atexit, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import json, shutil, socket, sys, threading, time, urllib.error, urllib.request
 
-exe, model = map(os.path.abspath, sys.argv[1:3])
-if os.name == "nt" and not exe.endswith(".exe"):
-    exe += ".exe"
-tmp = tempfile.mkdtemp()
-models = os.path.join(tmp, "data", "models")
-os.makedirs(models)
-shutil.copy(model, os.path.join(models, "smol.gguf"))
-API, HELLO, SYNC = 50154, 50053, 50155
-SITE = "https://vladk-iii.github.io"
-started = []
-atexit.register(lambda: [p.kill() for p in started])
-
-
-def check(ok, what, detail=""):
-    print(("PASS: " if ok else "FAIL: ") + what, "" if ok else detail, flush=True)
-    if not ok:
-        for p in started:
-            p.kill()
-        sys.exit(1)
-
-
-def run(*args):
-    p = subprocess.Popen([exe, *map(str, args)], stdout=open(os.path.join(tmp, "out.log"), "a"), stderr=subprocess.STDOUT)
-    started.append(p)
-    return p
-
-
-def phone(port):
-    return run("--no-main", "--no-advertise", "--no-cache", "--cpu", "--threads", 1, "--host", "127.0.0.1", "--port", port)
-
-
-def main_computer():
-    return run("--no-advertise", "--port", 50190, "--main-port", API, "--sync-port", SYNC, "--models", models, *sys.argv[3:])
-
-
-def call(path, body=None, headers=None, timeout=120):
-    h = {"Origin": SITE, **({"Content-Type": "application/json"} if body is not None else {}), **(headers or {})}
-    req = urllib.request.Request(f"http://127.0.0.1:{API}{path}", json.dumps(body).encode() if body is not None else None, h)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, json.loads(r.read()), r.headers
-    except urllib.error.HTTPError as e:
-        raw = e.read()
-        return e.code, json.loads(raw) if raw else {}, e.headers
-
-
-def status():
-    return call("/api/status")[1]
-
-
-def wait(what, fn, seconds=60):
-    end = time.time() + seconds
-    while time.time() < end:
-        try:
-            if fn():
-                return check(True, what)
-        except OSError:
-            pass
-        time.sleep(0.3)
-    try:
-        detail = json.dumps(status())[:1500]
-    except OSError as e:
-        detail = str(e)
-    check(False, what, detail)
-
-
-def hello(token, port, name, ident):
-    """What a phone sends every few seconds after scanning the code."""
-    s = socket.create_connection(("127.0.0.1", HELLO), 3)
-    s.sendall((json.dumps({"name": "Crewbit " + name, "port": port, "ramMb": 2000.0, "id": ident, "token": token}) + "\n").encode())
-    s.settimeout(5)
-    try:
-        return s.recv(10)
-    except OSError:
-        return b""
-
-
-def ask(question, **extra):
-    """A streamed reply, the way Crewbit asks for one: (text, usage, error)."""
-    body = {"model": "smol.gguf", "stream": True, "temperature": 0, "max_tokens": 40, "messages": [{"role": "user", "content": question}], **extra}
-    req = urllib.request.Request(f"http://127.0.0.1:{API}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json", "Origin": SITE})
-    text, usage, error = "", None, None
-    with urllib.request.urlopen(req, timeout=120) as r:
-        for line in r:
-            line = line.decode().strip()
-            if not line.startswith("data: ") or line == "data: [DONE]":
-                continue
-            j = json.loads(line[6:])
-            error = j["error"]["message"] if "error" in j else error
-            usage = j.get("usage") or usage
-            for c in j.get("choices", []):
-                text += c["delta"].get("content", "")
-    return text, usage, error
-
-
-def layers():
-    return [x["layers"] for x in status()["engine"]["split"]]
-
+from stand_ins import *
 
 one, two = phone(50191), phone(50192)
 # Other programs may hold its ports when it starts, briefly.
@@ -181,20 +84,14 @@ text, _, error = ask("What is the capital of France?")
 check("Paris" in text, "it carries on when a phone leaves", str(error))
 check(status()["engine"]["state"] == "ready" and len(layers()) == 2, f"with the ones that are left: {layers()}")
 
-# Leaving in the middle of a reply can't be hidden; the next message works again.
 two = phone(50192)
 time.sleep(1.5)
 call("/api/load", {"model": "smol.gguf"})
 wait("a phone that's back is used again", lambda: status()["engine"]["state"] == "ready" and len(layers()) == 3)
-threading.Timer(0.6, two.kill).start()
-text, _, error = ask("Write a very long story about a dragon.", max_tokens=2000)
-check(error is None or "Lost the connection to iPad" in error, "losing it mid-reply is explained", str(error))
-text, _, error = ask("What is the capital of France?")
-check("Paris" in text, "and the next message works", str(error))
 
 call("/api/share", {"share": False})
 call("/api/load", {"model": "smol.gguf"})
-wait("a model that fits stays on this computer if asked", lambda: status()["engine"]["state"] == "ready" and layers()[1:] == [0])
+wait("a model that fits stays on this computer if asked", lambda: status()["engine"]["state"] == "ready" and layers()[1:] == [0, 0])
 check("Paris" in ask("What is the capital of France?")[0], "it answers by itself")
 
 ident = status()["helpers"][0]["endpoint"]

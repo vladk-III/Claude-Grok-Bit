@@ -75,6 +75,7 @@ jobs:
           PY=$(command -v python3 || command -v python)
           if [ "$RUNNER_OS" = Windows ]; then netsh int ipv4 show excludedportrange protocol=tcp; netstat -ano | grep -E ":500[0-9][0-9] " || true; fi
           "$PY" helper/test/main_computer.py "${{ matrix.exe }}" smol.gguf --cpu
+          "$PY" helper/test/leaving_phones.py "${{ matrix.exe }}" smol.gguf --cpu
       # The Macs here only have an imitation graphics chip, so this one may fail.
       - name: Try it on a Mac's graphics chip too
         if: runner.os == 'macOS'

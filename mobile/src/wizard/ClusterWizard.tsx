@@ -6,7 +6,7 @@ import { CLUSTER_HELPER_STEPS, CLUSTER_MAIN_STEPS, clusterStepIssue, newId, solo
 import type { CrewbitState } from "@crewbit/shared/react";
 import { FindHelpers, HelperList, Note, PrivateNetwork, ScanCode, WifiCode } from "../components/cluster";
 import { addLocalAgent, ensureLocalProvider } from "../local/agent";
-import { skippedHelpers, splitSummary } from "../local/cluster";
+import { skippedHelpers, splitSummary, trustHelpersAgain } from "../local/cluster";
 import { LOCAL_PROVIDER_ID, SUGGESTED_GGUF, cancelDownload, downloadGguf, downloadedGguf, ensureLoaded, type GgufChoice, type GgufModel } from "../local/gguf";
 import { useCluster, type ClusterRole } from "../local/useCluster";
 import type { Nav } from "../nav";
@@ -59,6 +59,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
 
   const tryIt = async () => {
     setTest({ text: "Loading…" });
+    trustHelpersAgain();
     try {
       await ensureLoaded(model!, (p) => setTest({ text: `Loading ${Math.round(p * 100)}%` }), (text) => setTest({ text: `${text}…` }));
       const split = splitSummary();

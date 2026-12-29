@@ -140,3 +140,36 @@ export function followMoved<W extends { host: string; port: number; id?: string 
 export function tooBig(modelBytes: number, ramMb: number): boolean {
   return modelBytes / 1e6 > ramMb * 0.7;
 }
+
+/**
+ * Which helpers can be counted on. One that leaves once may be used again right
+ * away; one that keeps leaving, or doesn't take its part, sits out for a while,
+ * longer each time. The computer's program has the same rules (helper/src/health.h).
+ */
+export class HelperHealth {
+  private failures = new Map<string, number[]>();
+  private until = new Map<string, number>();
+
+  /** `busy`: it accepted the connection but didn't take part, so trying again soon is pointless. */
+  failed(helper: string, now: number, busy = false) {
+    const recent = [...(this.failures.get(helper) ?? []).filter((t) => now - t <= 60 * 60_000), now];
+    this.failures.set(helper, recent);
+    const n = recent.length - (busy ? 0 : 1);
+    this.until.set(helper, n <= 0 ? 0 : now + Math.min(30, 2 ** Math.min(n, 5)) * 60_000);
+  }
+
+  resting(helper: string, now: number): boolean {
+    return now < (this.until.get(helper) ?? 0);
+  }
+
+  forget() {
+    this.failures.clear();
+    this.until.clear();
+  }
+}
+
+/** The helper an engine error is about, as "address:port"; `busy` when it was there but didn't answer. */
+export function helperInError(message: string): { endpoint: string; busy: boolean } | null {
+  const m = message.match(/helper at (\d{1,3}(?:\.\d{1,3}){3}:\d+)/);
+  return m && { endpoint: m[1], busy: /didn't answer/.test(message) };
+}

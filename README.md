@@ -542,6 +542,9 @@ model and trying it. The laptop runs the model, the phones hold part of it, and 
 locked and Crewbit closed, also after a restart. Together with a **routine** on the main phone, a big
 model can prepare your report while both phones are locked. Use home Wi-Fi for this.
 
+**Helpers may come and go.** If one leaves in the middle of a reply, the reply goes on at the same word
+with the devices still there, and a helper that's back takes part again from the next message.
+
 **Computers can help too.** Crewbit Helper (`helper/`) is a small program for Windows, macOS and
 Linux that lends a computer's memory, and a Mac's GPU, to the cluster exactly like a helper phone.
 It's built from the same llama.cpp source as the Android app, so they always speak the same RPC

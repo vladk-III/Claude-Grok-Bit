@@ -27,7 +27,7 @@
 #include <windows.h>
 #endif
 
-static const char * kVersion = "1.4";
+static const char * kVersion = "1.5";
 static const int kDefaultPort = 50052;  // the same port Crewbit's phone helpers use
 
 struct Options {
@@ -43,6 +43,7 @@ struct Options {
     int main_port = 50054;
     int sync_port = 50055;
     std::string models;
+    double memory_mb = 0;  // 0: what is free
     std::vector<std::string> origins = {"https://vladk-iii.github.io"};
 };
 
@@ -59,6 +60,7 @@ static void usage() {
         "  --allow-sleep   let the computer go to sleep by itself (it can't help while asleep)\n"
         "  --host ADDR     address to listen on (default 0.0.0.0, every network)\n"
         "  --models DIR    where models for this computer are kept\n"
+        "  --memory MB     most memory a model may use on this computer; phones hold the rest\n"
         "  --main-port N   port the Crewbit website finds this program on (default 50054)\n"
         "  --sync-port N   port phones sync with this computer on (default 50055)\n"
         "  --origin URL    another website that may use it, for your own copy of Crewbit\n"
@@ -84,6 +86,7 @@ static bool parse(int argc, char ** argv, Options & o) {
         else if (a == "--no-cache") o.cache = false;
         else if (a == "--no-advertise") o.advertise = false;
         else if (a == "--allow-sleep") o.awake = false;
+        else if (a == "--memory") o.memory_mb = std::atof(next("--memory"));
         else if (a == "--models") o.models = next("--models");
         else if (a == "--main-port") o.main_port = std::atoi(next("--main-port"));
         else if (a == "--sync-port") o.sync_port = std::atoi(next("--sync-port"));
@@ -212,6 +215,7 @@ int main(int argc, char ** argv) {
         h.port = o.main_port;
         h.sync_port = o.sync_port;
         h.threads = o.threads;
+        h.memory_mb = o.memory_mb;
         h.cpu_only = o.cpu_only;
         h.version = kVersion;
         h.name = o.name.rfind("Crewbit ", 0) == 0 ? o.name.substr(8) : o.name;

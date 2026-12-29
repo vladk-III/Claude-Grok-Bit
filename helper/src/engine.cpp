@@ -68,6 +68,7 @@ double Engine::total_mb() const {
 
 double Engine::local_mb() const {
     double a, t;
+    if (most_mb > 0) return most_mb;
     memory_mb(a, t);
     // Leave room for the browser and everything else.
     return std::max(256.0, std::min(a * 0.85, t * 0.7));
@@ -227,7 +228,7 @@ void Engine::load(const std::string & path, const std::vector<Helper> & with, bo
         const std::string e = with[i].endpoint();
         ggml_backend_reg_t reg = ggml_backend_rpc_add_server(e.c_str());
         if (!reg || ggml_backend_reg_dev_count(reg) == 0) {
-            throw std::runtime_error(with[i].name + " didn't answer. It may be helping another device; stop and start sharing on it, then try again.");
+            throw HelperLost{e, true};
         }
         if (std::find(registered_.begin(), registered_.end(), e) == registered_.end()) {
             ggml_backend_register(reg);
@@ -260,9 +261,17 @@ void Engine::load(const std::string & path, const std::vector<Helper> & with, bo
     };
     mp.progress_callback_user_data = &progress;
     model_ = llama_model_load_from_file(path.c_str(), mp);
-    if (!model_) throw std::runtime_error("The model couldn't be loaded. There may not be enough free memory, or a phone left.");
     plan = p;
     helpers = with;
+    const std::string gone = lost();
+    if (!gone.empty()) {
+        unload();
+        throw HelperLost{gone};
+    }
+    if (!model_) {
+        unload();
+        throw std::runtime_error("The model couldn't be loaded. There may not be enough free memory.");
+    }
     path_ = path;
 
     auto cp = llama_context_default_params();
@@ -270,7 +279,9 @@ void Engine::load(const std::string & path, const std::vector<Helper> & with, bo
     cp.n_threads = cp.n_threads_batch = threads_;
     ctx_ = llama_init_from_model(model_, cp);
     if (!ctx_) {
+        const std::string left = lost();
         unload();
+        if (!left.empty()) throw HelperLost{left};
         throw std::runtime_error("There isn't enough free memory for this model.");
     }
 }
@@ -413,7 +424,7 @@ int Engine::read_pictures(const ChatRequest & r, const std::string & prompt) {
     return size;
 }
 
-ChatResult Engine::chat(const ChatRequest & r, const std::function<bool(const std::string &, bool)> & text) {
+ChatResult Engine::chat(const ChatRequest & r, std::vector<int> & said, const std::function<bool(const std::string &, bool)> & text) {
     const llama_vocab * vocab = llama_model_get_vocab(model_);
     const std::string prompt = prompt_for(model_, r.messages);
     std::vector<llama_token> tokens(prompt.size() + 16);
@@ -442,14 +453,19 @@ ChatResult Engine::chat(const ChatRequest & r, const std::function<bool(const st
         llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     }
 
+    // Carrying on: what was said is part of what the model reads, and of what the grammar has seen.
+    const int before = (int) said.size();
+    for (const int t : said) llama_sampler_accept(sampler.get(), t);
+
     ChatResult out;
     out.prompt_tokens = n;
+    out.reply_tokens = before;
     auto decode = [&](llama_token * t, int count) {
         const int failed = llama_decode(ctx_, llama_batch_get_one(t, count));
         if (!failed) llama_synchronize(ctx_);
         // Without a helper the results are zeros, so check before using them.
         const std::string gone = lost();
-        if (!gone.empty()) throw HelperLost{gone, out.reply_tokens > 0};
+        if (!gone.empty()) throw HelperLost{gone};
         if (failed) {
             cached_.clear();
             llama_memory_clear(llama_get_memory(ctx_), true);
@@ -466,16 +482,26 @@ ChatResult Engine::chat(const ChatRequest & r, const std::function<bool(const st
         llama_memory_clear(llama_get_memory(ctx_), true);
         n = out.prompt_tokens = read_pictures(r, prompt);
         const std::string gone = lost();
-        if (!gone.empty()) throw HelperLost{gone, false};
+        if (!gone.empty()) throw HelperLost{gone};
         tokens.clear();
     }
+    tokens.insert(tokens.end(), said.begin(), said.end());
     while (same < cached_.size() && same + 1 < tokens.size() && cached_[same] == tokens[same]) same++;
     if (!seeing && !llama_memory_seq_rm(llama_get_memory(ctx_), 0, (llama_pos) same, -1)) {
         llama_memory_clear(llama_get_memory(ctx_), true);
         same = 0;
     }
     cached_.resize(same);
-    ThinkSplitter words(text);
+    // Goes through the earlier words once more without showing them, to know whether it was thinking.
+    bool quiet = true;
+    const std::function<bool(const std::string &, bool)> show = [&](const std::string & t, bool thinking) { return quiet || text(t, thinking); };
+    ThinkSplitter words(show);
+    const auto piece_of = [&](llama_token t) {
+        char piece[256];
+        return std::string(piece, (size_t) std::max(0, llama_token_to_piece(vocab, t, piece, sizeof(piece), 0, false)));
+    };
+    for (const int t : said) words.add(piece_of(t));
+    quiet = false;
     const int batch = (int) llama_n_batch(ctx_);
     for (size_t at = same; at < tokens.size();) {
         const int count = std::min(std::min(batch, 256), (int) (tokens.size() - at));
@@ -484,6 +510,7 @@ ChatResult Engine::chat(const ChatRequest & r, const std::function<bool(const st
         cached_.insert(cached_.end(), tokens.begin() + (long) at, tokens.begin() + (long) at + count);
         at += (size_t) count;
     }
+    if (seeing) cached_.clear();
 
     const int limit = std::min(r.max_tokens, size - n - 1);
     const auto t0 = std::chrono::steady_clock::now();
@@ -494,14 +521,13 @@ ChatResult Engine::chat(const ChatRequest & r, const std::function<bool(const st
             out.cut_off = true;
             break;
         }
-        char piece[256];
-        const int len = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
         out.reply_tokens++;
-        if (!words.add(std::string(piece, (size_t) std::max(0, len)))) return out;
+        said.push_back(token);
+        if (!words.add(piece_of(token))) return out;
         decode(&token, 1);
         if (!seeing) cached_.push_back(token);
         const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        if (s > 0) out.tokens_per_second = out.reply_tokens / s;
+        if (s > 0) out.tokens_per_second = (out.reply_tokens - before) / s;
     }
     words.add("", true);
     return out;

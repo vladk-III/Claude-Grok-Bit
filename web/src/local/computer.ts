@@ -37,6 +37,8 @@ export interface ComputerStatus {
     split: { name: string; endpoint?: string; layers: number }[];
     busy: boolean;
     tokensPerSecond: number;
+    /** What happened to a helper lately. Missing in older versions. */
+    notice?: string;
   };
 }
 

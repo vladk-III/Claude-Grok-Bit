@@ -1,0 +1,117 @@
+diff -ruN a/jni_wrapper.cpp b/jni_wrapper.cpp
+--- a/jni_wrapper.cpp	2026-12-29 16:39:49.549018451 +0000
++++ b/jni_wrapper.cpp	2026-12-29 16:50:03.374980059 +0000
+@@ -41,6 +41,9 @@
+ // turn reuse the cached prefix it shares with the previous prompt + reply
+ // instead of re-feeding (and duplicating) the whole conversation.
+ static std::vector<llama_token> g_cached_tokens;
++// Crewbit: the last reply so far, and whether the next generation carries it on.
++static std::vector<llama_token> g_reply_tokens;
++static bool g_carry_on = false;
+ // Vision projector (mmproj) for multimodal GGUF models; null when text-only.
+ static mtmd_context* g_mtmd = nullptr;
+ // False after a turn that contained an image: those image embeddings aren't
+@@ -322,6 +325,13 @@
+     return us < 0 ? -1.0 : us / 1000.0;
+ }
+ 
++/// Crewbit: the next generation goes on where the last one stopped, instead of starting over.
++extern "C" JNIEXPORT void JNICALL
++Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeCarryOn(
++        JNIEnv* /* env */, jobject /* this */) {
++    g_carry_on = true;
++}
++
+ extern "C" JNIEXPORT jboolean JNICALL
+ Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeHelperLost(
+         JNIEnv* /* env */, jobject /* this */) {
+@@ -1057,6 +1067,9 @@
+         g_token_callback = nullptr;
+     }
+     g_token_callback = env->NewGlobalRef(token_callback);
++    if (!g_carry_on) g_reply_tokens.clear();
++    g_carry_on = false;
++    const std::vector<llama_token> said = g_reply_tokens;
+     
+     if (!g_model || !g_ctx || !g_vocab) {
+         jclass exception = env->FindClass("java/lang/IllegalStateException");
+@@ -1204,6 +1217,8 @@
+         LOGI("Prompt of %zu tokens trimmed to %d to fit context %d", tokens.size(), budget, n_ctx);
+         tokens.swap(trimmed);
+     }
++    // Crewbit: what was already said comes after the prompt, trimmed the same way as before.
++    tokens.insert(tokens.end(), said.begin(), said.end());
+ 
+     // Reuse the cached prefix shared with what's already in the KV cache;
+     // drop everything after it. At least one token must be decoded so the
+@@ -1331,6 +1346,10 @@
+     // Final distribution sampler
+     llama_sampler_chain_add(g_sampler, llama_sampler_init_dist(sampler_seed));
+ 
++    // Crewbit: the grammar and the penalties have seen what was already said.
++    for (const llama_token t : said) llama_sampler_accept(g_sampler, t);
++    if (!said.empty()) LOGI("Carrying on after %zu tokens", said.size());
++
+     // Get callback method
+     jclass callbackClass = env->GetObjectClass(token_callback);
+     jmethodID invokeMethod = env->GetMethodID(callbackClass, "invoke", "(Ljava/lang/Object;)Ljava/lang/Object;");
+@@ -1338,7 +1357,7 @@
+     // Generation loop
+     LOGI("Starting generation loop: max_tokens=%lld", max_tokens);
+     std::string lost_error;  // Crewbit: a helper left mid-reply
+-    for (int i = 0; i < max_tokens && !g_stop_flag; i++) {
++    for (int i = (int)said.size(); i < max_tokens && !g_stop_flag; i++) {
+         llama_token new_token_id = llama_sampler_sample(g_sampler, g_ctx, -1);
+ 
+         // Check for end of generation (EOS/EOD tokens)
+@@ -1346,6 +1365,7 @@
+             LOGI("EOS token detected, ending generation.");
+             break;
+         }
++        g_reply_tokens.push_back(new_token_id);
+ 
+         // Decode token to string
+         char buffer[256];
+diff -ruN a/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp b/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp
+--- a/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp	2026-12-29 16:39:49.549155101 +0000
++++ b/llama.cpp/ggml/src/ggml-rpc/ggml-rpc.cpp	2026-12-29 16:39:49.567831120 +0000
+@@ -454,6 +454,7 @@
+     socket_ptr       sock;
+     std::atomic_bool running;
+     std::atomic_bool lost{false};
++    size_t           sent_since_reply = 0; // tensor data, used by work() only
+     std::thread      thread;
+ };
+ 
+@@ -572,7 +573,14 @@
+         }
+         if (msg_ptr->cmd != RPC_CMD_NONE) {
+             bool status = !lost;
++            if (msg_ptr->cmd == RPC_CMD_SET_TENSOR) {
++                sent_since_reply += msg_ptr->input_size;
++            }
+             if (status && msg_ptr->output) {
++                // Crewbit: a server whose app was frozen keeps its connection but never answers.
++                // What it was sent tells how much work it has: one word is a few KB, a page some MB.
++                rpc_transport_recv_timeout(sock, (int) std::min<size_t>(300, 45 + sent_since_reply / 4096));
++                sent_since_reply = 0;
+                 status = send_rpc_cmd(sock, msg_ptr->cmd, msg_ptr->input.get(), msg_ptr->input_size, msg_ptr->output, msg_ptr->output_size);
+             } else if (status) {
+                 status = send_rpc_cmd(sock, msg_ptr->cmd, msg_ptr->input.get(), msg_ptr->input_size);
+diff -ruN a/llama.cpp/ggml/src/ggml-rpc/transport.cpp b/llama.cpp/ggml/src/ggml-rpc/transport.cpp
+--- a/llama.cpp/ggml/src/ggml-rpc/transport.cpp	2026-12-29 16:39:49.549191032 +0000
++++ b/llama.cpp/ggml/src/ggml-rpc/transport.cpp	2026-12-29 16:39:49.567864164 +0000
+@@ -682,6 +682,13 @@
+     setsockopt(sockfd, IPPROTO_TCP, TCP_USER_TIMEOUT, (char *)&unacked_ms, sizeof(unacked_ms));
+ #endif
+     (void) idle; (void) interval; (void) count;
++    // A frozen app stops reading while its system still answers the checks above.
++#ifdef _WIN32
++    DWORD stuck = 60000;
++#else
++    timeval stuck = { 60, 0 };
++#endif
++    setsockopt(sockfd, SOL_SOCKET, SO_SNDTIMEO, (const char *)&stuck, sizeof(stuck));
+ }
+ 
+ static bool set_reuse_addr(sockfd_t sockfd) {
