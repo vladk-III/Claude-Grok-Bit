@@ -2,7 +2,8 @@
 // apps, and pick which agents may use each.
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useState, type ReactNode } from "react";
-import { Linking, Platform, Pressable, Text, View } from "react-native";
+import { Linking, Platform, Pressable, View } from "react-native";
+import { Text } from "../text";
 import {
   APP_SERVICES,
   GOOGLE_SETUP_URL,

@@ -1,7 +1,8 @@
 // "Local AI" tab (Android app): GGUF models from Hugging Face that run on this
 // phone, and the phone cluster that spreads a bigger model across phones.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Alert, Linking, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, Switch, View } from "react-native";
+import { Text } from "../text";
 import { tokenOverheadMs } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { helper, llama, llamaSupported } from "../../modules/llama-cluster";

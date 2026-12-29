@@ -4,15 +4,15 @@ import SwiftUI
 
 enum Palette {
   // The same colours as mobile/src/ui.tsx, light and dark.
-  static let background = both(0xFFFFFF, 0x17181B)
-  static let text = both(0x18181B, 0xEDEDEF)
-  static let muted = both(0x5F6068, 0xA0A2A9)
-  static let accent = both(0xC2410C, 0xFB923C)
-  static let onAccent = both(0xFFFFFF, 0x17181B)
-  static let danger = both(0xB42318, 0xF87171)
-  static let key = both(0xF0F0F2, 0x26272C)
-  static let keyOn = both(0xFBE4D8, 0x4A2A17)
-  static let bar = both(0xCF7F5A, 0x9A5A2E)
+  static let background = both(0xFFFFFF, 0x000000)
+  static let text = both(0x000000, 0xFFFFFF)
+  static let muted = both(0x565656, 0xABABAB)
+  static let accent = both(0x000000, 0xFFFFFF)
+  static let onAccent = both(0xFFFFFF, 0x000000)
+  static let danger = both(0xC01818, 0xFF7272)
+  static let key = both(0xF0F0F0, 0x1C1C1C)
+  static let keyOn = both(0xD9D9D9, 0x454545)
+  static let bar = both(0x6E6E6E, 0x8E8E8E)
 
   private static func both(_ light: UInt32, _ dark: UInt32) -> Pair { Pair(light: color(light), dark: color(dark)) }
   private static func color(_ hex: UInt32) -> Color {

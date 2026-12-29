@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
+import { Text } from "../text";
 import { clockTime, describeDays, nextDue, parseTopics, readRuns, type Routine, type RoutineRuns } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { llama } from "../../modules/llama-cluster";

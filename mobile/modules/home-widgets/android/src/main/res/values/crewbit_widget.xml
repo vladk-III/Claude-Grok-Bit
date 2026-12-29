@@ -6,14 +6,14 @@
   <string name="crewbit_widget_back">Back</string>
   <!-- The same colours as mobile/src/ui.tsx. -->
   <color name="crewbit_widget_bg">#FFFFFF</color>
-  <color name="crewbit_widget_text">#18181B</color>
-  <color name="crewbit_widget_muted">#5F6068</color>
+  <color name="crewbit_widget_text">#000000</color>
+  <color name="crewbit_widget_muted">#565656</color>
   <color name="crewbit_widget_on_accent">#FFFFFF</color>
-  <color name="crewbit_widget_danger">#B42318</color>
-  <color name="crewbit_widget_key">#F0F0F2</color>
-  <color name="crewbit_widget_key_on">#FBE4D8</color>
-  <color name="crewbit_widget_line">#E6E6E9</color>
-  <color name="crewbit_widget_accent">#C2410C</color>
-  <color name="crewbit_widget_bar">#CF7F5A</color>
+  <color name="crewbit_widget_danger">#C01818</color>
+  <color name="crewbit_widget_key">#F0F0F0</color>
+  <color name="crewbit_widget_key_on">#D9D9D9</color>
+  <color name="crewbit_widget_line">#CCCCCC</color>
+  <color name="crewbit_widget_accent">#000000</color>
+  <color name="crewbit_widget_bar">#6E6E6E</color>
   <dimen name="crewbit_widget_radius">20dp</dimen>
 </resources>

@@ -3,10 +3,11 @@ import { useSyncExternalStore } from "react";
 import { LOOK_KEY, lookOf, soft, type Colors, type Look } from "@crewbit/shared";
 
 const FONT = {
-  sans: "inherit",
+  sans: "var(--font)",
   serif: 'ui-serif, Georgia, "Noto Serif", "Times New Roman", serif',
   mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
 };
+const FACE = { system: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', hanken: '"Hanken Grotesk Variable", system-ui, sans-serif' };
 const colors = (c: Colors) =>
   Object.entries({
     bg: c.bg,
@@ -30,7 +31,7 @@ const colors = (c: Colors) =>
 /** The rules for a look, for the whole page or one part of it. */
 export const lookCss = (l: Look, at = ":root") => `
 ${at}{${colors(l.dark)}--radius:${l.card}px;--rb:${l.button}px;--rc:${Math.min(l.button, 16)}px;--pill:${l.button ? 999 : 0}px;--ra:${l.avatar * 100}%;
---head-font:${FONT[l.head.family]};--head-weight:${l.head.weight};--head-spacing:${l.head.spacing / 20}em;--head-case:${l.head.upper ? "uppercase" : "none"};}
+--font:${FACE[l.font ?? "system"]};--head-font:${FONT[l.head.family]};--head-weight:${l.head.weight};--head-spacing:${l.head.spacing / 20}em;}
 @media (prefers-color-scheme: light){${at}{${colors(l.light)}}}`;
 
 const read = () => {

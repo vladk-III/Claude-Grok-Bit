@@ -1,18 +1,7 @@
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  AppState,
-  FlatList,
-  Keyboard,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Alert, AppState, FlatList, Keyboard, Modal, Platform, Pressable, ScrollView, View, type TextInput as RNInput } from "react-native";
+import { Text, TextInput } from "../text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COMPLAINTS, REVIEW_START, ago, connectorOffer, contactOf, standing, connectorsFor, outlineOf, providerNeedsKey, withConnector, type Agent, type ChatMessage, type IconName, type MiniApp } from "@crewbit/shared";
 import { MAX_ATTACHED, type CrewbitState } from "@crewbit/shared/react";
@@ -35,7 +24,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
   const [draft, setDraft] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<RNInput>(null);
   useEffect(() => {
     if (nav.intent?.kind === "draft") {
       const { text, send } = nav.intent;

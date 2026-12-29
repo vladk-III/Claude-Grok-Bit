@@ -1,5 +1,6 @@
 // Choosing how Crewbit looks.
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Text } from "../text";
 import { LOOKS, type Look } from "@crewbit/shared";
 import { chooseLook, tryLook, useChosenLook, useLook } from "../look";
 import { Button, Card, Press, themeOf, Title, useTheme } from "../ui";

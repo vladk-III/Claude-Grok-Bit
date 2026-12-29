@@ -1,6 +1,7 @@
 // Guided "new routine" flow: what → when → who → phone → review.
 import { useState } from "react";
-import { Switch, Text, View } from "react-native";
+import { Switch, View } from "react-native";
+import { Text } from "../text";
 import {
   EVERY_DAY,
   ROUTINE_STEPS,

@@ -1,6 +1,7 @@
 // Memory: the "remember this?" card in chats, and the list under Settings.
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Text } from "../text";
 import { MEMORY_LABEL, looksSecret, newMemory, type Memory, type MemoryAsk, type MemoryKind } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Button, Chip, Input, Row, useTheme, IconText } from "../ui";

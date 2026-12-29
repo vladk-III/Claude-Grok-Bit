@@ -1,6 +1,7 @@
 // Everyone who works for the user: how they do, what they're on, their chats, and who has to go.
 import { useEffect, useState } from "react";
-import { Alert, BackHandler, ScrollView, Text, View } from "react-native";
+import { Alert, BackHandler, ScrollView, View } from "react-native";
+import { Text } from "../text";
 import { ago, bestFirst, chatsWith, COMPLAINTS, CREW_MODES, jobOf, lineOf, newId, placesOf, isSolo, replacement, standing, standingText, type Agent, type Contact, type Live } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../nav";

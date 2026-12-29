@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Platform, Switch, Text, View } from "react-native";
+import { Platform, Switch, View } from "react-native";
+import { Text } from "../text";
 import { clockAt, clockHere, timeText, type DayDraft, type DayPrefs, type MiniAppStore } from "@crewbit/shared";
 import { useDraft } from "@crewbit/shared/react";
 import { Button, Chip, IconButton, Press, Row, styles, useTheme } from "../ui";

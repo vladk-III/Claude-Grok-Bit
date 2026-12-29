@@ -1,6 +1,7 @@
 // Building blocks of the phone cluster screens, used by the full screen and the step-by-step setup.
 import { useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "../text";
 import { decodeAnyPairing, encodePairing, encodeWifiPairing, latencyRating, typedWifiPairing } from "@crewbit/shared";
 import { endpointOf, fromPeer, parseManual } from "../local/cluster";
 import { helperOnly, type ClusterState } from "../local/useCluster";

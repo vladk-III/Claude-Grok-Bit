@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Text } from "../text";
 import { chainIssue, CREW_MODES as MODES, newId, type Crew } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Intent, Nav } from "../nav";

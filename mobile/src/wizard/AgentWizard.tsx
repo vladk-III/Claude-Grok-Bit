@@ -1,6 +1,7 @@
 // Guided "new agent" flow for the app: role → name → personality → model → review.
 import { useEffect, useState } from "react";
-import { Pressable, Switch, Text, View } from "react-native";
+import { Pressable, Switch, View } from "react-native";
+import { Text } from "../text";
 import {
   CONNECTORS,
   AGENT_COLORS,

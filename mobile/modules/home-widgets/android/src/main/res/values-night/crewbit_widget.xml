@@ -1,12 +1,12 @@
 <resources>
-  <color name="crewbit_widget_bg">#17181B</color>
-  <color name="crewbit_widget_text">#EDEDEF</color>
-  <color name="crewbit_widget_muted">#A0A2A9</color>
-  <color name="crewbit_widget_on_accent">#17181B</color>
-  <color name="crewbit_widget_danger">#F87171</color>
-  <color name="crewbit_widget_key">#26272C</color>
-  <color name="crewbit_widget_key_on">#4A2A17</color>
-  <color name="crewbit_widget_line">#2A2C31</color>
-  <color name="crewbit_widget_accent">#FB923C</color>
-  <color name="crewbit_widget_bar">#9A5A2E</color>
+  <color name="crewbit_widget_bg">#000000</color>
+  <color name="crewbit_widget_text">#FFFFFF</color>
+  <color name="crewbit_widget_muted">#ABABAB</color>
+  <color name="crewbit_widget_on_accent">#000000</color>
+  <color name="crewbit_widget_danger">#FF7272</color>
+  <color name="crewbit_widget_key">#1C1C1C</color>
+  <color name="crewbit_widget_key_on">#454545</color>
+  <color name="crewbit_widget_line">#383838</color>
+  <color name="crewbit_widget_accent">#FFFFFF</color>
+  <color name="crewbit_widget_bar">#8E8E8E</color>
 </resources>

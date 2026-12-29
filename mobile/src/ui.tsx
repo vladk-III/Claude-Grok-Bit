@@ -1,6 +1,7 @@
 // Theme and small building blocks for the mobile app. The colours are in shared/src/looks.ts.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, Text, TextInput, View, useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View, useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
+import { FACE, Text, TextInput } from "./text";
 import Svg, { Path } from "react-native-svg";
 import { AGENT_EMOJIS, glyphName, glyphPath, ICONS, lookOf, soft, splitGlyph, type Colors, type IconName, type Look } from "@crewbit/shared";
 import { onLook, useLook } from "./look";
@@ -31,7 +32,7 @@ export function themeOf(look: Look, dark: boolean): Theme {
   let t = made.get(key);
   if (!t) {
     const c = dark ? look.dark : look.light;
-    const { family, weight, spacing, upper } = look.head;
+    const { family, weight, spacing } = look.head;
     t = {
       ...c,
       accentSoft: soft(c.accent),
@@ -40,7 +41,7 @@ export function themeOf(look: Look, dark: boolean): Theme {
       dark,
       r: look.card,
       rb: look.button,
-      head: { fontFamily: FAMILY[family], fontWeight: weight, letterSpacing: spacing, ...(upper && { textTransform: "uppercase" }) },
+      head: { fontFamily: family === "sans" && look.font ? FACE[look.font] : FAMILY[family], fontWeight: weight, letterSpacing: spacing },
       look,
     };
     made.set(key, t);

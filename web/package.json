@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@crewbit/shared": "*",
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
     "@huggingface/transformers": "4.2.0",
     "idb-keyval": "^6.3.0",
     "onnxruntime-web": "1.26.0-dev.20260416-b7804b056c",

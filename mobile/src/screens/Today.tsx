@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, Platform, Text, View } from "react-native";
+import { Alert, AppState, Platform, View } from "react-native";
+import { Text } from "../text";
 import { addTask, clockHere, draftDay, helperDeps, helperFor, timeText, TODAY, type Added, type DayDraft, type DayEvent, type DayLine, type Extra, type MiniAppStore } from "@crewbit/shared";
 import { tickHabit, useAdded, useDay, useDayExtras, type CrewbitState } from "@crewbit/shared/react";
 import { homeWidgets } from "../../modules/home-widgets";

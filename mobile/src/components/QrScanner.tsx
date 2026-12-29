@@ -1,7 +1,8 @@
 // Full-screen camera that reads a Crewbit pairing QR code.
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useRef } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { Modal, Pressable, View } from "react-native";
+import { Text } from "../text";
 import { Button } from "../ui";
 
 /** `read` makes sense of a code, or gives null for one that is something else. `where`: the device that shows it. */

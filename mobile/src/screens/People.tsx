@@ -1,5 +1,6 @@
 // Parts the work board, the team and the chats share: who someone is, how they do, and choosing one.
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, View } from "react-native";
+import { Text } from "../text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { crewStanding, standing, standingText, type Contact, type JobState, type Standing } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";

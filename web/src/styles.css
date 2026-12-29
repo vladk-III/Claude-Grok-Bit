@@ -6,7 +6,7 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   color-scheme: dark;
   accent-color: var(--accent-fill);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font);
 }
 @media (prefers-color-scheme: light) {
   :root { --shadow: 0 8px 24px rgb(0 0 0 / 0.1); color-scheme: light; }
@@ -16,8 +16,8 @@
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
 strong { font-weight: 600; }
-h1, h2, h3, .title { font-family: var(--head-font); font-weight: var(--head-weight); letter-spacing: var(--head-spacing); text-transform: var(--head-case); }
-.markdown :is(h1, h2, h3) { font-family: inherit; font-weight: 600; letter-spacing: 0; text-transform: none; }
+h1, h2, h3, .title { font-family: var(--head-font); font-weight: var(--head-weight); letter-spacing: var(--head-spacing); }
+.markdown :is(h1, h2, h3) { font-family: inherit; font-weight: 600; letter-spacing: 0; }
 * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 .icon { display: block; flex-shrink: 0; }
 /* A line icon in running text, as tall as the letters around it. */

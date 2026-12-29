@@ -1,4 +1,5 @@
-import { Platform, Text, View } from "react-native";
+import { Platform, View } from "react-native";
+import { Text } from "../text";
 import type { useVoice } from "../voice";
 import { Button, useTheme } from "../ui";
 

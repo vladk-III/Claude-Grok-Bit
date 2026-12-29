@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Switch, Text, View } from "react-native";
+import { Switch, View } from "react-native";
+import { Text } from "../text";
 import { buttonIdeas, canTalk, helperFor, helpsAtHome, newId, type AppButton, type AppHelp, type MiniApp, type MiniAppStore } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { openTalk } from "../Talk";

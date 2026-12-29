@@ -1,7 +1,8 @@
 // Guided, one-question-at-a-time flow for the app. "Next" stays locked (and
 // says why) until the step has what it needs; finished steps stay tappable.
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "../text";
 import type { WizardStep } from "@crewbit/shared";
 import { Appear, Button, useTheme, Glyph } from "../ui";
 

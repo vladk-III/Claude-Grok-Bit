@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Image, Modal, Pressable, Text, View } from "react-native";
+import { Image, Modal, Pressable, View } from "react-native";
+import { Text } from "../text";
 import { contextText, type ContextUse, type Picture } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Icon, Press, useTheme } from "../ui";

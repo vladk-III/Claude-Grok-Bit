@@ -1,7 +1,8 @@
 // A small markdown renderer covering what chat replies use: headings, lists,
 // quotes, tables, fenced code, bold, italics, inline code and links.
 import type { ReactNode } from "react";
-import { Linking, ScrollView, Text, View } from "react-native";
+import { Linking, ScrollView, View } from "react-native";
+import { Text } from "./text";
 import type { Theme } from "./ui";
 
 export function Markdown({ text, t }: { text: string; t: Theme }) {

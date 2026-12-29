@@ -1,7 +1,8 @@
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, BackHandler, Platform, ScrollView, Share, Switch, Text, View } from "react-native";
+import { Alert, BackHandler, Platform, ScrollView, Share, Switch, View } from "react-native";
+import { Text } from "../text";
 import { WebView } from "react-native-webview";
 import { addSheet, appFromSheet, toCsv, canTalk, answerPage, appPage, APP_IDEAS, buildRequest, peopleOf, planningFor, readyApp, widgetChoices, widgetTitle, withEdits, withPlanning, type MiniApp, type MiniAppStore, type PageReply } from "@crewbit/shared";
 import { useEntries, type CrewbitState } from "@crewbit/shared/react";

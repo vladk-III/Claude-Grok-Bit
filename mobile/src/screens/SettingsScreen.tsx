@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Alert, Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, View } from "react-native";
+import { Text } from "../text";
 import {
   GitHubStore,
   PROVIDER_TEMPLATES,

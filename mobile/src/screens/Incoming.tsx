@@ -1,6 +1,7 @@
 // Tasks from the user's messages: the switch in Settings, and what was found on the Today page.
 import { useState } from "react";
-import { Switch, Text, View } from "react-native";
+import { Switch, View } from "react-native";
+import { Text } from "../text";
 import { helperFor, INCOMING, type FoundTask } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";

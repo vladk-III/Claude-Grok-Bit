@@ -1,7 +1,8 @@
 // Guided phone cluster setup: one flow for the phone that runs the model, one
 // for a phone that helps it, both up to working overnight with the screen locked.
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { CLUSTER_HELPER_STEPS, CLUSTER_MAIN_STEPS, clusterStepIssue, newId, soloCrew, type ClusterProgress } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { FindHelpers, HelperList, Note, PrivateNetwork, ScanCode, WifiCode } from "../components/cluster";

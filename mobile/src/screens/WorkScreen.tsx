@@ -1,6 +1,7 @@
 // What needs the user, what agents are working on and what is done, with a box to hand out more.
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text, TextInput } from "../text";
 import { ago, bestFirst, contactOf, lineOf, describeDays, clockTime, nextDue, STARTERS, type Contact, type Job } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../nav";

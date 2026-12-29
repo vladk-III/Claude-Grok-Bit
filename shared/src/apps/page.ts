@@ -18,7 +18,7 @@ export interface PageColors {
   danger: string;
 }
 
-const LIGHT: PageColors = { bg: "#fafafa", panel: "#ffffff", panel2: "#f0f0f2", border: "#e6e6e9", text: "#18181b", muted: "#5f6068", accent: "#c2410c", accentFill: "#c2410c", onAccent: "#ffffff", danger: "#c81e1e" };
+const LIGHT: PageColors = { bg: "#ffffff", panel: "#ffffff", panel2: "#f0f0f0", border: "#cccccc", text: "#000000", muted: "#565656", accent: "#000000", accentFill: "#000000", onAccent: "#ffffff", danger: "#c81e1e" };
 
 /** Text that can stand inside a script element. */
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, " ");

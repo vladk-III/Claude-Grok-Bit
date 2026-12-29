@@ -1,6 +1,7 @@
 // Syncing this phone with the user's computer: scan the code there, and that's it.
 import { useState } from "react";
-import { Alert, Pressable, Switch, Text, View } from "react-native";
+import { Alert, Pressable, Switch, View } from "react-native";
+import { Text } from "../text";
 import { decodeSyncLink, encodeSyncLink, type SyncLink } from "@crewbit/shared";
 import { useSyncState } from "@crewbit/shared/react";
 import { QrCode } from "../components/QrCode";

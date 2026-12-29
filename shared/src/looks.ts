@@ -29,11 +29,26 @@ export interface Look {
   avatar: number;
   /** How things in a list are set apart. */
   cards: "line" | "fill" | "stripe" | "rule";
+  /** A bundled typeface for everything; without one, the device's own. */
+  font?: "hanken";
   /** Headings. */
-  head: { family: "sans" | "serif" | "mono"; weight: "400" | "500" | "600" | "700" | "800"; spacing: number; upper?: boolean };
+  head: { family: "sans" | "serif" | "mono"; weight: "400" | "500" | "600" | "700" | "800"; spacing: number };
 }
 
 export const LOOKS: Look[] = [
+  {
+    id: "ink",
+    name: "Ink",
+    line: "Black, white and thin lines. Colour is kept for your agents and what needs you.",
+    dark: { bg: "#000000", panel: "#0c0c0c", panel2: "#1c1c1c", border: "#383838", text: "#ffffff", muted: "#ababab", accent: "#ffffff", accentFill: "#ffffff", onAccent: "#000000", ok: "#62d995", warn: "#ffc04d", danger: "#ff7272" },
+    light: { bg: "#ffffff", panel: "#ffffff", panel2: "#f0f0f0", border: "#cccccc", text: "#000000", muted: "#565656", accent: "#000000", accentFill: "#000000", onAccent: "#ffffff", ok: "#0b6b3a", warn: "#8a4a00", danger: "#c01818" },
+    card: 0,
+    button: 0,
+    avatar: 0,
+    cards: "rule",
+    font: "hanken",
+    head: { family: "sans", weight: "700", spacing: -0.4 },
+  },
   {
     id: "signal",
     name: "Signal",
@@ -81,18 +96,6 @@ export const LOOKS: Look[] = [
     avatar: 0.5,
     cards: "fill",
     head: { family: "sans", weight: "400", spacing: -0.3 },
-  },
-  {
-    id: "ink",
-    name: "Ink",
-    line: "Black, white and thin lines, like a newspaper. Colour appears only when something needs you.",
-    dark: { bg: "#000000", panel: "#0c0c0c", panel2: "#1c1c1c", border: "#383838", text: "#ffffff", muted: "#ababab", accent: "#ffffff", accentFill: "#ffffff", onAccent: "#000000", ok: "#62d995", warn: "#ffc04d", danger: "#ff7272" },
-    light: { bg: "#ffffff", panel: "#ffffff", panel2: "#f0f0f0", border: "#cccccc", text: "#000000", muted: "#565656", accent: "#000000", accentFill: "#000000", onAccent: "#ffffff", ok: "#0b6b3a", warn: "#8a4a00", danger: "#c01818" },
-    card: 0,
-    button: 0,
-    avatar: 0,
-    cards: "rule",
-    head: { family: "sans", weight: "800", spacing: -0.4, upper: true },
   },
 ];
 export const LOOK_KEY = "crewbit:look";

@@ -1,6 +1,7 @@
 // Guided "new crew" flow for the app: idea → members → teamwork → name → review.
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "../text";
 import {
   applyCrewSuggestion,
   chainSteps,

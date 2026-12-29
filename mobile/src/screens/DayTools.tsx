@@ -1,7 +1,8 @@
 // What helps through the day beside the list itself: finding anything the user kept, the one
 // thing to do now with a clock on it, and the week in numbers.
 import { useDeferredValue, useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { askData, endFocus, findAll, localDate, startFocus, todoOf, type DayEvent, type Hit, type MiniAppStore } from "@crewbit/shared";
 import { useCalendar, useEntries, useFocus, useNext, useSplit, useWeek, type CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../nav";

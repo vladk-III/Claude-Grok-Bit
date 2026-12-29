@@ -1,6 +1,7 @@
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, BackHandler, Pressable, Text, View } from "react-native";
+import { AppState, BackHandler, Pressable, View } from "react-native";
+import { Text } from "./src/text";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { IconName, ToolHost } from "@crewbit/shared";
 import { useCrewbit } from "@crewbit/shared/react";
