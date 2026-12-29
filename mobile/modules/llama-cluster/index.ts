@@ -74,13 +74,15 @@ interface HelperNative {
 interface LlamaClusterNative extends HelperNative {
   isSupported(): boolean;
   nativeError(): string | null;
-  loadedModel(): string | null;
+  /** Copies of models are kept in slots: 0 is this phone's own, alone or shared; the others are held by helpers. */
+  loadedModel(slot: number): string | null;
   localFreeRamMb(): number;
   totalRamMb(): number;
   /** `eyes`: the vision file of a model that can see pictures. */
-  loadModel(path: string, contextSize: number, eyes: string | null): Promise<void>;
-  unloadModel(): Promise<void>;
+  loadModel(slot: number, path: string, contextSize: number, eyes: string | null): Promise<void>;
+  unloadModel(slot: number): Promise<void>;
   generate(
+    slot: number,
     requestId: string,
     messages: { role: string; content: string }[],
     maxTokens: number,
@@ -90,13 +92,16 @@ interface LlamaClusterNative extends HelperNative {
     /** Path of a picture, shown to the model where a message says PICTURE_MARK. */
     picture: string | null,
   ): Promise<{ inputTokens: number; outputTokens: number }>;
-  /** After a helper left mid-reply: the next generate(), with the same messages, goes on at the same word. */
-  carryOn(): void;
-  stop(): void;
+  /** The last reply's tokens, for carryOn() after a helper left. */
+  replySoFar(slot: number): number[];
+  /** The next generate() on this slot, with the same messages, goes on after `said`. */
+  carryOn(slot: number, said: number[]): void;
+  stop(slot: number): void;
   discover(timeoutMs: number): Promise<ClusterPeer[]>;
   probe(endpoint: string): Promise<boolean>;
-  setCluster(endpoints: string[], weights: number[], localWeight: number): Promise<void>;
-  lastLoadBuffers(): { name: string; mb: number }[];
+  /** `localWeight` 0: the helpers hold all of it. */
+  setCluster(slot: number, endpoints: string[], weights: number[], localWeight: number): Promise<void>;
+  lastLoadBuffers(slot: number): { name: string; mb: number }[];
   memBandwidth(): Promise<number>;
   latency(endpoints: string[]): Promise<(number | null)[]>;
   hostPrivateNetwork(): Promise<PrivateNetworkStatus>;
@@ -105,7 +110,7 @@ interface LlamaClusterNative extends HelperNative {
   requestBatteryUnrestricted(): void;
   setOvernight(on: boolean): void;
   addListener(event: "onToken", cb: (e: { id: string; text: string }) => void): EventSubscription;
-  addListener(event: "onLoadProgress", cb: (e: { progress: number }) => void): EventSubscription;
+  addListener(event: "onLoadProgress", cb: (e: { slot: number; progress: number }) => void): EventSubscription;
 }
 
 /** Present only in the Android app build (not Expo Go, iOS or the web). */
@@ -131,6 +136,9 @@ export function llamaSupported(): boolean {
 
 /** Stands for the picture in a message's text. */
 export const PICTURE_MARK = "<__media__>";
+
+/** Most copies of models at once: this phone's, and one per helper. */
+export const SLOTS = 6;
 
 export const WORKER_PORT = 50052;
 /** Addresses on the cluster's private Wi-Fi Direct network. */

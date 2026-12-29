@@ -6,6 +6,7 @@ import { AHEAD } from "./agenda";
 import type { FetchLike } from "./engine/adapter";
 import type { Approval } from "./connectors";
 import { MAX_PICTURES } from "./engine/look";
+import { copiesOf, isAtHome } from "./engine/local";
 import { contextUse } from "./engine/room";
 import { runCrew, type RunOptions } from "./engine/run";
 import { DEFAULT_GITHUB, GitHubStore, pull, push, type GitHubSettings, type ShaMap, type SyncData } from "./github";
@@ -120,6 +121,11 @@ function freshConversation(crewId: string, kind: "job" | "chat" = "chat"): Conve
 }
 
 // Presets that existed before seenPresets was tracked.
+/** A model that runs on the user's own devices. */
+type Home = { provider: Provider; model: string };
+
+/** Jobs at the same time, wherever they run: more would only slow one another down and pile up costs. */
+const MAX_RUNS = 4;
 const ORIGINAL_PRESETS = ["bit", "researcher", "skeptic", "coder", "creative", "judge"];
 
 function load(raw: string, base: PersistedState): PersistedState {
@@ -192,11 +198,11 @@ export function useCrewbit(options: {
   const apps = useSyncExternalStore(appStore.subscribe, appStore.list, appStore.list);
   const [loaded, setLoaded] = useState(false);
   const [state, setState] = useState<PersistedState>(() => initialState(options.defaultRunMode, options.defaultServerUrl));
-  const [runningId, setRunningId] = useState<string | null>(null);
+  const [runningIds, setRunningIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [sync, setSync] = useState<SyncStatus>({ state: "off" });
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
-  const answersRef = useRef(new Map<string, (ok: boolean) => void>());
+  const answersRef = useRef(new Map<string, { chat: string; answer(ok: boolean): void }>());
   /** Kinds of action allowed for the rest of a chat, until the app is closed. */
   const allowedRef = useRef(new Set<string>());
   const answerApproval = useCallback((id: string, answer: ApprovalAnswer) => {
@@ -205,13 +211,12 @@ export function useCrewbit(options: {
       if (a?.kind && answer === "allow-chat") allowedRef.current.add(`${a.conversationId}|${a.kind}`);
       return list.filter((x) => x.id !== id);
     });
-    answersRef.current.get(id)?.(answer !== "deny");
+    answersRef.current.get(id)?.answer(answer !== "deny");
     answersRef.current.delete(id);
   }, []);
-  const abortRef = useRef<AbortController | null>(null);
-  /** The chat agents are writing in; known at once, unlike runningId. */
-  const busyRef = useRef<string | null>(null);
-  /** What starts when that is done, in order. */
+  /** The chats agents are writing in, known at once, unlike runningIds; and the models each uses on the user's own devices. */
+  const runsRef = useRef(new Map<string, { controller: AbortController; home: Home[] }>());
+  /** What starts when there's room, in order. */
   const queueRef = useRef<{ conv: Conversation; crew: Crew }[]>([]);
   const [queue, setQueue] = useState<string[]>([]);
   const pictureStore = options.pictures;
@@ -299,8 +304,6 @@ export function useCrewbit(options: {
 
   // ---- syncing with the user's other devices -------------------------------
 
-  const runningRef = useRef(runningId);
-  runningRef.current = runningId;
   const deviceSync = options.deviceSync?.sync;
   const room = options.deviceSync?.room ?? 0;
   useEffect(() => {
@@ -317,14 +320,14 @@ export function useCrewbit(options: {
             });
           }),
         memories: () => deviceSync.sharesMemories,
-        busy: (id) => id === runningRef.current,
+        busy: (id) => runsRef.current.has(id),
         room,
       }),
     );
   }, [loaded, deviceSync, room]);
   useEffect(() => {
-    if (loaded && !runningId) deviceSync?.changed();
-  }, [loaded, runningId, deviceSync, state.agents, state.crews, state.providers, state.conversations, state.memories]);
+    if (loaded && !runningIds.length) deviceSync?.changed();
+  }, [loaded, runningIds, deviceSync, state.agents, state.crews, state.providers, state.conversations, state.memories]);
 
   // ---- GitHub sync --------------------------------------------------------
 
@@ -395,10 +398,10 @@ export function useCrewbit(options: {
 
   // Push local changes a moment after they happen (not mid-run).
   useEffect(() => {
-    if (!loaded || runningId || !state.github.enabled) return;
+    if (!loaded || runningIds.length || !state.github.enabled) return;
     const t = setTimeout(() => void enqueue((store) => push(store, syncData(stateRef.current)).then(() => {})), 2500);
     return () => clearTimeout(t);
-  }, [loaded, runningId, state.agents, state.crews, state.providers, state.conversations, state.github.enabled, enqueue]);
+  }, [loaded, runningIds, state.agents, state.crews, state.providers, state.conversations, state.github.enabled, enqueue]);
 
   // ---- conversations & runs -----------------------------------------------
 
@@ -496,7 +499,7 @@ export function useCrewbit(options: {
     setRemembered(memory);
   }, []);
 
-  const stop = useCallback(() => abortRef.current?.abort(), []);
+  const stop = useCallback((chatId: string) => runsRef.current.get(chatId)?.controller.abort(), []);
 
   /** Adds a picture (JPEG, base64) to the next message. */
   const attach = useCallback(
@@ -526,22 +529,85 @@ export function useCrewbit(options: {
     [pictureStore],
   );
 
-  /** Sends what is written to a chat's crew; while agents are busy elsewhere, it waits for its turn. */
+  /** The models a crew uses on the user's own devices. */
+  const homeModels = (crew: Crew): Home[] => {
+    const s = stateRef.current;
+    if (s.runMode === "server") return [];
+    const mine = s.agents.filter((a) => crew.agentIds.includes(a.id) || crew.synthesizerId === a.id);
+    return mine.flatMap((a) => {
+      const provider = s.providers.find((p) => p.id === a.provider);
+      return provider && isAtHome(provider) ? [{ provider, model: a.model }] : [];
+    });
+  };
+  const atHome = () => [...runsRef.current.values()].filter((r) => r.home.length > 0).length;
+  /** Room right now, without having to look for other devices. */
+  const roomNow = (home: Home[]) => runsRef.current.size < MAX_RUNS && (home.length === 0 || atHome() === 0);
+  const startNext = (i: number) => {
+    const [next] = queueRef.current.splice(i, 1);
+    setQueue(queueRef.current.map((q) => q.conv.id));
+    const s = stateRef.current;
+    const w = next.conv.waiting!;
+    void deliverRef.current({ ...next.conv, ...s.conversations.find((c) => c.id === next.conv.id) }, s.crews.find((c) => c.id === next.crew.id) ?? next.crew, w.text, w.pictures ?? [], true);
+  };
+  /** Starts what can start: online agents at once, ones at home as long as a device is free. */
+  const startWhatFits = () => {
+    for (let i = 0, home = false; i < queueRef.current.length; ) {
+      const models = homeModels(queueRef.current[i].crew);
+      if (roomNow(models) && !(home && models.length)) startNext(i);
+      else {
+        home ||= models.length > 0;
+        i++;
+      }
+    }
+  };
+  const lookingRef = useRef(false);
+  /** The same, after asking how many of the user's devices can take the next one. */
+  const lookForRoom = async () => {
+    if (lookingRef.current) return;
+    lookingRef.current = true;
+    try {
+      for (;;) {
+        const next = queueRef.current.find((q) => homeModels(q.crew).length > 0);
+        if (!next || runsRef.current.size >= MAX_RUNS) return;
+        const { provider, model } = homeModels(next.crew)[0];
+        const copies = await copiesOf(provider, model, runOptionsRef.current?.local);
+        const i = queueRef.current.indexOf(next);
+        if (i < 0) continue;
+        if (runsRef.current.size >= MAX_RUNS || atHome() >= copies) return;
+        startNext(i);
+      }
+    } finally {
+      lookingRef.current = false;
+    }
+  };
+  const lookRef = useRef(lookForRoom);
+  lookRef.current = lookForRoom;
+  // A helper may come back while something waits.
+  useEffect(() => {
+    if (!queue.length) return;
+    const id = setInterval(() => void lookRef.current(), 20_000);
+    return () => clearInterval(id);
+  }, [queue.length]);
+
+  /** Sends what is written to a chat's crew; without room for it (`now` says there is), it waits for its turn. */
   const deliver = useCallback(
-    async (conv: Conversation, crew: Crew, text: string, pictures: Picture[]) => {
+    async (conv: Conversation, crew: Crew, text: string, pictures: Picture[], now = false) => {
       const s = stateRef.current;
       const trimmed = text.trim() || (pictures.length > 1 ? "What do you see in these pictures?" : pictures.length > 0 ? "What do you see in this picture?" : "");
-      if (!trimmed || busyRef.current === conv.id) return;
+      if (!trimmed || runsRef.current.has(conv.id)) return;
       setError(null);
-      if (busyRef.current) {
+      const home = homeModels(crew);
+      if (!now && (!roomNow(home) || (home.length > 0 && queueRef.current.some((q) => homeModels(q.crew).length > 0)))) {
         const waiting = { text: trimmed, ...(pictures.length > 0 && { pictures }) };
         const title = conv.messages.length === 0 ? trimmed.slice(0, 60) : conv.title;
         queueRef.current = [...queueRef.current.filter((q) => q.conv.id !== conv.id), { conv: { ...conv, title, waiting }, crew }];
         setQueue(queueRef.current.map((q) => q.conv.id));
         patchConversation(conv.id, (c) => ({ ...c, waiting, title, away: false, updatedAt: Date.now() }));
+        void lookRef.current();
         return;
       }
-      busyRef.current = conv.id;
+      const controller = new AbortController();
+      runsRef.current.set(conv.id, { controller, home });
 
       // "Remember that…" is kept right away, so this very answer knows it too.
       const told = toldToRemember(trimmed);
@@ -593,9 +659,7 @@ export function useCrewbit(options: {
         patchConversation(convId, (c) => ({ ...c, messages: applyRunEvent(c.messages, event), updatedAt: Date.now() }));
       };
 
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setRunningId(convId);
+      setRunningIds([...runsRef.current.keys()]);
       const watched = watcherRef.current?.start({ title, conversationId: convId, stop: () => controller.abort() });
       try {
         // An on-device model can only do one thing at a time.
@@ -612,7 +676,7 @@ export function useCrewbit(options: {
             if (data) request.pictures[p.id] = data;
           }
         }
-        appStore.kept = () => ({ chats: stateRef.current.conversations, memories: stateRef.current.memories ?? [], except: convId });
+        appStore.kept = () => ({ chats: stateRef.current.conversations, memories: stateRef.current.memories ?? [], except: [...runsRef.current.keys()] });
         if (s.runMode === "server") {
           await runOnServer(fetchImpl, s.server, request, onEvent, controller.signal);
         } else {
@@ -624,20 +688,22 @@ export function useCrewbit(options: {
               if (a.kind && allowedRef.current.has(`${convId}|${a.kind}`)) return Promise.resolve(true);
               const id = newId("ok");
               setApprovals((list) => [...list, { ...a, id, conversationId: convId }]);
-              return new Promise((resolve) => answersRef.current.set(id, resolve));
+              return new Promise((resolve) => answersRef.current.set(id, { chat: convId, answer: resolve }));
             },
           });
         }
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
       } finally {
-        abortRef.current = null;
-        busyRef.current = null;
-        setRunningId(null);
+        runsRef.current.delete(convId);
+        setRunningIds([...runsRef.current.keys()]);
         // Stopped while a question was open: the answer is no.
-        for (const answer of answersRef.current.values()) answer(false);
-        answersRef.current.clear();
-        setApprovals([]);
+        for (const [id, a] of answersRef.current) {
+          if (a.chat !== convId) continue;
+          a.answer(false);
+          answersRef.current.delete(id);
+        }
+        setApprovals((list) => list.filter((a) => a.conversationId !== convId));
         // Save before finishing: with the phone locked, the timer of the usual
         // save stands still once no agents work.
         const updatedAt = Date.now();
@@ -654,13 +720,8 @@ export function useCrewbit(options: {
           /* storage full or unavailable */
         }
         // The next one begins before this one counts as finished, or a locked phone would end the work in between.
-        const next = queueRef.current.shift();
-        if (next) {
-          setQueue(queueRef.current.map((q) => q.conv.id));
-          const now = stateRef.current.conversations.find((c) => c.id === next.conv.id);
-          const w = next.conv.waiting!;
-          void deliverRef.current({ ...next.conv, ...now }, stateRef.current.crews.find((c) => c.id === next.crew.id) ?? next.crew, w.text, w.pictures ?? []);
-        }
+        startWhatFits();
+        void lookRef.current();
         const reply = messages.slice(history.length).filter((m) => m.text.trim()).pop()?.text ?? "";
         watched?.finish({ reply, stopped: controller.signal.aborted });
         if (reply && !controller.signal.aborted && mountedRef.current) {
@@ -684,7 +745,7 @@ export function useCrewbit(options: {
   const send = useCallback(
     async (text: string) => {
       const s = stateRef.current;
-      if ((!text.trim() && attachedRef.current.length === 0) || (busyRef.current && busyRef.current === s.activeId)) return;
+      if ((!text.trim() && attachedRef.current.length === 0) || (s.activeId && runsRef.current.has(s.activeId))) return;
       let conv = s.conversations.find((c) => c.id === s.activeId) ?? null;
       const crew = s.crews.find((c) => c.id === conv?.crewId) ?? activeCrew;
       if (!crew) {
@@ -752,8 +813,8 @@ export function useCrewbit(options: {
   );
 
   const board: Board = useMemo(
-    () => boardOf({ conversations: state.conversations, crews: state.crews, agents: state.agents, runningId, queue, approvals }),
-    [state.conversations, state.crews, state.agents, runningId, queue, approvals],
+    () => boardOf({ conversations: state.conversations, crews: state.crews, agents: state.agents, runningIds, queue, approvals }),
+    [state.conversations, state.crews, state.agents, runningIds, queue, approvals],
   );
   const people = useMemo(() => contacts({ agents: state.agents, crews: state.crews }), [state.agents, state.crews]);
 
@@ -788,9 +849,8 @@ export function useCrewbit(options: {
     github: state.github,
     active,
     activeCrew,
-    running: runningId !== null,
-    /** The chat agents are writing in. */
-    runningId,
+    /** The chats agents are writing in. */
+    runningIds,
     /** Chats whose turn comes next. */
     queue,
     board,
@@ -904,7 +964,7 @@ export function useCrewbit(options: {
       if (gone) void pictureStore?.remove(pictureIds(gone)).catch(() => {});
       queueRef.current = queueRef.current.filter((q) => q.conv.id !== id);
       setQueue(queueRef.current.map((q) => q.conv.id));
-      if (busyRef.current === id) abortRef.current?.abort();
+      stop(id);
       setState((s) => ({
         ...s,
         conversations: s.conversations.filter((c) => c.id !== id),

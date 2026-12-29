@@ -59,3 +59,5 @@ export { planDay, readTasks, type PlanDeps } from "./plan";
 export { DeviceSync, appSource, type Source, type SyncOptions, type SyncState } from "./sync/engine";
 export { SYNC_PORT, SyncProblem, decodeSyncLink, encodeSyncLink, typedSyncLink, type SyncLink } from "./sync/link";
 export { stateSource } from "./sync/state";
+export * from "./lanes";
+export * from "./models";

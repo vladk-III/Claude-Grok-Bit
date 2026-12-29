@@ -2,9 +2,10 @@
 // the list of downloaded models, and the LocalRuntime the engine calls.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FS from "expo-file-system/legacy";
-import { thinkSplitter, type LocalRuntime } from "@crewbit/shared";
-import { llama, PICTURE_MARK } from "../../modules/llama-cluster";
-import { applyClusterForLoad, noteLostHelper } from "./cluster";
+import { HERE, LaneDesk, needMb, planLanes, thinkSplitter, type Lane, type LocalRuntime } from "@crewbit/shared";
+import { llama, PICTURE_MARK, SLOTS } from "../../modules/llama-cluster";
+import { devicesOf, helpersFor, laneKey, noteLostHelper, splitSummary, useLane, type ClusterWorker } from "./cluster";
+import { noteSpeed, withSpeeds } from "./speed";
 
 const HF = "https://huggingface.co";
 const REGISTRY_KEY = "crewbit:gguf-models";
@@ -26,24 +27,10 @@ export interface GgufChoice {
   repo: string;
   file: string;
   sizeBytes: number;
-  note: string;
+  note?: string;
   /** The file it needs to see pictures, kept under a name of its own. */
   eyes?: { file: string; sizeBytes: number; as: string };
-  /** Needs more memory than most single phones: use a cluster. */
-  cluster?: boolean;
 }
-
-/** Checked on Hugging Face: ungated, Q4_K_M files and sizes as listed. */
-export const SUGGESTED_GGUF: GgufChoice[] = [
-  { repo: "bartowski/Llama-3.2-1B-Instruct-GGUF", file: "Llama-3.2-1B-Instruct-Q4_K_M.gguf", sizeBytes: 0.81e9, note: "Fast, fits any phone" },
-  { repo: "bartowski/google_gemma-3-1b-it-GGUF", file: "google_gemma-3-1b-it-Q4_K_M.gguf", sizeBytes: 0.81e9, note: "Fast, friendly chat" },
-  { repo: "unsloth/Qwen3-1.7B-GGUF", file: "Qwen3-1.7B-Q4_K_M.gguf", sizeBytes: 1.11e9, note: "Thinks first; good all-rounder" },
-  { repo: "bartowski/Llama-3.2-3B-Instruct-GGUF", file: "Llama-3.2-3B-Instruct-Q4_K_M.gguf", sizeBytes: 2.02e9, note: "Better answers; 6 GB+ phones" },
-  { repo: "unsloth/Qwen3-4B-GGUF", file: "Qwen3-4B-Q4_K_M.gguf", sizeBytes: 2.5e9, note: "Strong for its size; 8 GB phones" },
-  { repo: "unsloth/Qwen3-8B-GGUF", file: "Qwen3-8B-Q4_K_M.gguf", sizeBytes: 5.03e9, note: "Cluster of 2+ phones", cluster: true },
-  { repo: "bartowski/Meta-Llama-3.1-8B-Instruct-GGUF", file: "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf", sizeBytes: 4.92e9, note: "Cluster of 2+ phones", cluster: true },
-  { repo: "unsloth/Qwen3-14B-GGUF", file: "Qwen3-14B-Q4_K_M.gguf", sizeBytes: 9.0e9, note: "Cluster of 3+ phones", cluster: true },
-];
 
 /** Describes pictures to the crew's other models, and can chat too. */
 export const PICTURE_READER: GgufChoice = {
@@ -137,7 +124,7 @@ export async function cancelDownload() {
 }
 
 export async function deleteGguf(file: string) {
-  if (llama?.loadedModel() === nativePath(file)) await llama.unloadModel();
+  await unload((path) => path === nativePath(file));
   const list = await downloadedGguf();
   const eyes = list.find((m) => m.file === file)?.eyes;
   if (eyes) await FS.deleteAsync(modelPath(eyes), { idempotent: true });
@@ -147,7 +134,7 @@ export async function deleteGguf(file: string) {
 
 /** Deletes every model file, including ones left by unfinished downloads. */
 export async function deleteAllGguf() {
-  if (llama?.loadedModel()) await llama.unloadModel();
+  await unload(() => true);
   await FS.deleteAsync(modelsDir(), { idempotent: true });
   await saveRegistry([]);
 }
@@ -170,69 +157,211 @@ export async function modelsDiskBytes(): Promise<number> {
 // ---- runtime --------------------------------------------------------------
 
 let counter = 0;
-/** Serialises loads and generations: one model, one reply at a time. */
-let queue: Promise<unknown> = Promise.resolve();
-
-/** Loads `file` (with the current cluster settings) unless it's already loaded. */
-export async function ensureLoaded(file: string, onProgress?: (p: number) => void, onStatus?: (text: string) => void, eyes?: string, signal?: AbortSignal): Promise<void> {
-  if (!llama) throw new Error("On-device models need the Crewbit Android app.");
-  const path = nativePath(file);
-  const size = (await downloadedGguf()).find((m) => m.file === file)?.sizeBytes;
-  // The picture reader is small and stays on this phone. It has a key of its own,
-  // so that chatting with the same model afterwards uses the helpers again.
-  if (eyes) await llama.setCluster([], [], 1);
-  const apply = async () => (eyes ? "eyes" : applyClusterForLoad(size, onStatus, signal));
-  let clusterKey = await apply();
-  if (llama.loadedModel() === path && clusterKey === loadedClusterKey) return;
-  const sub = onProgress ? llama.addListener("onLoadProgress", (e) => onProgress(e.progress)) : null;
-  try {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        await llama.loadModel(path, CONTEXT_SIZE, eyes ? nativePath(eyes) : null);
-        break;
-      } catch (err) {
-        // A helper that doesn't take its part is left out, rather than failing the load.
-        const who = await noteLostHelper(err instanceof Error ? err.message : String(err));
-        if (!who || attempt >= MAX_TRIES || signal?.aborted) throw err;
-        onStatus?.(`Lost ${who}, loading again`);
-        clusterKey = await apply();
-      }
-    }
-    loadedClusterKey = clusterKey;
-  } finally {
-    sub?.remove();
-  }
-}
-let loadedClusterKey = "";
 /** How often a load or a reply starts over when helpers leave. */
 const MAX_TRIES = 6;
 
-/** Runs one reply after the ones before it. */
-function inTurn<T>(run: () => Promise<T>): Promise<T> {
-  const next = queue.then(run, run);
-  queue = next.catch(() => {});
-  return next;
+/** Gives out the lanes: which device answers what (see planLanes). */
+const desk = new LaneDesk();
+
+/** What each of the engine's slots has: one copy of a model, on one lane. */
+interface Held {
+  lane: string;
+  devices: string[];
+  /** Who holds it, from laneKey; "" until it's loaded. */
+  key: string;
+}
+const held: (Held | null)[] = Array.from({ length: SLOTS }, () => null);
+/** Slots with a job in them. */
+const inUse = new Set<number>();
+
+async function unload(which: (path: string) => boolean) {
+  for (let slot = 0; slot < SLOTS; slot++) {
+    const path = llama?.loadedModel(slot);
+    if (!path || !which(path)) continue;
+    await llama!.unloadModel(slot);
+    held[slot] = null;
+  }
+  desk.forget();
 }
 
-/** Loads a model, telling how far it is. */
-async function load(m: GgufModel, onStatus?: (text: string) => void, withEyes = false, signal?: AbortSignal) {
-  let told = false;
-  let loading = -1;
-  const status = (text: string) => {
-    told = true;
-    onStatus?.(text);
-  };
-  await ensureLoaded(
-    m.file,
-    (p) => {
-      const percent = Math.floor(p * 20) * 5;
-      if (percent !== loading) status(`Loading ${withEyes ? "the picture reader" : "the model"} ${(loading = percent)}%`);
-    },
-    status,
-    withEyes ? m.eyes : undefined,
-    signal,
-  );
-  return told;
+/** The slot for a lane, after freeing copies that use the same devices. */
+async function slotFor(lane: Lane): Promise<number> {
+  const ids = lane.devices.map((d) => d.id);
+  const same = held.findIndex((h) => h?.lane === lane.id);
+  // This phone's own copy is always in slot 0, alone or shared.
+  const slot = same >= 0 ? same : ids.includes(HERE) ? 0 : [1, 2, 3, 4, 5].find((i) => !held[i]) ?? [1, 2, 3, 4, 5].find((i) => !inUse.has(i))!;
+  const others = held.flatMap((h, i) => (i !== slot && h?.devices.some((d) => ids.includes(d)) ? [i] : []));
+  if (same < 0) held[slot] = { lane: lane.id, devices: ids, key: "" };
+  inUse.add(slot);
+  for (const i of others) {
+    held[i] = null;
+    await llama!.unloadModel(i);
+  }
+  return slot;
+}
+
+interface Seat {
+  lane: Lane;
+  slot: number;
+  workers: ClusterWorker[];
+  done(): void;
+}
+
+interface Watch {
+  onStatus?(text: string): void;
+  onProgress?(fraction: number): void;
+  signal?: AbortSignal;
+}
+
+/** The lanes a downloaded model can use now, fastest first. */
+async function lanesFor(m: GgufModel, { onStatus, signal }: Watch) {
+  const { workers, sharing } = await helpersFor(m.sizeBytes, onStatus, signal);
+  return { workers, lanes: planLanes(needMb(m.file, m.sizeBytes), await withSpeeds(devicesOf(workers), m), sharing, SLOTS) };
+}
+
+/** Waits for a device that can answer with this model. The picture reader is small and stays on this phone. */
+async function sit(m: GgufModel, watch: Watch, eyes: boolean, first: boolean): Promise<Seat> {
+  const { workers, lanes } = eyes ? { workers: [], lanes: planLanes(0, devicesOf([]), "together") } : await lanesFor(m, watch);
+  const turn = await desk.take(m.file, lanes, { signal: watch.signal, first, onWait: () => watch.onStatus?.("Waiting for a free device") });
+  try {
+    const slot = await slotFor(turn.lane);
+    return {
+      lane: turn.lane,
+      slot,
+      workers,
+      done: () => {
+        inUse.delete(slot);
+        turn.done();
+      },
+    };
+  } catch (err) {
+    turn.done();
+    throw err;
+  }
+}
+
+/** Loads a model into its seat unless it's there already. Says whether that was needed. */
+async function load(m: GgufModel, seat: Seat, watch: Watch, eyes: boolean): Promise<boolean> {
+  const engine = llama!;
+  const path = nativePath(m.file);
+  const key = eyes ? "eyes" : laneKey(seat.lane, seat.workers);
+  if (engine.loadedModel(seat.slot) === path && held[seat.slot]?.key === key) return false;
+  await useLane(seat.slot, seat.lane, seat.workers);
+  let shown = -1;
+  const sub = engine.addListener("onLoadProgress", (e) => {
+    if (e.slot !== seat.slot) return;
+    watch.onProgress?.(e.progress);
+    const percent = Math.floor(e.progress * 20) * 5;
+    if (percent !== shown) watch.onStatus?.(`Loading ${eyes ? "the picture reader" : "the model"} ${(shown = percent)}%`);
+  });
+  try {
+    await engine.loadModel(seat.slot, path, CONTEXT_SIZE, eyes ? nativePath(m.eyes!) : null);
+    held[seat.slot] = { lane: seat.lane.id, devices: seat.lane.devices.map((d) => d.id), key };
+    return true;
+  } catch (err) {
+    desk.forget(seat.lane.id);
+    throw err;
+  } finally {
+    sub.remove();
+  }
+}
+
+const textOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/**
+ * Gets a model ready wherever it can answer, so the next messages start at
+ * once. Tells what each device has, e.g. ["This phone", "Pixel 8"], or how one
+ * copy is shared.
+ */
+export async function warmUp(file: string, watch: Watch): Promise<{ ready: string[]; shared: string | null }> {
+  const m = (await downloadedGguf()).find((x) => x.file === file);
+  if (!llama || !m) throw new Error(`${file} isn't downloaded on this phone.`);
+  for (let attempt = 1; ; attempt++) {
+    const { workers, lanes } = await lanesFor(m, watch);
+    const ready: string[] = [];
+    let shared: string | null = null;
+    let lost: string | null = null;
+    for (const lane of lanes) {
+      const turn = await desk.take(file, [lane], { signal: watch.signal, onWait: () => watch.onStatus?.("Waiting for a free device") });
+      let slot = -1;
+      try {
+        slot = await slotFor(lane);
+        if (lanes.length > 1) watch.onStatus?.(`Loading on ${lane.devices[0].name}`);
+        await load(m, { lane, slot, workers, done: turn.done }, { ...watch, onStatus: undefined }, false);
+        ready.push(...lane.devices.map((d) => d.name));
+        if (lane.devices.length > 1) shared = splitSummary(slot);
+      } catch (err) {
+        // A helper that doesn't take its part is left out, rather than failing the load.
+        lost = await noteLostHelper(textOf(err));
+        if (!lost || attempt >= MAX_TRIES || watch.signal?.aborted) throw err;
+        watch.onStatus?.(`Lost ${lost}, loading again`);
+        break;
+      } finally {
+        if (slot >= 0) inUse.delete(slot);
+        turn.done();
+      }
+    }
+    if (!lost) return { ready, shared };
+  }
+}
+
+/** One answer from a model, on whichever device is free. Goes on elsewhere, at the same word, when a helper leaves. */
+async function answer(
+  m: GgufModel,
+  ask: { messages: { role: string; content: string }[]; maxTokens: number; temperature: number; grammar: string | null; picture: string | null },
+  watch: Watch & { signal: AbortSignal },
+  feed: (text: string) => void,
+) {
+  const engine = llama!;
+  const eyes = !!ask.picture;
+  let said: number[] = [];
+  for (let attempt = 1; ; attempt++) {
+    let seat: Seat | null = null;
+    let sub: { remove(): void } | null = null;
+    let started = false;
+    const stop = () => void (seat && engine.stop(seat.slot));
+    try {
+      seat = await sit(m, watch, eyes, attempt > 1);
+      const loaded = await load(m, seat, watch, eyes);
+      if (watch.signal.aborted) throw new Error("Stopped.");
+      const away = seat.lane.devices.every((d) => d.id !== HERE);
+      if (away) watch.onStatus?.(`Thinking on ${seat.lane.devices.map((d) => d.name).join(" and ")}`);
+      else if (loaded || attempt > 1) watch.onStatus?.(eyes ? "Looking at the picture" : "Thinking");
+      const id = `g${counter++}`;
+      if (said.length) engine.carryOn(seat.slot, said);
+      let first = 0;
+      let last = 0;
+      let count = 0;
+      sub = engine.addListener("onToken", (e) => {
+        if (e.id !== id) return;
+        last = Date.now();
+        first ||= last;
+        count++;
+        feed(e.text);
+      });
+      watch.signal.addEventListener("abort", stop);
+      started = true;
+      const usage = await engine.generate(seat.slot, id, ask.messages, ask.maxTokens, ask.temperature, ask.grammar, ask.picture);
+      if (seat.lane.devices.length === 1 && !eyes) void noteSpeed(seat.lane.devices[0].id, m, count - 1, last - first);
+      return usage;
+    } catch (err) {
+      const alive = !seat || (started && engine.loadedModel(seat.slot) !== null);
+      const who = alive || watch.signal.aborted ? null : await noteLostHelper(textOf(err));
+      if (!who) {
+        if (!said.length || watch.signal.aborted) throw err;
+        throw new Error(`A helper left in the middle of the reply, and it couldn't go on. ${textOf(err)}`);
+      }
+      // A helper left: carry on with the ones still there.
+      if (started) said = engine.replySoFar(seat!.slot);
+      desk.forget(seat!.lane.id);
+      if (attempt >= MAX_TRIES) throw new Error("The helpers keep leaving. Check their Wi-Fi, then send your message again.");
+      watch.onStatus?.(`Lost ${who}, carrying on without it`);
+    } finally {
+      sub?.remove();
+      watch.signal.removeEventListener("abort", stop);
+      seat?.done();
+    }
+  }
 }
 
 export function createNativeLocalRuntime(): LocalRuntime {
@@ -240,81 +369,42 @@ export function createNativeLocalRuntime(): LocalRuntime {
   return {
     contextTokens: CONTEXT_SIZE,
     grammar: true,
+    atOnce: async (model) => {
+      const m = (await downloadedGguf()).find((x) => x.file === model);
+      return m && llama ? (await lanesFor(m, {}).catch(() => ({ lanes: [] }))).lanes.length || 1 : 1;
+    },
     canLook: async () => !!(await reader()),
-    look: ({ picture, system, prompt, signal, onStatus }) =>
-      inTurn(async () => {
-        const engine = llama;
-        const model = await reader();
-        if (!engine || !model) throw new Error("The picture reader isn't on this phone. Get it under Local AI.");
-        if (signal.aborted) throw new Error("Stopped.");
-        const file = `${FS.cacheDirectory}look-${Date.now()}.jpg`;
-        const id = `l${counter++}`;
-        let said = "";
-        const stop = () => engine.stop();
-        const sub = engine.addListener("onToken", (e) => {
-          if (e.id === id) said += e.text;
-        });
-        signal.addEventListener("abort", stop);
-        try {
-          await FS.writeAsStringAsync(file, picture, { encoding: FS.EncodingType.Base64 });
-          if (await load(model, onStatus, true)) onStatus?.("Looking at the picture");
-          if (signal.aborted) throw new Error("Stopped.");
-          const messages = [
-            { role: "system", content: system },
-            { role: "user", content: `${PICTURE_MARK}\n${prompt.replaceAll(PICTURE_MARK, "")}` },
-          ];
-          await engine.generate(id, messages, 600, 0.2, null, file.replace(/^file:\/\//, ""));
-          return said;
-        } finally {
-          sub.remove();
-          signal.removeEventListener("abort", stop);
-          await FS.deleteAsync(file, { idempotent: true });
-        }
-      }),
-    generate({ model, messages, signal, onText, onThinking, onStatus, maxTokens, temperature, grammar }) {
-      return inTurn(async () => {
-        const engine = llama;
-        if (!engine) throw new Error("On-device models need the Crewbit Android app.");
-        const entry = (await downloadedGguf()).find((m) => m.file === model);
-        if (!entry) {
-          throw new Error(
-            `${model} isn't downloaded on this phone. Download a model in Settings → On-device models, then pick it for this agent.`,
-          );
-        }
-        // Kept when a helper leaves mid-reply, so the reply goes on at the same word.
-        const feed = thinkSplitter(onText, onThinking);
-        let said = false;
-        for (let attempt = 1; ; attempt++) {
-          try {
-            if (await load(entry, onStatus, false, signal)) onStatus?.("Thinking");
-          } catch (err) {
-            if (attempt === 1) throw err;
-            throw new Error(`A helper left in the middle of the reply, and it couldn't go on. ${err instanceof Error ? err.message : String(err)}`);
-          }
-          if (signal.aborted) throw new Error("Stopped.");
-          const id = `g${counter++}`;
-          if (said) engine.carryOn();
-          const sub = engine.addListener("onToken", (e) => {
-            if (e.id !== id) return;
-            said = true;
-            feed(e.text);
-          });
-          const stop = () => engine.stop();
-          signal.addEventListener("abort", stop);
-          try {
-            return await engine.generate(id, messages, maxTokens ?? 1024, temperature ?? 0.7, grammar ?? null, null);
-          } catch (err) {
-            // A helper left: carry on with the ones still there.
-            if (engine.loadedModel() !== null || signal.aborted) throw err;
-            const who = await noteLostHelper(err instanceof Error ? err.message : String(err));
-            if (attempt >= MAX_TRIES) throw new Error("The helpers keep leaving. Check their Wi-Fi, then send your message again.");
-            onStatus?.(`Lost ${who ?? "a helper"}, carrying on without it`);
-          } finally {
-            sub.remove();
-            signal.removeEventListener("abort", stop);
-          }
-        }
-      });
+    look: async ({ picture, system, prompt, signal, onStatus }) => {
+      const model = await reader();
+      if (!llama || !model) throw new Error("The picture reader isn't on this phone. Get it under Local AI.");
+      const file = `${FS.cacheDirectory}look-${counter++}-${Date.now()}.jpg`;
+      let said = "";
+      try {
+        await FS.writeAsStringAsync(file, picture, { encoding: FS.EncodingType.Base64 });
+        const messages = [
+          { role: "system", content: system },
+          { role: "user", content: `${PICTURE_MARK}\n${prompt.replaceAll(PICTURE_MARK, "")}` },
+        ];
+        await answer(model, { messages, maxTokens: 600, temperature: 0.2, grammar: null, picture: file.replace(/^file:\/\//, "") }, { signal, onStatus }, (text) => (said += text));
+        return said;
+      } finally {
+        await FS.deleteAsync(file, { idempotent: true });
+      }
+    },
+    async generate({ model, messages, signal, onText, onThinking, onStatus, maxTokens, temperature, grammar }) {
+      if (!llama) throw new Error("On-device models need the Crewbit Android app.");
+      const entry = (await downloadedGguf()).find((m) => m.file === model);
+      if (!entry) {
+        throw new Error(
+          `${model} isn't downloaded on this phone. Download a model in Settings → On-device models, then pick it for this agent.`,
+        );
+      }
+      return answer(
+        entry,
+        { messages, maxTokens: maxTokens ?? 1024, temperature: temperature ?? 0.7, grammar: grammar ?? null, picture: null },
+        { signal, onStatus },
+        thinkSplitter(onText, onThinking),
+      );
     },
   };
 }

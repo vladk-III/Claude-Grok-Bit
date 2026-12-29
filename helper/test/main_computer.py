@@ -64,6 +64,7 @@ with socket.create_connection(("127.0.0.1", HELLO), 3) as s:
 wait("both phones show as online", lambda: [x["online"] for x in status()["helpers"]] == [True, True])
 
 check(call("/api/load", {"model": "../../secret.gguf"})[0] == 404, "only its own models can be loaded")
+call("/api/share", {"share": True})
 check(call("/api/load", {"model": "smol.gguf"})[0] == 200, "loading starts")
 wait("the model is ready", lambda: status()["engine"]["state"] == "ready")
 split = layers()

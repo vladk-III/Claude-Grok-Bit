@@ -1,7 +1,7 @@
 // Phone cluster settings for the Android app. This phone is the "master" that
 // runs the model; workers (Crewbit or PrivateLM phones on the same Wi-Fi) hold
-// part of its layers through llama.cpp's RPC backend.
-import { followMoved, helperInError, HelperHealth, tooBig } from "@crewbit/shared";
+// all or part of its layers through llama.cpp's RPC backend.
+import { followMoved, helperInError, helperRoom, HelperHealth, HERE, roomMb, tooBig, type Lane, type LaneDevice, type Sharing } from "@crewbit/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState, PermissionsAndroid, Platform, type Permission } from "react-native";
 import { llama, WORKER_PORT, type ClusterPeer } from "../../modules/llama-cluster";
@@ -21,6 +21,8 @@ export interface ClusterSettings {
   /** Use the workers when loading a model on this phone. */
   enabled: boolean;
   workers: ClusterWorker[];
+  /** Unset: "auto", each device its own copy of a model when it fits. */
+  sharing?: Sharing;
 }
 
 export async function loadCluster(): Promise<ClusterSettings> {
@@ -70,7 +72,7 @@ let skipped: ClusterWorker[] = [];
 const health = new HelperHealth();
 /** When each helper last answered, to tell one that just left from one that is off. */
 const answeredAt = new Map<string, number>();
-const keyOf = (w: ClusterWorker) => w.id || endpointOf(w);
+export const keyOf = (w: ClusterWorker) => w.id || endpointOf(w);
 /** How long to wait for a helper that just left, when the model doesn't fit without it. */
 const WAIT_MS = 60_000;
 const JUST_LEFT_MS = 10 * 60_000;
@@ -125,63 +127,66 @@ async function reachable(engine: NonNullable<typeof llama>, s: ClusterSettings, 
 }
 
 /**
- * Before a load: hand the reachable workers to the engine (or clear them).
- * Helpers that don't answer are left out rather than failing the load
- * (llama.cpp would abort on them), unless the model is too big without them.
- * Returns a key describing the setup, so a loaded model is reloaded when the
- * cluster changes.
+ * The helpers a model of this size can use now. Ones that don't answer are left
+ * out rather than failing the load (llama.cpp would abort on them), unless the
+ * model is too big without them.
  */
-export async function applyClusterForLoad(modelBytes = 0, onStatus?: (text: string) => void, signal?: AbortSignal, again = false): Promise<string> {
-  if (!llama) return "";
+export async function helpersFor(modelBytes: number, onStatus?: (text: string) => void, signal?: AbortSignal): Promise<{ workers: ClusterWorker[]; sharing: Sharing }> {
+  if (!llama) return { workers: [], sharing: "auto" };
   const engine = llama;
   const s = await loadCluster();
+  const sharing = s.sharing ?? "auto";
   skipped = [];
+  if (!s.enabled || s.workers.length === 0) return { workers: [], sharing };
   const fits = (list: ClusterWorker[]) => !tooBig(modelBytes, engine.totalRamMb() + list.reduce((mb, w) => mb + (w.ramMb ?? 0), 0));
-  let workers: ClusterWorker[] = [];
-  if (s.enabled && s.workers.length > 0) {
-    workers = await reachable(engine, s, onStatus);
-    // One that was there a moment ago is probably coming back: a restart, or a gap in the Wi-Fi.
-    const end = Date.now() + WAIT_MS;
-    const justLeft = () => skipped.filter((w) => Date.now() - (answeredAt.get(keyOf(w)) ?? 0) < JUST_LEFT_MS);
-    while (!fits(workers) && justLeft().length > 0 && Date.now() < end && !signal?.aborted) {
-      onStatus?.(`Waiting for ${justLeft().map((w) => w.name).join(" and ")} to come back`);
-      await new Promise((r) => setTimeout(r, 2000));
-      workers = await reachable(engine, await loadCluster(), onStatus);
-    }
-    // Ones that keep leaving are only used when the model needs them.
-    const steady = workers.filter((w) => !health.resting(keyOf(w), Date.now()));
-    if (steady.length < workers.length && fits(steady)) {
-      skipped = [...skipped, ...workers.filter((w) => !steady.includes(w))];
-      workers = steady;
-    }
+  let workers = await reachable(engine, s, onStatus);
+  // One that was there a moment ago is probably coming back: a restart, or a gap in the Wi-Fi.
+  const end = Date.now() + WAIT_MS;
+  const justLeft = () => skipped.filter((w) => Date.now() - (answeredAt.get(keyOf(w)) ?? 0) < JUST_LEFT_MS);
+  while (!fits(workers) && justLeft().length > 0 && Date.now() < end && !signal?.aborted) {
+    onStatus?.(`Waiting for ${justLeft().map((w) => w.name).join(" and ")} to come back`);
+    await new Promise((r) => setTimeout(r, 2000));
+    workers = await reachable(engine, await loadCluster(), onStatus);
   }
-  if (skipped.length > 0) {
-    if (!fits(workers)) {
-      const names = skipped.map((w) => w.name).join(" and ");
-      throw new Error(
-        `This model needs your helpers, but ${names} didn't answer. Check that ${skipped.length > 1 ? "they're" : "it's"} on, sharing and on the same Wi-Fi.`,
-      );
-    }
+  // Ones that keep leaving are only used when the model needs them.
+  const steady = workers.filter((w) => !health.resting(keyOf(w), Date.now()));
+  if (steady.length < workers.length && fits(steady)) {
+    skipped = [...skipped, ...workers.filter((w) => !steady.includes(w))];
+    workers = steady;
   }
-  if (workers.length === 0) {
-    await engine.setCluster([], [], 1);
-    return "local";
-  }
-  const localRam = Math.max(512, engine.localFreeRamMb());
-  try {
-    await engine.setCluster(
-      workers.map(endpointOf),
-      workers.map((w) => Math.max(512, w.ramMb ?? localRam)),
-      localRam,
+  if (skipped.length > 0 && !fits(workers)) {
+    const names = skipped.map((w) => w.name).join(" and ");
+    throw new Error(
+      `This model needs your helpers, but ${names} didn't answer. Check that ${skipped.length > 1 ? "they're" : "it's"} on, sharing and on the same Wi-Fi.`,
     );
+  }
+  return { workers, sharing };
+}
+
+/** This phone and its helpers, as places a model can go. */
+export const devicesOf = (workers: ClusterWorker[]): LaneDevice[] => [
+  { id: HERE, name: "This phone", roomMb: roomMb(llama?.totalRamMb() ?? 0) },
+  ...workers.map((w) => ({ id: keyOf(w), name: w.name, roomMb: helperRoom(w.ramMb) })),
+];
+
+/** Describes who holds a lane's model, so it's loaded again when that changes. */
+export const laneKey = (lane: Lane, workers: ClusterWorker[]) =>
+  lane.devices.map((d) => (d.id === HERE ? HERE : endpointOf(workers.find((w) => keyOf(w) === d.id)!))).sort().join(",");
+
+/** Before a load into `slot`: hands the lane's helpers to the engine. This phone keeps a part only when it's in the lane. */
+export async function useLane(slot: number, lane: Lane, workers: ClusterWorker[]): Promise<void> {
+  const mine = workers.filter((w) => lane.devices.some((d) => d.id === keyOf(w)));
+  const localRam = Math.max(512, llama!.localFreeRamMb());
+  const here = lane.devices.some((d) => d.id === HERE);
+  const set = () =>
+    llama!.setCluster(slot, mine.map(endpointOf), mine.map((w) => Math.max(512, w.ramMb ?? localRam)), here ? localRam : 0);
+  try {
+    await set().catch(set);
   } catch (err) {
-    // One left just now: look again who is there.
-    if (!again) return applyClusterForLoad(modelBytes, onStatus, signal, true);
     throw new Error(
       `${err instanceof Error ? err.message : String(err)}. Check that the helper is still running and on the same Wi-Fi, or turn the cluster off.`,
     );
   }
-  return workers.map(endpointOf).sort().join(",");
 }
 
 /** Names of helpers that were unreachable at the last load. */
@@ -200,9 +205,9 @@ export async function ensureNearbyPermission(): Promise<boolean> {
 }
 
 /** "Pixel 8 62% · POCO F1 38%" after a cluster load, or null when not split. */
-export function splitSummary(): string | null {
+export function splitSummary(slot = 0): string | null {
   if (!llama) return null;
-  const buffers = llama.lastLoadBuffers().filter((b) => b.mb > 1);
+  const buffers = llama.lastLoadBuffers(slot).filter((b) => b.mb > 1);
   if (buffers.length < 2) return null;
   const total = buffers.reduce((n, b) => n + b.mb, 0);
   return buffers

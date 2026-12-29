@@ -1,0 +1,235 @@
+diff -ruN a/jni_wrapper.cpp b/jni_wrapper.cpp
+--- a/jni_wrapper.cpp	2026-12-29 19:10:40.748871073 +0000
++++ b/jni_wrapper.cpp	2026-12-29 19:10:40.750495472 +0000
+@@ -29,26 +29,59 @@
+ #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+ #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+ 
+-static llama_model* g_model = nullptr;
+-static llama_context* g_ctx = nullptr;
+-static const llama_vocab* g_vocab = nullptr;
+-static llama_sampler* g_sampler = nullptr;
+-// Crewbit: optional GBNF grammar for the next generation ("" = none).
+-static std::string g_grammar;
+-static std::atomic<bool> g_stop_flag{false};
+-static int g_n_past = 0;  // Track the number of tokens already in KV cache
+-// Exactly the tokens held in the KV cache (sequence 0), in order. Lets each
+-// turn reuse the cached prefix it shares with the previous prompt + reply
+-// instead of re-feeding (and duplicating) the whole conversation.
+-static std::vector<llama_token> g_cached_tokens;
+-// Crewbit: the last reply so far, and whether the next generation carries it on.
+-static std::vector<llama_token> g_reply_tokens;
+-static bool g_carry_on = false;
+-// Vision projector (mmproj) for multimodal GGUF models; null when text-only.
+-static mtmd_context* g_mtmd = nullptr;
+-// False after a turn that contained an image: those image embeddings aren't
+-// representable in g_cached_tokens, so the next turn must not reuse the cache.
+-static bool g_cache_reusable = true;
++// Crewbit: everything one copy of a model needs. Several can be loaded at once
++// and answer at the same time: one on this phone, others held by helpers. Each
++// native call works on the slot its thread chose with nativeUseSlot().
++struct Slot {
++    llama_model* model = nullptr;
++    llama_context* ctx = nullptr;
++    const llama_vocab* vocab = nullptr;
++    llama_sampler* sampler = nullptr;
++    std::string grammar;  // optional GBNF grammar for the next generation ("" = none)
++    std::atomic<bool> stop_flag{false};
++    int n_past = 0;  // tokens already in the KV cache
++    // Exactly the tokens held in the KV cache (sequence 0), in order. Lets each
++    // turn reuse the cached prefix it shares with the previous prompt + reply
++    // instead of re-feeding (and duplicating) the whole conversation.
++    std::vector<llama_token> cached_tokens;
++    // The last reply so far, and whether the next generation carries it on.
++    std::vector<llama_token> reply_tokens;
++    bool carry_on = false;
++    // Vision projector (mmproj) for multimodal GGUF models; null when text-only.
++    mtmd_context* mtmd = nullptr;
++    // False after a turn that contained an image: those image embeddings aren't
++    // representable in cached_tokens, so the next turn must not reuse the cache.
++    bool cache_reusable = true;
++    jobject token_callback = nullptr;
++    // Helpers the next load uses, and the ones holding part of the loaded model.
++    std::vector<std::string> cluster_endpoints;
++    std::vector<float> cluster_weights;  // one per endpoint
++    float cluster_local_weight = 0.0f;
++    std::vector<std::string> loaded_endpoints;
++    std::string load_buffers;
++};
++static constexpr int kSlots = 6;
++static Slot g_slots[kSlots];
++static thread_local Slot* t_slot = &g_slots[0];
++// Loads change llama.cpp's lists of devices, so there is one at a time.
++static std::mutex g_load_mutex;
++#define g_model (t_slot->model)
++#define g_ctx (t_slot->ctx)
++#define g_vocab (t_slot->vocab)
++#define g_sampler (t_slot->sampler)
++#define g_grammar (t_slot->grammar)
++#define g_stop_flag (t_slot->stop_flag)
++#define g_n_past (t_slot->n_past)
++#define g_cached_tokens (t_slot->cached_tokens)
++#define g_reply_tokens (t_slot->reply_tokens)
++#define g_carry_on (t_slot->carry_on)
++#define g_mtmd (t_slot->mtmd)
++#define g_cache_reusable (t_slot->cache_reusable)
++#define g_token_callback (t_slot->token_callback)
++#define g_cluster_endpoints (t_slot->cluster_endpoints)
++#define g_cluster_weights (t_slot->cluster_weights)
++#define g_cluster_local_weight (t_slot->cluster_local_weight)
++#define g_loaded_endpoints (t_slot->loaded_endpoints)
+ static std::mutex g_load_log_mutex;
+ static std::string g_load_error;
+ static bool g_capture_load_error = false;
+@@ -236,11 +269,9 @@
+ // workers only ever see tensors, never the prompt text. The cluster set here
+ // applies to the next nativeLoadModel call.
+ // ---------------------------------------------------------------------------
+-static std::vector<std::string> g_cluster_endpoints;
+-static std::vector<float> g_cluster_weights;  // one per endpoint
+-static float g_cluster_local_weight = 0.0f;
+ static std::vector<std::string> g_registered_endpoints;
+-static std::vector<std::string> g_loaded_endpoints;  // helpers holding part of the loaded model
++
++static std::string sanitizeUTF8(const char* str, size_t len);
+ 
+ static std::string jstringToStd(JNIEnv* env, jstring value) {
+     if (!value) return {};
+@@ -325,13 +356,78 @@
+     return us < 0 ? -1.0 : us / 1000.0;
+ }
+ 
+-/// Crewbit: the next generation goes on where the last one stopped, instead of starting over.
++/// Crewbit: this thread's next calls are about copy `slot`.
++extern "C" JNIEXPORT void JNICALL
++Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeUseSlot(
++        JNIEnv* /* env */, jobject /* this */, jint slot) {
++    t_slot = &g_slots[std::clamp((int)slot, 0, kSlots - 1)];
++}
++
++/// Crewbit: the last reply's tokens so far, to carry it on in another copy.
++extern "C" JNIEXPORT jintArray JNICALL
++Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeReplyTokens(
++        JNIEnv* env, jobject /* this */) {
++    const std::vector<jint> said(g_reply_tokens.begin(), g_reply_tokens.end());
++    jintArray out = env->NewIntArray((jsize)said.size());
++    if (out && !said.empty()) env->SetIntArrayRegion(out, 0, (jsize)said.size(), said.data());
++    return out;
++}
++
++/// Crewbit: the next generation goes on after `said`, instead of starting over.
+ extern "C" JNIEXPORT void JNICALL
+ Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeCarryOn(
+-        JNIEnv* /* env */, jobject /* this */) {
++        JNIEnv* env, jobject /* this */, jintArray said) {
++    std::vector<jint> tokens(said ? env->GetArrayLength(said) : 0);
++    if (!tokens.empty()) env->GetIntArrayRegion(said, 0, (jsize)tokens.size(), tokens.data());
++    g_reply_tokens.assign(tokens.begin(), tokens.end());
+     g_carry_on = true;
+ }
+ 
++/// Crewbit: the conversation as the loaded model expects it, from the template in
++/// its file; null when llama.cpp doesn't know that one.
++extern "C" JNIEXPORT jstring JNICALL
++Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeFormatChat(
++        JNIEnv* env, jobject /* this */, jobjectArray roles, jobjectArray contents) {
++    const char* tmpl = g_model ? llama_model_chat_template(g_model, nullptr) : nullptr;
++    if (!tmpl) return nullptr;
++    const jsize n = env->GetArrayLength(roles);
++    std::vector<std::string> text(2 * n);
++    std::vector<llama_chat_message> chat(n);
++    size_t size = 1024;
++    for (jsize i = 0; i < n; i++) {
++        auto role = static_cast<jstring>(env->GetObjectArrayElement(roles, i));
++        auto content = static_cast<jstring>(env->GetObjectArrayElement(contents, i));
++        text[2 * i] = jstringToStd(env, role);
++        text[2 * i + 1] = jstringToStd(env, content);
++        env->DeleteLocalRef(role);
++        env->DeleteLocalRef(content);
++        chat[i] = {text[2 * i].c_str(), text[2 * i + 1].c_str()};
++        size += text[2 * i + 1].size() + 256;
++    }
++    std::vector<char> out(size);
++    int len = llama_chat_apply_template(tmpl, chat.data(), chat.size(), true, out.data(), (int)out.size());
++    if (len > (int)out.size()) {
++        out.resize(len);
++        len = llama_chat_apply_template(tmpl, chat.data(), chat.size(), true, out.data(), len);
++    }
++    if (len < 0) return nullptr;
++    // Tokenizing adds the start-of-text token itself.
++    std::string prompt(out.data(), len);
++    if (llama_vocab_get_add_bos(g_vocab)) {
++        const llama_token bos = llama_vocab_bos(g_vocab);
++        const char* piece = bos >= 0 ? llama_vocab_get_text(g_vocab, bos) : nullptr;
++        if (piece && *piece && prompt.rfind(piece, 0) == 0) prompt.erase(0, std::strlen(piece));
++    }
++    // As bytes: NewStringUTF can't take emoji.
++    prompt = sanitizeUTF8(prompt.c_str(), prompt.size());
++    jbyteArray bytes = env->NewByteArray((jsize)prompt.size());
++    if (!bytes) return nullptr;
++    env->SetByteArrayRegion(bytes, 0, (jsize)prompt.size(), reinterpret_cast<const jbyte*>(prompt.data()));
++    jclass string = env->FindClass("java/lang/String");
++    jmethodID make = env->GetMethodID(string, "<init>", "([BLjava/lang/String;)V");
++    return static_cast<jstring>(env->NewObject(string, make, bytes, env->NewStringUTF("UTF-8")));
++}
++
+ extern "C" JNIEXPORT jboolean JNICALL
+ Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeHelperLost(
+         JNIEnv* /* env */, jobject /* this */) {
+@@ -434,7 +530,7 @@
+ Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeLastLoadBuffers(
+         JNIEnv* env, jobject /* this */) {
+     std::lock_guard<std::mutex> lock(g_load_log_mutex);
+-    return env->NewStringUTF(g_load_buffers.c_str());
++    return env->NewStringUTF(t_slot->load_buffers.c_str());
+ }
+ 
+ /// Cluster worker: the connected master's address, or null.
+@@ -834,7 +930,8 @@
+         throwLoadError(env, "Could not read the GGUF model path");
+         return;
+     }
+-    LOGI("Loading model: %s", model_path);
++    LOGI("Loading model into slot %d: %s", (int)(t_slot - g_slots), model_path);
++    std::lock_guard<std::mutex> one_load(g_load_mutex);
+ 
+     std::ifstream model_file(model_path, std::ios::binary | std::ios::ate);
+     if (!model_file) {
+@@ -919,6 +1016,10 @@
+         return;
+     }
+     consumeLoadError();
++    {
++        std::lock_guard<std::mutex> lock(g_load_log_mutex);
++        t_slot->load_buffers = g_load_buffers;
++    }
+ 
+     // Context parameters with memory optimizations for low-end devices
+     llama_context_params ctx_params = llama_context_default_params();
+@@ -1050,8 +1151,6 @@
+     return nullptr;
+ }
+ 
+-static jobject g_token_callback = nullptr;
+-
+ extern "C" JNIEXPORT void JNICALL
+ Java_com_write4me_llama_1flutter_1android_LlamaFlutterAndroidPlugin_nativeGenerate(
+     JNIEnv* env, jobject thiz,
+@@ -1355,7 +1454,7 @@
+     jmethodID invokeMethod = env->GetMethodID(callbackClass, "invoke", "(Ljava/lang/Object;)Ljava/lang/Object;");
+ 
+     // Generation loop
+-    LOGI("Starting generation loop: max_tokens=%lld", max_tokens);
++    LOGI("Starting generation loop: max_tokens=%lld slot=%d", max_tokens, (int)(t_slot - g_slots));
+     std::string lost_error;  // Crewbit: a helper left mid-reply
+     for (int i = (int)said.size(); i < max_tokens && !g_stop_flag; i++) {
+         llama_token new_token_id = llama_sampler_sample(g_sampler, g_ctx, -1);
+@@ -1403,7 +1502,7 @@
+         g_n_past++;
+         if (g_cache_reusable) g_cached_tokens.push_back(new_token_id);
+     }
+-    LOGI("Generation loop finished.");
++    LOGI("Generation loop finished. slot=%d", (int)(t_slot - g_slots));
+ 
+     if (g_token_callback != nullptr) {
+         env->DeleteGlobalRef(g_token_callback);

@@ -43,7 +43,7 @@ export function MessageBubble({
           </div>
         )}
         <div className="bubble">{message.text}</div>
-        {app.runningId === chatId && message.status && <div className="muted small">{message.status}…</div>}
+        {!!chatId && app.runningIds.includes(chatId) && message.status && <div className="muted small">{message.status}…</div>}
         {message.seen && (
           <details className="thinking">
             <summary>What your agents were told about the picture</summary>

@@ -1,6 +1,7 @@
 # Locks an Android emulator, puts it in deep sleep and closes the app, and checks that:
 # - agents finish their work and routines have their report ready on time (background)
 # - agents find the user's texts, chat messages and email (connect)
+# - two jobs run at once, one of them on a helper's copy of the model (together)
 # - a phone helps a cluster overnight (helper), and runs its own routine with a helper (main)
 name: Check Android background work
 
@@ -102,6 +103,8 @@ jobs:
             run: overnight_check.py helper app/app-release.apk tools/smol.gguf tools/cluster-check
           - name: main
             run: overnight_check.py main app/app-release.apk tools/smol.gguf tools/crewbit-helper
+          - name: together
+            run: together_check.py app/app-release.apk tools/smol.gguf tools/crewbit-helper
     name: ${{ matrix.name }}
     steps:
       # The check itself always comes from this commit, whichever app version it tests.

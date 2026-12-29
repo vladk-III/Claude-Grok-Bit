@@ -28,7 +28,7 @@ export interface FindIn {
   chats?: Conversation[];
   memories?: Memory[];
   /** A chat not to look in: the one the question is asked in. */
-  except?: string;
+  except?: string[];
 }
 
 /** Without its ending, so "meetings" finds "meeting". */
@@ -58,7 +58,7 @@ function docs({ store, chats = [], memories = [], except }: FindIn): Doc[] {
       }
     }
   for (const c of chats)
-    if (c.id !== except) for (const m of c.messages) if (m.text.trim()) out.push({ kind: "chat", title: c.title, body: `${m.role === "user" ? "You" : (m.agentName ?? "Agent")}: ${m.text}`, where: "Chat", at: m.createdAt, chat: c.id });
+    if (!except?.includes(c.id)) for (const m of c.messages) if (m.text.trim()) out.push({ kind: "chat", title: c.title, body: `${m.role === "user" ? "You" : (m.agentName ?? "Agent")}: ${m.text}`, where: "Chat", at: m.createdAt, chat: c.id });
   for (const m of memories) out.push({ kind: "memory", title: m.text, body: m.outline ?? "", where: `Memory, ${MEMORY_LABEL[m.kind].name.toLowerCase()}`, at: m.updatedAt });
   return out;
 }

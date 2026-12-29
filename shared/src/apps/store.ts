@@ -74,7 +74,7 @@ export class MiniAppStore {
   /** What the phone's calendar has today and in the next days, a week unless told; undefined when Crewbit may not look. Only set in the phone app. */
   events?: (days?: number) => Promise<DayEvent[] | undefined>;
   /** Chats and memories on this device, to search in. Only set while the app is open. */
-  kept?: () => { chats: Conversation[]; memories: Memory[]; except?: string };
+  kept?: () => { chats: Conversation[]; memories: Memory[]; except?: string[] };
   day: DayPrefs = DAY_PREFS;
   async setDay(day: DayPrefs) {
     await this.ready;

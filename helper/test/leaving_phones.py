@@ -46,6 +46,7 @@ wait("the main computer answers", lambda: call("/api/status")[0] == 200)
 token = status()["token"]
 wait("both phones join", lambda: hello(token, 50191, "Pixel", "p1") == b"ok\n" and hello(token, 50192, "iPad", "p2") == b"ok\n")
 wait("both are there", lambda: [x["online"] for x in status()["helpers"]] == [True, True])
+call("/api/share", {"share": True})
 call("/api/load", {"model": "smol.gguf"})
 wait("three devices hold the model", lambda: ready(3))
 

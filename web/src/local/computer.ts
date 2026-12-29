@@ -23,6 +23,8 @@ export interface ComputerStatus {
   token: string;
   helloError: string;
   memoryMb: number;
+  /** Since version 1.6. */
+  totalMemoryMb?: number;
   freeDiskBytes: number;
   modelsDir: string;
   share: boolean;
@@ -39,6 +41,9 @@ export interface ComputerStatus {
     tokensPerSecond: number;
     /** What happened to a helper lately. Missing in older versions. */
     notice?: string;
+    /** Since version 1.6: phones with a copy of their own, and how many replies fit at once. */
+    copies?: { name: string; endpoint: string; ready: boolean; busy: boolean; tokensPerSecond: number }[];
+    atOnce?: number;
   };
 }
 
@@ -128,14 +133,6 @@ export const PICTURE_READER: ModelChoice = {
   about: 1.55e9,
   note: "Lets your agents see pictures, on this computer",
 };
-
-export const COMPUTER_MODELS: ModelChoice[] = [
-  { repo: "unsloth/Qwen3-4B-GGUF", file: "Qwen3-4B-Q4_K_M.gguf", about: 2.5e9, note: "Quick; good for trying it out" },
-  { repo: "unsloth/Qwen3-8B-GGUF", file: "Qwen3-8B-Q4_K_M.gguf", about: 5.0e9, note: "Good all-rounder; thinks first" },
-  { repo: "bartowski/Meta-Llama-3.1-8B-Instruct-GGUF", file: "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf", about: 4.9e9, note: "Friendly chat, answers right away" },
-  { repo: "unsloth/Qwen3-14B-GGUF", file: "Qwen3-14B-Q4_K_M.gguf", about: 9.0e9, note: "Clearly better answers" },
-  { repo: "unsloth/Qwen3-32B-GGUF", file: "Qwen3-32B-Q4_K_M.gguf", about: 19.8e9, note: "The best here; needs a lot of memory" },
-];
 
 export async function searchModels(query: string): Promise<string[]> {
   const params = new URLSearchParams({ filter: "gguf", pipeline_tag: "text-generation", sort: "downloads", limit: "15", search: query.trim() });

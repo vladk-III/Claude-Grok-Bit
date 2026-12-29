@@ -3,22 +3,22 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Alert, Linking, Pressable, ScrollView, Switch, View } from "react-native";
 import { Text } from "../text";
-import { tokenOverheadMs } from "@crewbit/shared";
+import { needMb, roomMb, tokenOverheadMs } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { helper, llama, llamaSupported } from "../../modules/llama-cluster";
 import { FindHelpers, HelperList, Note, PrivateNetwork, ScanCode, WifiCode } from "../components/cluster";
 import { addLocalAgent, ensureLocalProvider } from "../local/agent";
-import { endpointOf, skippedHelpers, splitSummary, trustHelpersAgain } from "../local/cluster";
+import { devicesOf, endpointOf, loadCluster, skippedHelpers, trustHelpersAgain } from "../local/cluster";
+import { ModelFinder } from "../components/ModelFinder";
 import {
   LOCAL_PROVIDER_ID,
   PICTURE_READER,
-  SUGGESTED_GGUF,
   cancelDownload,
   deleteAllGguf,
   deleteGguf,
   downloadGguf,
   downloadedGguf,
-  ensureLoaded,
+  warmUp,
   freeDiskBytes,
   modelsDiskBytes,
   ggufFiles,
@@ -106,12 +106,15 @@ function Models({ app }: { app: CrewbitState }) {
   const [picking, setPicking] = useState<{ repo: string; files: { file: string; sizeBytes: number }[] } | null>(null);
   const [free, setFree] = useState<number | null>(null);
   const [used, setUsed] = useState(0);
+  const [togetherMb, setTogetherMb] = useState(0);
   const ramGb = (llama?.totalRamMb() ?? 0) / 1024;
 
   const reload = useCallback(async () => {
     setModels(await downloadedGguf());
     setFree(await freeDiskBytes());
     setUsed(await modelsDiskBytes());
+    const cluster = await loadCluster();
+    setTogetherMb(cluster.enabled && cluster.workers.length ? devicesOf(cluster.workers).reduce((mb, d) => mb + d.roomMb, 0) : 0);
   }, []);
   useEffect(() => {
     void reload();
@@ -172,16 +175,15 @@ function Models({ app }: { app: CrewbitState }) {
     setStatus(`Added agent "${name}". Put it in a crew under Crews, or edit an existing agent to use it.`);
   };
 
-  const warmUp = async (m: GgufModel) => {
+  const loadNow = async (m: GgufModel) => {
     setLoading({ file: m.file, progress: 0 });
     setStatus("");
     trustHelpersAgain();
     try {
-      await ensureLoaded(m.file, (p) => setLoading({ file: m.file, progress: p }));
-      const split = splitSummary();
+      const { ready, shared } = await warmUp(m.file, { onProgress: (p) => setLoading({ file: m.file, progress: p }), onStatus: setStatus });
       const skipped = skippedHelpers();
       setStatus(
-        (split ? `✓ Loaded across the cluster: ${split}` : `✓ ${m.file} is loaded and ready.`) +
+        (shared ? `✓ Loaded across the cluster: ${shared}` : ready.length > 1 ? `✓ ${ready.join(", ")} each have their own copy, so ${ready.length} agents can work at the same time.` : `✓ ${m.file} is loaded and ready.`) +
           (skipped.length ? ` (${skipped.join(", ")} didn't answer, so this load skipped them.)` : ""),
       );
     } catch (err) {
@@ -202,9 +204,9 @@ function Models({ app }: { app: CrewbitState }) {
     }
   };
 
-  const choiceRow = (c: GgufChoice | { repo: string; file: string; sizeBytes: number; note?: string; cluster?: boolean }) => {
+  const choiceRow = (c: GgufChoice | { repo: string; file: string; sizeBytes: number; note?: string }) => {
     const have = models.some((m) => m.file === c.file);
-    const tooBig = !c.cluster && c.sizeBytes / 1e9 > ramGb * 0.45;
+    const tooBig = needMb(c.file, c.sizeBytes) > Math.max(togetherMb, roomMb(ramGb * 1024));
     return (
       <View key={c.file} style={{ gap: 4, paddingVertical: 6, borderTopWidth: 1, borderColor: t.border }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -212,10 +214,10 @@ function Models({ app }: { app: CrewbitState }) {
             <Text style={{ color: t.text }} numberOfLines={1}>
               {c.file === PICTURE_READER.file ? "Picture reader (Qwen3-VL 2B)" : c.file.replace(/\.gguf$/i, "")}
             </Text>
-            <Note color={c.cluster ? t.accent : undefined}>
+            <Note>
               {gb(c.sizeBytes + ("eyes" in c && c.eyes ? c.eyes.sizeBytes : 0))}
               {"note" in c && c.note ? ` · ${c.note}` : ""}
-              {tooBig ? " · may not fit this phone's memory" : ""}
+              {tooBig ? " · too big for your memory" : ""}
             </Note>
           </View>
           <Button title={have ? "Downloaded" : busy?.file === c.file ? `${Math.round(busy.progress * 100)}%` : "Download"} disabled={have || !!busy} onPress={() => void download(c)} />
@@ -229,8 +231,7 @@ function Models({ app }: { app: CrewbitState }) {
     <Section title="On-device models">
       <Note>
         This phone: {ramGb.toFixed(0)} GB memory{free !== null ? ` · ${gb(free)} free storage` : ""}
-        {used > 0 ? ` · models use ${gb(used)}` : ""}. Models up to about
-        a third of the phone's memory run well; bigger ones need the cluster below. Download on Wi-Fi.
+        {used > 0 ? ` · models use ${gb(used)}` : ""}. Download on Wi-Fi.
       </Note>
 
       {models.length > 0 && <Text style={{ color: t.text, fontWeight: "600" }}>Downloaded</Text>}
@@ -242,7 +243,7 @@ function Models({ app }: { app: CrewbitState }) {
           {loading?.file === m.file && <ProgressBar value={loading.progress} />}
           <Row>
             <Chip label="New agent" onPress={() => newAgent(m)} />
-            <Chip label={loading?.file === m.file ? "Loading…" : "Load now"} onPress={() => void warmUp(m)} />
+            <Chip label={loading?.file === m.file ? "Loading…" : "Load now"} onPress={() => void loadNow(m)} />
             <Chip label="🗑 Delete" onPress={() => confirmDelete(m)} />
           </Row>
         </View>
@@ -253,8 +254,8 @@ function Models({ app }: { app: CrewbitState }) {
 
       <Text style={{ color: t.text, fontWeight: "600", marginTop: 4 }}>For pictures</Text>
       {choiceRow(PICTURE_READER)}
-      <Text style={{ color: t.text, fontWeight: "600", marginTop: 4 }}>Suggested</Text>
-      {SUGGESTED_GGUF.map(choiceRow)}
+      <Text style={{ color: t.text, fontWeight: "600", marginTop: 4 }}>Find a model</Text>
+      <ModelFinder have={models.map((m) => m.file)} busy={busy} togetherMb={togetherMb} onGet={(c) => void download(c)} />
       {busy && <Button title="Cancel download" kind="danger" onPress={() => void cancelDownload()} />}
 
       <Text style={{ color: t.text, fontWeight: "600", marginTop: 4 }}>Search Hugging Face</Text>
@@ -301,7 +302,7 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
 
   return (
     <Section title="Phone cluster">
-      <Note>Link phones to run a model too big for one. The main phone runs the model; helpers each hold part of it.</Note>
+      <Note>Link phones and computers, so several agents work at the same time, or to run a model too big for one.</Note>
       {!helperOnly && (
         <>
           <PickCard wide icon="📱" title="Set up this phone to run the model" subtitle="Step by step: link helpers, pick a model, let it work overnight" onPress={() => onSetup("main")} />
@@ -352,6 +353,16 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
               <Note>
                 The network adds about {Math.round(overhead)} ms to each word. Under 40 ms feels smooth.{" "}
                 {overhead > 80 ? "Move the phones closer together, or use the private network." : ""}
+              </Note>
+              <Text style={{ color: t.text, fontWeight: "600", marginTop: 4 }}>When a model fits on one device</Text>
+              <Row>
+                <Chip label="A copy on each" selected={settings.sharing !== "together"} onPress={() => void update({ ...settings, sharing: "auto" })} />
+                <Chip label="One copy, shared" selected={settings.sharing === "together"} onPress={() => void update({ ...settings, sharing: "together" })} />
+              </Row>
+              <Note>
+                {settings.sharing === "together"
+                  ? "Every reply uses all devices. Leaves each one more free memory, but one agent answers at a time."
+                  : "Several agents answer at the same time, each at full speed, and long jobs are divided. Models too big for one device are still shared."}
               </Note>
               <Row>
                 <Chip label="Re-check speed" onPress={() => void measure()} />

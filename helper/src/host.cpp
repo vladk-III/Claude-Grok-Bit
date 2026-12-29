@@ -54,17 +54,34 @@ struct Seen {
     bool checked = false;
 };
 
+/// A whole copy of a model on one helper, for replies while this computer is busy with another.
+struct Copy {
+    Engine engine;
+    std::mutex work;  // one load or reply at a time
+    std::string refused;  // a model it couldn't take
+    // Guarded by the host's m:
+    bool busy = false, ready = false, retry = false;  // retry: the user loads again, so forget `refused`
+    double speed = 0;
+    // Its layers are all away; the little that is left here must not hold up the model here.
+    Copy(int threads, bool cpu_only) : engine(threads > 0 ? std::min(threads, 2) : 2, cpu_only) { engine.most_mb = 1; }
+};
+
 struct Host {
     HostOptions o;
     Engine engine;
     SyncBoxes sync;
-    std::mutex work;  // one load or reply at a time
+    std::mutex work;  // one load or reply at a time on this computer
 
     std::mutex m;  // guards everything below
     std::string token;
     std::vector<Helper> helpers;
     std::set<std::string> removed;  // ids the user removed; they'd add themselves back
-    bool share = true;
+    /// Every reply uses the phones too. Otherwise they only hold part of a model that doesn't
+    /// fit here, and those with room for a whole one answer at the same time as this computer.
+    bool share = false;
+    std::map<std::string, std::unique_ptr<Copy>> copies;  // by endpoint; never removed
+    std::map<std::string, ModelNeeds> needs;  // by file
+    bool spreading = false;  // the model here is being shared, so the phones' memory is needed for that
     std::string model;
     std::map<std::string, Seen> seen;  // by endpoint
     std::string state = "idle", error;
@@ -98,7 +115,7 @@ struct Host {
         const json j = json::parse(f, nullptr, false);
         if (j.is_object()) {
             token = j.value("token", "");
-            share = j.value("share", true);
+            share = j.value("spread", false);
             model = j.value("model", "");
             for (const auto & h : j.value("helpers", json::array())) {
                 helpers.push_back({h.value("name", ""), h.value("host", ""), h.value("id", ""), h.value("port", 50052), h.value("ramMb", 0.0)});
@@ -116,7 +133,7 @@ struct Host {
         for (const auto & h : helpers) list.push_back({{"name", h.name}, {"host", h.host}, {"id", h.id}, {"port", h.port}, {"ramMb", h.ram_mb}});
         std::error_code ec;
         fs::create_directories(o.dir, ec);
-        std::ofstream(settings_file()) << dump({{"token", token}, {"share", share}, {"model", model}, {"helpers", list}});
+        std::ofstream(settings_file()) << dump({{"token", token}, {"spread", share}, {"model", model}, {"helpers", list}});
     }
 
     // ── Helpers ───────────────────────────────────────────────────────
@@ -126,7 +143,7 @@ struct Host {
         for (auto & x : helpers) {
             if (!(h.id.empty() ? x.endpoint() == h.endpoint() : x.id == h.id || x.endpoint() == h.endpoint())) continue;
             // What it reports while holding part of the model is only what's left over.
-            if (holding.count(x.endpoint()) || h.ram_mb <= 0) h.ram_mb = x.ram_mb;
+            if (holding.count(x.endpoint()) || (copies.count(x.endpoint()) && copies[x.endpoint()]->ready) || h.ram_mb <= 0) h.ram_mb = x.ram_mb;
             const bool same = x.host == h.host && x.port == h.port && x.id == h.id && x.name == h.name;
             x = h;
             if (!same) save();
@@ -384,9 +401,12 @@ struct Host {
             error.clear();
             split = json::array();
             holding.clear();
+            ModelNeeds it;
+            spreading = share || (needs_of(file, it) && !plan_layers(it, engine.local_mb() + freed(), {}, false).error.empty());
         }
         try {
             engine.unload();
+            if (spreading) drop_copies();
             std::vector<Helper> with = choose(file, go_on);
             bool spread;
             {
@@ -422,10 +442,12 @@ struct Host {
             }
             state = "ready";
             model = file;
+            spreading = false;
             save();
         } catch (const std::exception & e) {
             engine.unload();
             std::lock_guard<std::mutex> l(m);
+            spreading = false;
             state = "error";
             error = e.what();
             throw;
@@ -458,24 +480,150 @@ struct Host {
         if (!engine.loaded() || engine.path() != (o.models / file).u8string() || !engine.lost().empty() || (!started && somebody_back())) load(file, go_on);
     }
 
+    /// What a model needs; its file is only read once. With m held.
+    bool needs_of(const std::string & file, ModelNeeds & out) {
+        const auto known = needs.find(file);
+        if (known != needs.end()) {
+            out = known->second;
+            return true;
+        }
+        if (!read_needs((o.models / file).u8string(), out)) return false;
+        needs[file] = out;
+        return true;
+    }
+
+    /// Memory the model here gives back when it's unloaded, in MB.
+    double freed() const {
+        ModelNeeds had;
+        return engine.loaded() && read_needs(engine.path(), had) ? had.fixed_mb + engine.plan.local * had.layer_mb : 0;
+    }
+
+    /// Unloads the copies on phones, once their replies are finished. Never with a copy's `work` held.
+    void drop_copies(const std::string & only = "") {
+        std::vector<Copy *> all;
+        {
+            std::lock_guard<std::mutex> l(m);
+            for (auto & c : copies) all.push_back(c.second.get());
+        }
+        for (Copy * c : all) {
+            std::lock_guard<std::mutex> one(c->work);
+            if (!only.empty() && c->engine.path() != only) continue;
+            c->engine.unload();
+            std::lock_guard<std::mutex> l(m);
+            c->ready = false;
+        }
+    }
+
+    /// The helpers with room for a whole copy of `file` that aren't needed for the model here. With m held.
+    std::vector<Helper> able(const std::string & file) {
+        std::vector<Helper> out;
+        ModelNeeds it;
+        if (share || spreading || !needs_of(file, it)) return out;
+        for (const auto & h : helpers) {
+            if (holding.count(h.endpoint()) || health.resting(key_of(h), seconds())) continue;
+            if (h.ram_mb * 0.85 - 150 >= it.layers * it.layer_mb) out.push_back(h);
+        }
+        return out;
+    }
+
+    /// Where a reply is made: on this computer, or on the copy a helper has.
+    struct Seat {
+        std::unique_lock<std::mutex> hold;
+        Copy * copy = nullptr;
+        Helper helper;
+    };
+
+    /// Waits for a free place, best one that has the model already. Without a hold when stopped.
+    Seat sit(const std::string & file, bool only_here, const std::function<bool()> & go_on) {
+        const std::string path = (o.models / file).u8string();
+        std::map<std::string, Clock::time_point> silent;
+        for (;;) {
+            Seat here{std::unique_lock<std::mutex>(work, std::try_to_lock)};
+            if (here.hold && (only_here || engine.path() == path || !engine.loaded())) return here;
+            if (!only_here) {
+                std::vector<std::pair<Helper, Copy *>> free;
+                {
+                    std::lock_guard<std::mutex> l(m);
+                    for (const auto & h : able(file)) {
+                        auto & c = copies[h.endpoint()];
+                        if (!c) c = std::make_unique<Copy>(o.threads, o.cpu_only);
+                        free.emplace_back(h, c.get());
+                    }
+                }
+                for (const bool has : {true, false}) {
+                    if (!has && here.hold) break;  // loading it here is quicker than over Wi-Fi
+                    for (const auto & f : free) {
+                        Seat s{std::unique_lock<std::mutex>(f.second->work, std::try_to_lock), f.second, f.first};
+                        if (!s.hold) continue;
+                        {
+                            std::lock_guard<std::mutex> l(m);
+                            if (s.copy->retry) s.copy->refused.clear();
+                            s.copy->retry = false;
+                        }
+                        if (s.copy->refused == path || (s.copy->engine.path() == path && s.copy->engine.lost().empty()) != has) continue;
+                        auto & quiet = silent[f.first.endpoint()];
+                        if (!has && Clock::now() < quiet) continue;
+                        if (!has && probe_ms(f.first.host, f.first.port, 700) < 0) {
+                            quiet = Clock::now() + std::chrono::seconds(10);
+                            continue;
+                        }
+                        // The model here may have begun to need the phones meanwhile.
+                        std::lock_guard<std::mutex> l(m);
+                        if (!spreading && !holding.count(f.first.endpoint())) return s;
+                    }
+                }
+            }
+            if (here.hold) return here;
+            if (!go_on()) return {};
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+
     ChatResult reply(const std::string & file, const ChatRequest & r, const std::function<bool(const std::string &, bool)> & text) {
-        std::lock_guard<std::mutex> one(work);
         struct Busy {
             Host & h;
-            explicit Busy(Host & host) : h(host) { set(true); }
+            bool & flag;
+            Busy(Host & host, bool & f) : h(host), flag(f) { set(true); }
             ~Busy() { set(false); }
             void set(bool on) {
                 std::lock_guard<std::mutex> l(h.m);
-                h.busy = on;
+                flag = on;
             }
-        } mark(*this);
+        };
         std::vector<int> said;  // so a reply carries on at the same word when a helper leaves
         const auto go_on = [&] { return text("", false); };
         for (int attempt = 0;; attempt++) {
+            const Seat seat = sit(file, !r.pictures.empty(), go_on);
+            if (!seat.hold) return {};
+            Busy mark(*this, seat.copy ? seat.copy->busy : busy);
+            if (seat.copy) {
+                Copy & c = *seat.copy;
+                const std::string path = (o.models / file).u8string();
+                try {
+                    if (c.engine.path() != path || !c.engine.lost().empty()) {
+                        c.engine.load(path, {seat.helper}, true, [](float) {});
+                        std::lock_guard<std::mutex> l(m);
+                        c.ready = true;
+                    }
+                    const auto out = c.engine.chat(r, said, text);
+                    std::lock_guard<std::mutex> l(m);
+                    if (out.reply_tokens > 4) c.speed = out.tokens_per_second;
+                    return out;
+                } catch (const HelperLost & gone) {
+                    left(gone);  // another place carries on
+                } catch (const std::exception &) {
+                    if (c.engine.loaded()) throw;
+                    c.refused = path;
+                }
+                c.engine.unload();
+                std::lock_guard<std::mutex> l(m);
+                c.ready = false;
+                continue;
+            }
             try {
                 ready(file, go_on, attempt > 0);
             } catch (const std::exception & e) {
-                if (attempt == 0) throw;
+                if (said.empty()) throw;
                 throw std::runtime_error("A helper left in the middle of the reply, and it couldn't go on. " + std::string(e.what()));
             }
             try {
@@ -517,6 +665,18 @@ struct Host {
                               {"online", !known ? json(nullptr) : json(s->second.ms >= 0)},
                               {"latencyMs", known && s->second.ms >= 0 ? json(s->second.ms) : json(nullptr)}});
         }
+        json whole = json::array();
+        for (const auto & h : helpers) {
+            const auto c = copies.find(h.endpoint());
+            if (c != copies.end() && (c->second->ready || c->second->busy)) whole.push_back({{"name", h.name}, {"endpoint", h.endpoint()}, {"ready", c->second->ready}, {"busy", c->second->busy}, {"tokensPerSecond", c->second->speed}});
+        }
+        int places = 1;
+        if (!model.empty()) {
+            for (const auto & h : able(model)) {
+                const auto s = seen.find(h.endpoint());
+                places += s != seen.end() && s->second.ms >= 0;
+            }
+        }
         json down = nullptr;
         if (!download.file.empty()) {
             const double done = download.active ? (double) fs::file_size(part(download.file), ec) : 0;
@@ -526,7 +686,7 @@ struct Host {
                 {"sync", {{"port", o.sync_port}, {"error", sync.error()}}},
                 {"token", token}, {"helloError", hello_error}, {"memoryMb", engine.local_mb()}, {"totalMemoryMb", engine.total_mb()},
                 {"freeDiskBytes", free}, {"modelsDir", o.models.u8string()}, {"share", share}, {"helpers", phones}, {"models", list}, {"download", down},
-                {"engine", {{"state", state}, {"model", model}, {"progress", progress}, {"error", error}, {"split", split}, {"busy", busy}, {"tokensPerSecond", speed}, {"notice", notice}}}};
+                {"engine", {{"state", state}, {"model", model}, {"progress", progress}, {"error", error}, {"split", split}, {"busy", busy}, {"tokensPerSecond", speed}, {"notice", notice}, {"copies", whole}, {"atOnce", places}}}};
     }
 
     /// Keeps the phones' status fresh while someone is looking, and lets them sleep otherwise.
@@ -654,7 +814,7 @@ static void routes(httplib::Server & http, Host & host) {
     });
     post("/api/share", [&](const json & j) {
         std::lock_guard<std::mutex> l(host.m);
-        host.share = j.value("share", true);
+        host.share = j.value("share", false);
         host.save();
         return json{{"ok", true}};
     });
@@ -701,10 +861,18 @@ static void routes(httplib::Server & http, Host & host) {
         if (!Host::good_name(file)) throw Bad{400, "There's no such model."};
         std::unique_lock<std::mutex> one(host.work, std::try_to_lock);
         if (!one) throw Bad{409, "The model is in use right now. Try again in a moment."};
-        if (host.engine.path() == (host.o.models / file).u8string()) host.drop();
+        const std::string path = (host.o.models / file).u8string();
+        {
+            std::lock_guard<std::mutex> l(host.m);
+            for (const auto & c : host.copies) if (c.second->busy) throw Bad{409, "The model is in use right now. Try again in a moment."};
+        }
+        host.drop_copies(path);
+        if (host.engine.path() == path) host.drop();
         std::error_code ec;
         fs::remove(fs::u8path(eyes_for((host.o.models / file).u8string())), ec);
         if (!fs::remove(host.o.models / file, ec)) throw Bad{400, "There's no such model."};
+        std::lock_guard<std::mutex> l(host.m);
+        host.needs.erase(file);
         return json{{"ok", true}};
     });
 
@@ -720,6 +888,7 @@ static void routes(httplib::Server & http, Host & host) {
             host.progress = 0;
             // The user asked, so every helper gets another chance.
             host.health.forget();
+            for (auto & c : host.copies) c.second->retry = true;
             host.notice.clear();
         }
         std::thread([&host, file] {
@@ -735,6 +904,11 @@ static void routes(httplib::Server & http, Host & host) {
     post("/api/unload", [&](const json &) {
         std::unique_lock<std::mutex> one(host.work, std::try_to_lock);
         if (!one) throw Bad{409, "It's still busy. Try again in a moment."};
+        {
+            std::lock_guard<std::mutex> l(host.m);
+            for (const auto & c : host.copies) if (c.second->busy) throw Bad{409, "It's still busy. Try again in a moment."};
+        }
+        host.drop_copies();
         host.drop();
         return json{{"ok", true}};
     });

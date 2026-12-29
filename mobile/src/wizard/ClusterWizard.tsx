@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Text } from "../text";
-import { CLUSTER_HELPER_STEPS, CLUSTER_MAIN_STEPS, clusterStepIssue, newId, soloCrew, type ClusterProgress } from "@crewbit/shared";
+import { CLUSTER_HELPER_STEPS, CLUSTER_MAIN_STEPS, clusterStepIssue, findModels, newId, soloCrew, type ClusterProgress } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { FindHelpers, HelperList, Note, PrivateNetwork, ScanCode, WifiCode } from "../components/cluster";
 import { addLocalAgent, ensureLocalProvider } from "../local/agent";
-import { skippedHelpers, splitSummary, trustHelpersAgain } from "../local/cluster";
-import { LOCAL_PROVIDER_ID, SUGGESTED_GGUF, cancelDownload, downloadGguf, downloadedGguf, ensureLoaded, type GgufChoice, type GgufModel } from "../local/gguf";
+import { devicesOf, skippedHelpers, trustHelpersAgain } from "../local/cluster";
+import { choiceOf, useThisPhone } from "../components/ModelFinder";
+import { LOCAL_PROVIDER_ID, cancelDownload, downloadGguf, downloadedGguf, warmUp, type GgufChoice, type GgufModel } from "../local/gguf";
 import { useCluster, type ClusterRole } from "../local/useCluster";
 import type { Nav } from "../nav";
 import { Button, useTheme } from "../ui";
@@ -20,6 +21,7 @@ const nameOf = (file: string) => file.replace(/\.gguf$/i, "");
 export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; nav: Nav; role: ClusterRole; onDone: () => void }) {
   const t = useTheme();
   const c = useCluster();
+  const phone = useThisPhone();
   const steps = role === "main" ? CLUSTER_MAIN_STEPS : CLUSTER_HELPER_STEPS;
   const [step, setStep] = useState(0);
   const [link, setLink] = useState<ClusterProgress["link"]>(null);
@@ -32,6 +34,16 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
     void downloadedGguf().then(setModels);
   }, []);
   if (!c.settings) return null;
+
+  // Some that fit on each device, for agents side by side, and the best that only fit on all together.
+  const room = devicesOf(c.settings.workers).map((d) => d.roomMb);
+  const each = Math.min(...room.filter((mb) => mb > 1500));
+  const together = room.reduce((a, b) => a + b, 0);
+  const offers = phone ? findModels({}, phone).filter((o) => o.model.terms !== "personal") : [];
+  const choices = [
+    ...offers.filter((o) => o.needMb <= each).slice(0, 3).map((o) => ({ ...choiceOf(o), note: room.length > 1 ? "A copy on each device: agents work side by side" : o.model.note })),
+    ...offers.filter((o) => !o.fits && o.needMb <= together).slice(-2).map((o) => ({ ...choiceOf(o), note: "Only fits on your devices together" })),
+  ];
 
   const progress: ClusterProgress = {
     link,
@@ -62,13 +74,16 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
     setTest({ text: "Loading…" });
     trustHelpersAgain();
     try {
-      await ensureLoaded(model!, (p) => setTest({ text: `Loading ${Math.round(p * 100)}%` }), (text) => setTest({ text: `${text}…` }));
-      const split = splitSummary();
+      const { ready, shared } = await warmUp(model!, { onProgress: (p) => setTest({ text: `Loading ${Math.round(p * 100)}%` }), onStatus: (text) => setTest({ text: `${text}…` }) });
       const missing = skippedHelpers();
       setTest(
         missing.length
           ? { ok: false, text: `${missing.join(", ")} didn't answer. Check that it's on, sharing and on the same Wi-Fi.` }
-          : { ok: true, text: split ? `✓ It works. Shared as: ${split}` : "✓ It works. The model fits on this phone alone, so the helpers have nothing to do." },
+          : { ok: true, text: shared
+                ? `✓ It works. Shared as: ${shared}`
+                : ready.length > 1
+                  ? `✓ It works. ${ready.join(", ")} each have their own copy, so ${ready.length} agents can work at the same time.`
+                  : `✓ It works, on ${ready[0]} alone. Your other devices have too little memory for a copy of their own.` },
       );
     } catch (err) {
       setTest({ ok: false, text: err instanceof Error ? err.message : String(err) });
@@ -119,7 +134,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
             {models.map((m) => (
               <PickCard key={m.file} wide selected={model === m.file} onPress={() => setModel(m.file)} icon="🧠" title={nameOf(m.file)} subtitle={`Downloaded · ${(m.sizeBytes / 1e9).toFixed(1)} GB`} />
             ))}
-            {SUGGESTED_GGUF.filter((x) => !models.some((m) => m.file === x.file)).map((x) => (
+            {choices.filter((x) => !models.some((m) => m.file === x.file)).map((x) => (
               <PickCard
                 key={x.file}
                 wide

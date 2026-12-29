@@ -102,7 +102,7 @@ test("search finds notes, tasks, chats and memories", async () => {
   assert.deepEqual(findAll("tomatoes", all).map((h) => h.kind).sort(), ["note", "task"]);
   assert.equal(findAll("garden", all).length, 2);
   assert.equal(findAll("lisbon hotels", all)[0].chat, "c1");
-  assert.equal(findAll("lisbon hotels", { ...all, except: "c1" }).length, 0);
+  assert.equal(findAll("lisbon hotels", { ...all, except: ["c1"] }).length, 0);
   assert.equal(findAll("peanut", all)[0].kind, "memory");
   assert.equal(findAll("tom", all, { typing: true }).length, 2);
   assert.equal(findAll("submarine", all).length, 0);

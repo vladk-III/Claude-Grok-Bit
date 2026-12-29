@@ -1,6 +1,8 @@
 // Models running on this device (the web app downloads them from Hugging Face
 // and runs them with WebGPU). The engine only sees this small interface.
-import { ProviderError, type TurnInput, type TurnResult } from "./adapter";
+import { COMPUTER_PROVIDER, COMPUTER_URL } from "../presets";
+import type { Provider } from "../types";
+import { ProviderError, type FetchLike, type TurnInput, type TurnResult } from "./adapter";
 
 export interface LocalMessage {
   role: "system" | "user" | "assistant";
@@ -32,10 +34,27 @@ export interface LocalRuntime {
   contextTokens?: number;
   /** True when `grammar` is enforced. */
   grammar?: boolean;
+  /** How many replies this model can work on at the same time: one per device that has its own copy. Defaults to 1. */
+  atOnce?(model: string): Promise<number>;
   /** Whether a model that can see pictures is on this device. */
   canLook?(): Promise<boolean>;
   /** Has that model answer `prompt` about a JPEG picture (base64). */
   look?(options: { picture: string; system: string; prompt: string; signal: AbortSignal; onStatus?(text: string): void }): Promise<string>;
+}
+
+/** Whether a provider's models run on the user's own devices, which can only do so much at once. */
+export const isAtHome = (p: Provider) => p.kind === "local" || p.id === COMPUTER_PROVIDER.id;
+
+/** How many replies one of those models can work on at the same time. */
+export async function copiesOf(provider: Provider | undefined, model: string, runtime?: LocalRuntime, fetchImpl: FetchLike = fetch): Promise<number> {
+  try {
+    if (provider?.kind === "local") return (await runtime?.atOnce?.(model)) ?? 1;
+    if (provider?.id !== COMPUTER_PROVIDER.id) return 1;
+    const status = JSON.parse(await (await fetchImpl(`${COMPUTER_URL}/api/status`, {})).text()) as { engine?: { atOnce?: number } };
+    return Math.max(1, status.engine?.atOnce ?? 1);
+  } catch {
+    return 1;
+  }
 }
 
 export const NO_RUNTIME =
@@ -62,8 +81,16 @@ export async function localTurn(input: TurnInput, runtime: LocalRuntime | undefi
 export function thinkSplitter(onText: (t: string) => void, onThinking: (t: string) => void) {
   let buf = "";
   let thinking = false;
+  let started = false;
   return (chunk: string) => {
     buf += chunk;
+    if (!started) {
+      // Some models start with the end of thoughts they didn't have.
+      const head = buf.trimStart();
+      if (!head || (head.length < 8 && "</think>".startsWith(head))) return;
+      started = true;
+      if (head.startsWith("</think>")) buf = head.slice(8).trimStart();
+    }
     for (;;) {
       const tag = thinking ? "</think>" : "<think>";
       const i = buf.indexOf(tag);

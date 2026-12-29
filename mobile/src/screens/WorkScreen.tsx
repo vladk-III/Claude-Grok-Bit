@@ -208,7 +208,7 @@ function JobCard({ job, app, onOpen }: { job: Job; app: CrewbitState; onOpen: (i
           </Text>
         </View>
         {(state === "done" || (state === "needs" && !approval)) && <IconButton name={state === "done" ? "check" : "close"} label={`Take ${chat.title} off the board`} color={t.muted} size={18} onPress={() => (chat.waiting && !chat.messages.length ? app.deleteConversation(chat.id) : app.putAway(chat.id))} />}
-        {state === "working" && <IconButton name="stop" label={`Stop ${chat.title}`} color={t.muted} size={20} onPress={app.stop} />}
+        {state === "working" && <IconButton name="stop" label={`Stop ${chat.title}`} color={t.muted} size={20} onPress={() => app.stop(chat.id)} />}
         {state === "next" && <IconButton name="close" label={`Cancel ${chat.title}`} color={t.muted} size={18} onPress={() => app.cancelWaiting(chat.id)} />}
       </View>
       {approval && (

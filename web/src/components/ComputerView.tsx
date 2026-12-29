@@ -7,9 +7,12 @@ import {
   computerStepIssue,
   encodeWifiPairing,
   firstIncompleteStep,
+  guessedGbps,
   latencyRating,
+  needMb,
   newId,
   normalizeAgent,
+  readGb,
   soloCrew,
   typedWifiPairing,
   type ComputerProgress,
@@ -18,7 +21,6 @@ import type { CrewbitState } from "@crewbit/shared/react";
 import {
   accessDenied,
   computerCall,
-  COMPUTER_MODELS,
   PICTURE_READER,
   isSafari,
   modelFile,
@@ -33,6 +35,7 @@ import { formatBytes } from "./LocalModelsSection";
 import { QrCode } from "./QrCode";
 import { Wizard } from "./Wizard";
 import { Glyph } from "./Icon";
+import { ModelFinder } from "./ModelFinder";
 
 const nice = (file: string) => file.replace(/\.gguf$/i, "").replace(/[-_.]Q\d.*$/i, "");
 const gb = (mb: number) => `${(mb / 1024).toFixed(1)} GB`;
@@ -340,6 +343,11 @@ function Models({ status, model, pick, run }: { status: ComputerStatus; model: s
   const online = status.helpers.filter((h) => h.online);
   const memory = status.memoryMb + online.reduce((n, h) => n + h.ramMb * 0.85, 0);
   const have = new Set(status.models.map((m) => m.file));
+  // The model that's loaded takes memory it would give back for another one.
+  const loaded = status.engine.state === "ready" ? status.models.find((m) => m.file === status.engine.model) : undefined;
+  const alone = !status.engine.split.slice(1).some((s) => s.layers > 0);
+  const mine = loaded && alone ? needMb(loaded.file, loaded.sizeBytes) * 0.9 : 0;
+  const gbps = loaded && alone && status.engine.tokensPerSecond > 0 ? status.engine.tokensPerSecond * readGb(loaded.file, loaded.sizeBytes) : null;
 
   // A finished download is what the user is waiting for, so pick it.
   const waiting = useRef<string | null>(null);
@@ -420,30 +428,35 @@ function Models({ status, model, pick, run }: { status: ComputerStatus; model: s
           )}
         </div>
       )}
-      <strong>{results ? "Found on Hugging Face" : status.models.length > 0 ? "Get another" : "Download one"}</strong>
-      {(results ?? COMPUTER_MODELS.filter((m) => !have.has(m.file))).map((m) => {
-        const s = typeof m === "string" ? { repo: m, file: undefined, about: 0, note: "" } : m;
-        return (
-          <div key={s.repo} className="provider-row">
+      <strong>{status.models.length > 0 ? "Get another" : "Download one"}</strong>
+      <ModelFinder
+        device={{ totalRamMb: status.totalMemoryMb ?? status.memoryMb / 0.7, roomMb: Math.max(status.memoryMb, status.memoryMb + mine), gbps: gbps ?? guessedGbps(50) }}
+        measured={!!gbps}
+        have={have}
+        busy={asking || !!d?.active}
+        togetherMb={online.length > 0 ? memory : undefined}
+        onGet={(repo, file) => void download(repo, file)}
+      />
+      <details className="small" open={!!results}>
+        <summary>Looking for another one?</summary>
+        <div className="inline">
+          <input value={query} placeholder="Search Hugging Face, e.g. gemma" onChange={(e) => setQuery(e.target.value)} onKeyDown={onEnter(search)} />
+          <button type="button" className="btn" onClick={search}>
+            Search
+          </button>
+        </div>
+        {results?.map((repo) => (
+          <div key={repo} className="provider-row">
             <span>
-              {s.repo.split("/")[1].replace(/-GGUF$/i, "")}{" "}
-              <span className="muted small">
-                {s.about ? `${formatBytes(s.about)} · ${s.note}${fits(s.about) ? "" : " · too big for your devices"}` : s.repo.split("/")[0]}
-              </span>
+              {repo.split("/")[1].replace(/-GGUF$/i, "")} <span className="muted small">{repo.split("/")[0]}</span>
             </span>
-            <button type="button" className="btn" disabled={asking || !!d?.active || (s.about > 0 && !fits(s.about))} onClick={() => void download(s.repo, s.file)}>
+            <button type="button" className="btn" disabled={asking || !!d?.active} onClick={() => void download(repo)}>
               Download
             </button>
           </div>
-        );
-      })}
-      {results?.length === 0 && <p className="muted small">Nothing found.</p>}
-      <div className="inline">
-        <input value={query} placeholder="Search Hugging Face, e.g. gemma" onChange={(e) => setQuery(e.target.value)} onKeyDown={onEnter(search)} />
-        <button type="button" className="btn" onClick={search}>
-          Search
-        </button>
-      </div>
+        ))}
+        {results?.length === 0 && <p>Nothing found.</p>}
+      </details>
       <p className="muted small">
         {formatBytes(status.freeDiskBytes)} free on this computer. You can also put .gguf files in <code>{status.modelsDir}</code>.
       </p>
@@ -455,26 +468,39 @@ function Run({ status, model, run }: { status: ComputerStatus; model: string | n
   const e = status.engine;
   const ready = e.state === "ready" && e.model === model;
   const total = e.split.reduce((n, s) => n + s.layers, 0);
+  const places = e.atOnce ?? 1;
   const idle = e.split.slice(1).filter((s) => s.layers === 0);
   return (
     <>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={!status.share}
-          onChange={(ev) => {
-            const share = !ev.target.checked;
-            void run(async () => {
-              await computerCall("/api/share", { share });
-              if (ready && !e.busy) await computerCall("/api/load", { model });
-            });
-          }}
-        />
-        <span>
-          Only use the phones when a model doesn't fit on this computer{" "}
-          <span className="muted small">Faster for smaller models, as every word otherwise waits for the Wi-Fi.</span>
-        </span>
-      </label>
+      <div className="pick-list" role="radiogroup" aria-label="How your devices share the work">
+        {(
+          [
+            [false, "A copy on each", "Each device with enough memory answers on its own, so several jobs run at the same time. A model too big for this computer is shared."],
+            [true, "One copy, shared", "Every reply uses all devices. Only useful to spare this computer's memory: each word waits for the Wi-Fi."],
+          ] as const
+        ).map(([share, name, text]) => (
+          <button
+            key={name}
+            type="button"
+            role="radio"
+            aria-checked={status.share === share}
+            className={`pick-row ${status.share === share ? "selected" : ""}`}
+            onClick={() =>
+              void run(async () => {
+                if (status.share === share) return;
+                await computerCall("/api/share", { share });
+                if (ready && !e.busy) await computerCall("/api/load", { model });
+              })
+            }
+          >
+            <span className="grow">
+              <strong>{name}</strong>
+              <span className="muted small">{text}</span>
+            </span>
+            <span>{status.share === share ? "✓" : ""}</span>
+          </button>
+        ))}
+      </div>
       {e.notice && <p className="note">{e.notice}</p>}
       {e.state === "loading" ? (
         <div className="note">
@@ -486,7 +512,7 @@ function Run({ status, model, run }: { status: ComputerStatus; model: string | n
       ) : ready ? (
         <div className="review-card column">
           <strong><Glyph icon="✓" /> {nice(e.model)} is ready</strong>
-          {e.split.map((s, i) => (
+          {idle.length < e.split.length - 1 && e.split.map((s, i) => (
             <div key={s.endpoint ?? i} className="share-row small">
               <span>
                 <Glyph icon={i === 0 ? "💻" : "📱"} /> {s.name}
@@ -497,8 +523,20 @@ function Run({ status, model, run }: { status: ComputerStatus; model: string | n
               <span>{Math.round((s.layers / total) * 100)}%</span>
             </div>
           ))}
-          {idle.length > 0 && <span className="muted small">{idle.map((s) => s.name).join(" and ")}: not needed, the model fits without.</span>}
-          {e.tokensPerSecond > 0 && <span className="muted small">Last reply: {e.tokensPerSecond.toFixed(1)} word pieces per second</span>}
+          {places > 1 ? (
+            <span className="muted small">
+              {places} jobs can run at the same time. A phone gets its copy over Wi-Fi with its first job, which takes a while.
+            </span>
+          ) : (
+            idle.length > 0 && <span className="muted small">{idle.map((s) => s.name).join(" and ")}: not enough free memory for a copy of this model.</span>
+          )}
+          {(e.copies ?? []).map((c) => (
+            <span key={c.endpoint} className="small">
+              <Glyph icon="📱" /> {c.name}: {c.busy ? (c.ready ? "answering" : "getting its copy…") : "has a copy"}
+              {c.tokensPerSecond > 0 && <span className="muted"> · {c.tokensPerSecond.toFixed(1)} tokens a second</span>}
+            </span>
+          ))}
+          {e.tokensPerSecond > 0 && <span className="muted small">Last reply: {e.tokensPerSecond.toFixed(1)} tokens a second</span>}
         </div>
       ) : (
         <>

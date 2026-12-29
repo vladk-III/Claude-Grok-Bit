@@ -105,7 +105,9 @@ the change on the next sync. **Settings → Backup** downloads everything as one
 ## Work and Team
 
 - **Work** is the board: what needs you, what agents are working on, and what's done. Give a job at the
-  bottom, to one agent or a whole crew. One job runs at a time; the rest wait in line and start by themselves.
+  bottom, to one agent or a whole crew. Up to four run at the
+  same time: jobs for online agents side by side, jobs for models on your own devices one per device that has a
+  copy (see [Phone cluster](#phone-cluster)). The rest wait in line and start by themselves.
 - **Chat** keeps a conversation separate from the board. Switch the box from *Job* to *Chat*, or open someone
   under Team and start a new chat. All chats with them are listed there.
 - **Team** shows everyone, best first. Rate answers with the thumbs under them; for a bad one, say what was
@@ -532,14 +534,31 @@ token is only needed for gated models.
 ### In the Android app (native, faster)
 
 The Android app has its own **Local AI** page under Settings that runs GGUF models with
-[llama.cpp](https://github.com/ggml-org/llama.cpp) directly on the phone's CPU: pick a suggested
-model (Llama 3.2, Gemma 3, Qwen3) or search Hugging Face, tap **Download**, then **New agent**.
-Small models (1–2 GB) run well on most phones; 3–4 GB models need a phone with 8 GB+ of memory.
+[llama.cpp](https://github.com/ggml-org/llama.cpp) directly on the phone's CPU: find a model, tap
+**Download**, then **New agent**.
+
+**Finding a model.** The list has about 40 open models from 16 makers, on the phone and under *This computer +
+phones* on the website. Filter it by the maker's country, by what runs on your device, by what is
+*smooth* there, and by version (Q3 to Q8: how strongly the model is squeezed). Each shows the memory a device
+needs and the speed to expect. Speeds are a guess from the phone's memory speed until it has given a
+reply; from then on they come from what it really does. You can still search all of Hugging Face.
+
+**Smooth is 8 tokens a second or more.** People read about
+[238 words a minute](https://www.Gwern.net/doc/psychology/linguistics/2019-brysbaert.pdf), which is 5 to 6
+tokens a second, so 8 keeps up with fast readers too. Models that think before they answer feel slower.
+The list and the sums are in `shared/src/models.ts`.
 
 ### Phone cluster
 
-Local AI can also spread one model across several phones, using llama.cpp's RPC backend,
-so together they run models too big for any one phone (the suggested list marks those "cluster").
+Your devices can work together in two ways:
+
+- **A copy on each** (the default). Every device with enough memory for the model gets its own copy, so as
+  many agents work at the same time as you have devices, each at full speed. One job also gets done sooner when it has
+  parts that don't depend on each other: a research review has its sources read side by side.
+- **One copy, shared.** A model too big for any one device is split over several, using llama.cpp's RPC
+  backend. This makes big models possible, not small ones faster: every word waits for the Wi-Fi.
+
+A model that doesn't fit on the main device is shared by itself; the choice is under Local AI.
 No router is needed: the main phone can make its own private Wi-Fi network.
 
 1. On the phone you chat on: Local AI → **Set up this phone to run the model**. It takes you through
@@ -549,7 +568,8 @@ No router is needed: the main phone can make its own private Wi-Fi network.
 
 **Run it on your laptop instead.** Open the website on the laptop → **This computer + phones**. It takes
 you through starting Crewbit Helper, scanning a code with each phone (Android, iPhone or iPad), picking a
-model and trying it. The laptop runs the model, the phones hold part of it, and you chat in the browser.
+model and trying it. The laptop runs the model. Phones with room for it get a copy and take
+jobs of their own; a model too big for the laptop is shared. You chat in the browser.
 
 **Overnight.** Choose *Overnight* on the helper and it helps whenever it's charging, with the screen
 locked and Crewbit closed, also after a restart. Together with a **routine** on the main phone, a big

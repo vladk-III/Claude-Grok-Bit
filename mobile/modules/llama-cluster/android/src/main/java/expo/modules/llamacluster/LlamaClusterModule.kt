@@ -46,13 +46,42 @@ class LlamaClusterModule : Module() {
 
     private var nativeReady: Boolean? = null
     private var nativeError: String? = null
-    private val generating = AtomicBoolean(false)
-    @Volatile private var loadedPath: String? = null
-    @Volatile private var generationThread: Thread? = null
+
+    /**
+     * One copy of a model: slot 0 is this phone's own (alone, or shared with
+     * helpers); each other slot is a whole copy held by a helper. They answer
+     * at the same time.
+     */
+    private class Slot(val index: Int) {
+        val generating = AtomicBoolean(false)
+        @Volatile var path: String? = null
+        @Volatile var thread: Thread? = null
+        /** Addresses of the helpers the next load uses, and of the ones holding the loaded model. */
+        @Volatile var clusterHosts = emptyList<String>()
+        @Volatile var loadedHosts = emptyList<String>()
+        /** This phone does little for a copy held by helpers alone, so it gets few threads. */
+        @Volatile var remote = false
+
+        /** Runs [work] with the engine's calls on this thread about this copy. */
+        fun <T> use(work: () -> T): T {
+            ClusterNative.nativeUseSlot(index)
+            return work()
+        }
+
+        fun threads() = if (remote) minOf(2, ClusterNative.fastCoreCount()) else ClusterNative.fastCoreCount()
+
+        fun free() {
+            if (path == null) return
+            use { Native.nativeStop() }
+            thread?.join(5000)
+            use { Native.nativeFreeModel() }
+            path = null
+        }
+    }
+
+    private val slots = List(SLOTS) { Slot(it) }
+    private val loading = Any()
     private val wifi by lazy { WifiAwake(context, "Crewbit:ClusterMaster") }
-    /** Addresses of the helpers the next load uses, and of the ones holding the loaded model. */
-    @Volatile private var clusterHosts = emptyList<String>()
-    @Volatile private var loadedHosts = emptyList<String>()
     private val privateNet by lazy { PrivateNetwork(context) }
 
     /** Binding the worker with BIND_IMPORTANT gives it this app's priority (full speed while on screen). */
@@ -97,7 +126,9 @@ class LlamaClusterModule : Module() {
         Function("nativeError") { nativeError }
         // A model whose helper has left can't answer any more: report it as not
         // loaded, so the next message loads it again with the helpers that are there.
-        Function("loadedModel") { loadedPath?.takeUnless { ClusterNative.nativeHelperLost() } }
+        Function("loadedModel") { slot: Int ->
+            slots[slot].run { path?.takeUnless { use { ClusterNative.nativeHelperLost() } } }
+        }
         Function("localFreeRamMb") { ClusterWorkerService.availableRamMb(context).toDouble() }
         Function("totalRamMb") {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -109,33 +140,34 @@ class LlamaClusterModule : Module() {
         // ── Model ─────────────────────────────────────────────────────────
 
         /** [eyes]: the vision file of a model that can see pictures, or null. */
-        AsyncFunction("loadModel") { path: String, contextSize: Int, eyes: String?, promise: Promise ->
+        AsyncFunction("loadModel") { slot: Int, path: String, contextSize: Int, eyes: String?, promise: Promise ->
             if (!ensureNative()) {
                 promise.reject("ENGINE_UNAVAILABLE", "On-device engine didn't load: $nativeError", null)
                 return@AsyncFunction
             }
+            val copy = slots[slot]
             Thread({
                 try {
-                    if (loadedPath != null) {
-                        Native.nativeStop()
-                        Native.nativeFreeModel()
-                        loadedPath = null
-                    }
-                    val hosts = clusterHosts
-                    WifiAwake.pinging(hosts) {
-                        Native.nativeLoadModel(path, ClusterNative.fastCoreCount().toLong(), contextSize.toLong(), 0L) { p ->
-                            sendEvent("onLoadProgress", mapOf("progress" to p))
+                    synchronized(loading) {
+                        copy.free()
+                        val hosts = copy.clusterHosts
+                        copy.use {
+                            WifiAwake.pinging(hosts) {
+                                Native.nativeLoadModel(path, copy.threads().toLong(), contextSize.toLong(), 0L) { p ->
+                                    sendEvent("onLoadProgress", mapOf("slot" to slot, "progress" to p))
+                                }
+                            }
+                            if (eyes != null) {
+                                val problem = Native.nativeLoadMmproj(eyes, copy.threads().toLong())
+                                if (problem != null) {
+                                    Native.nativeFreeModel()
+                                    throw IllegalStateException(problem)
+                                }
+                            }
                         }
+                        copy.path = path
+                        copy.loadedHosts = hosts
                     }
-                    if (eyes != null) {
-                        val problem = Native.nativeLoadMmproj(eyes, ClusterNative.fastCoreCount().toLong())
-                        if (problem != null) {
-                            Native.nativeFreeModel()
-                            throw IllegalStateException(problem)
-                        }
-                    }
-                    loadedPath = path
-                    loadedHosts = hosts
                     promise.resolve(null)
                 } catch (t: Throwable) {
                     Log.e(TAG, "Load failed", t)
@@ -144,13 +176,11 @@ class LlamaClusterModule : Module() {
             }, "llama-load").start()
         }
 
-        AsyncFunction("unloadModel") {
-            if (loadedPath != null) {
-                Native.nativeStop()
-                generationThread?.join(5000)
-                Native.nativeFreeModel()
-                loadedPath = null
-            }
+        AsyncFunction("unloadModel") { slot: Int, promise: Promise ->
+            Thread({
+                synchronized(loading) { slots[slot].free() }
+                promise.resolve(null)
+            }, "llama-unload").start()
         }
 
         /**
@@ -158,53 +188,57 @@ class LlamaClusterModule : Module() {
          * [requestId]; the promise resolves when generation ends. [picture] is the
          * path of an image; its place in the messages is marked with <__media__>.
          */
-        AsyncFunction("generate") { requestId: String, messages: List<Map<String, String>>, maxTokens: Int, temperature: Double, grammar: String?, picture: String?, promise: Promise ->
-            val path = loadedPath
+        AsyncFunction("generate") { slot: Int, requestId: String, messages: List<Map<String, String>>, maxTokens: Int, temperature: Double, grammar: String?, picture: String?, promise: Promise ->
+            val copy = slots[slot]
+            val path = copy.path
             if (path == null) {
                 promise.reject("NOT_LOADED", "No model is loaded", null)
                 return@AsyncFunction
             }
-            if (!generating.compareAndSet(false, true)) {
-                promise.reject("BUSY", "The on-device model is already answering", null)
+            if (!copy.generating.compareAndSet(false, true)) {
+                promise.reject("BUSY", "This copy of the model is already answering", null)
                 return@AsyncFunction
             }
-            val prompt = ChatTemplateManager.formatMessages(
-                messages.map { TemplateChatMessage(it["role"] ?: "user", it["content"] ?: "") },
-                null,
-                path,
-            )
-            generationThread = Thread({
+            copy.thread = Thread({
                 try {
-                    // Each request is a fresh conversation (Crewbit resends history).
-                    Native.nativeClearContext()
-                    // Optional GBNF grammar: forces the reply into an exact format.
-                    Native.nativeSetGrammar(grammar)
-                    // Android takes cores away when the screen locks; more threads than cores is very slow.
-                    WifiAwake.pinging(loadedHosts, { ClusterNative.nativeSetModelThreads(ClusterNative.fastCoreCount()) }) {
-                        Native.nativeGenerate(
-                            prompt, picture, maxTokens.toLong(), temperature,
-                            0.9, 40L, 0.05, 1.0, 1.1, 0.0, 0.0, 64L, 0L, 5.0, 0.1, -1L, false
-                        ) { token -> sendEvent("onToken", mapOf("id" to requestId, "text" to token)) }
+                    copy.use {
+                        val chat = messages.map { TemplateChatMessage(it["role"] ?: "user", it["content"] ?: "") }
+                        val prompt = ownFormat(path, chat) ?: ChatTemplateManager.formatMessages(chat, null, path)
+                        // Each request is a fresh conversation (Crewbit resends history).
+                        Native.nativeClearContext()
+                        // Optional GBNF grammar: forces the reply into an exact format.
+                        Native.nativeSetGrammar(grammar)
+                        // Android takes cores away when the screen locks; more threads than cores is very slow.
+                        // Each callback runs on a thread of its own, which has to say which copy it means.
+                        WifiAwake.pinging(copy.loadedHosts, { copy.use { ClusterNative.nativeSetModelThreads(copy.threads()) } }) {
+                            Native.nativeGenerate(
+                                prompt, picture, maxTokens.toLong(), temperature,
+                                0.9, 40L, 0.05, 1.0, 1.1, 0.0, 0.0, 64L, 0L, 5.0, 0.1, -1L, false
+                            ) { token -> sendEvent("onToken", mapOf("id" to requestId, "text" to token)) }
+                        }
+                        promise.resolve(
+                            mapOf("inputTokens" to 0, "outputTokens" to Native.nativeGetTokensUsed())
+                        )
                     }
-                    promise.resolve(
-                        mapOf("inputTokens" to 0, "outputTokens" to Native.nativeGetTokensUsed())
-                    )
                 } catch (t: Throwable) {
                     Log.e(TAG, "Generate failed", t)
                     promise.reject("GENERATE_FAILED", t.message ?: "Generation failed", t)
                 } finally {
-                    generating.set(false)
+                    copy.generating.set(false)
                 }
-            }, "llama-generate").also { it.start() }
+            }, "llama-generate-$slot").also { it.start() }
         }
 
-        /** The next generate(), with the same messages, goes on where the last one lost a helper. */
-        Function("carryOn") {
-            if (!generating.get()) ClusterNative.nativeCarryOn()
+        /** The last reply's tokens, to go on with it after its helper left. */
+        Function("replySoFar") { slot: Int -> slots[slot].use { ClusterNative.nativeReplyTokens().toList() } }
+
+        /** The next generate() on [slot], with the same messages, goes on after [said]. */
+        Function("carryOn") { slot: Int, said: List<Int> ->
+            slots[slot].run { if (!generating.get()) use { ClusterNative.nativeCarryOn(said.toIntArray()) } }
         }
 
-        Function("stop") {
-            if (generating.get()) Native.nativeStop()
+        Function("stop") { slot: Int ->
+            slots[slot].run { if (generating.get()) use { Native.nativeStop() } }
         }
 
         // ── Cluster: master ───────────────────────────────────────────────
@@ -229,27 +263,31 @@ class LlamaClusterModule : Module() {
          * phone only). llama.cpp aborts the app on an unreachable worker, so
          * every endpoint is checked first.
          */
-        AsyncFunction("setCluster") { endpoints: List<String>, weights: List<Double>, localWeight: Double, promise: Promise ->
+        AsyncFunction("setCluster") { slot: Int, endpoints: List<String>, weights: List<Double>, localWeight: Double, promise: Promise ->
             Thread({
                 val unreachable = endpoints.filterNot { probe(it, 2000) }
                 if (unreachable.isNotEmpty()) {
                     promise.reject("UNREACHABLE", "Can't reach ${unreachable.joinToString()}", null)
                     return@Thread
                 }
-                ClusterNative.nativeSetCluster(
-                    endpoints.toTypedArray(),
-                    FloatArray(endpoints.size) { weights.getOrNull(it)?.toFloat() ?: 1f },
-                    localWeight.toFloat(),
-                )
-                clusterHosts = endpoints.map { it.substringBeforeLast(':') }
-                if (endpoints.isNotEmpty()) wifi.hold() else wifi.release()
+                val copy = slots[slot]
+                copy.use {
+                    ClusterNative.nativeSetCluster(
+                        endpoints.toTypedArray(),
+                        FloatArray(endpoints.size) { weights.getOrNull(it)?.toFloat() ?: 1f },
+                        localWeight.toFloat(),
+                    )
+                }
+                copy.clusterHosts = endpoints.map { it.substringBeforeLast(':') }
+                copy.remote = endpoints.isNotEmpty() && localWeight <= 0
+                if (slots.any { it.clusterHosts.isNotEmpty() }) wifi.hold() else wifi.release()
                 promise.resolve(null)
             }, "cluster-set").start()
         }
 
         /** Where the last load put the model: [{name, mb}]. */
-        Function("lastLoadBuffers") {
-            ClusterNative.nativeLastLoadBuffers().lines().mapNotNull { line ->
+        Function("lastLoadBuffers") { slot: Int ->
+            slots[slot].use { ClusterNative.nativeLastLoadBuffers() }.lines().mapNotNull { line ->
                 val name = line.substringBefore('\t', "").trim()
                 val mb = line.substringAfter('\t', "").trim().toDoubleOrNull()
                 if (name.isEmpty() || mb == null) null else mapOf("name" to name, "mb" to mb)
@@ -392,6 +430,34 @@ class LlamaClusterModule : Module() {
         }
     }
 
+    /**
+     * The conversation in the format the model file asks for, for models whose
+     * names ChatTemplateManager doesn't know; null to leave it to that one.
+     */
+    private fun ownFormat(path: String, chat: List<TemplateChatMessage>): String? {
+        val name = path.substringAfterLast('/').lowercase()
+        // Qwen3.5 would think out loud for minutes on a phone; an empty thought makes it answer.
+        if ("qwen3.5" in name) return ownOf(chat)?.plus("<think>\n\n</think>\n\n")
+        if (NAMED_FORMATS.any { it in name }) return null
+        if ("apertus" in name) return apertus(chat)
+        return ownOf(chat)
+    }
+
+    private fun ownOf(chat: List<TemplateChatMessage>): String? =
+        ClusterNative.nativeFormatChat(chat.map { it.role }.toTypedArray(), chat.map { it.content }.toTypedArray())
+
+    /** Apertus' own format, which llama.cpp's built-in list doesn't have. */
+    private fun apertus(chat: List<TemplateChatMessage>) = buildString {
+        append("<|system_start|>")
+        append(chat.filter { it.role == "system" }.joinToString("\n\n") { it.content }.ifEmpty { "You are a helpful assistant." })
+        append("<|system_end|><|developer_start|>Deliberation: disabled\nTool Capabilities: disabled<|developer_end|>")
+        for (m in chat) when (m.role) {
+            "user" -> append("<|user_start|>${m.content}<|user_end|>")
+            "assistant" -> append("<|assistant_start|>${m.content}<|assistant_end|>")
+        }
+        append("<|assistant_start|>")
+    }
+
     private fun isBatteryUnrestricted(): Boolean {
         val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         return power.isIgnoringBatteryOptimizations(context.packageName)
@@ -405,7 +471,7 @@ class LlamaClusterModule : Module() {
 
     /** Round trip on the connection already open to a helper, or null if there is none. */
     private fun heldRttMs(endpoint: String): Double? =
-        if (loadedPath == null) null else ClusterNative.nativeHelperRttMs(endpoint).takeIf { it >= 0 }
+        if (slots.all { it.path == null }) null else ClusterNative.nativeHelperRttMs(endpoint).takeIf { it >= 0 }
 
     private fun probe(endpoint: String, timeoutMs: Int): Boolean {
         // Already connected: a second connection would only wait in the helper's
@@ -477,5 +543,9 @@ class LlamaClusterModule : Module() {
 
     companion object {
         private const val TAG = "LlamaCluster"
+        /** This phone's own copy of a model, and up to five held by helpers (kSlots in jni_wrapper.cpp). */
+        private const val SLOTS = 6
+        /** Families whose format ChatTemplateManager gets right. */
+        private val NAMED_FORMATS = listOf("qwen", "llama-3", "llama3", "gemma", "deepseek-r1")
     }
 }

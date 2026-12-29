@@ -198,7 +198,7 @@ function JobCard({ job, app, onOpen, phone }: { phone?: boolean; job: Job; app: 
         </button>
         {(state === "done" || (state === "needs" && !approval)) &&
           action(state === "done" ? "check" : "close", "Take off the board", () => (chat.waiting && !chat.messages.length ? app.deleteConversation(chat.id) : app.putAway(chat.id)))}
-        {state === "working" && action("stop", "Stop", app.stop)}
+        {state === "working" && action("stop", "Stop", () => app.stop(chat.id))}
         {state === "next" && action("close", "Cancel", () => app.cancelWaiting(chat.id))}
       </div>
       {approval && (

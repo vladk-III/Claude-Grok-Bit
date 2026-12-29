@@ -8,8 +8,8 @@ export interface Live {
   conversations: Conversation[];
   crews: Crew[];
   agents: Agent[];
-  /** The chat agents are writing in. */
-  runningId: string | null;
+  /** The chats agents are writing in. */
+  runningIds: string[];
   /** Chats whose turn comes next, in order. */
   queue: string[];
   approvals: { id: string; conversationId: string; agentName: string; title: string }[];
@@ -30,19 +30,19 @@ const short = (text: string, n = 110) => {
   return line.length > n ? `${line.slice(0, n - 1).trimEnd()}…` : line;
 };
 
-export function jobOf(chat: Conversation, live: Pick<Live, "runningId" | "queue" | "approvals">): Job {
+export function jobOf(chat: Conversation, live: Pick<Live, "runningIds" | "queue" | "approvals">): Job {
   const last = chat.messages.at(-1);
   const fresh = chat.seen !== undefined && chat.messages.length > chat.seen && last?.role === "agent";
   const as = (state: JobState, line: string): Job => ({ chat, state, line, fresh: fresh && state === "done" });
   const ok = live.approvals.find((a) => a.conversationId === chat.id);
   if (ok) return as("needs", `${ok.agentName} asks: ${ok.title}`);
-  if (live.runningId === chat.id) {
+  if (live.runningIds.includes(chat.id)) {
     const who = last?.role === "agent" ? last.agentName : undefined;
     return as("working", `${who ? `${who}: ` : ""}${(last?.role === "agent" ? last.text ? "Writing" : last.status : last?.status) ?? "Getting started"}`);
   }
   if (chat.waiting) {
     const at = live.queue.indexOf(chat.id);
-    return at >= 0 ? as("next", at === 0 ? "Starts when the current job is done" : `Number ${at + 1} in line`) : as("needs", "Not started yet");
+    return at >= 0 ? as("next", at === 0 ? "Starts when there's room" : `Number ${at + 1} in line`) : as("needs", "Not started yet");
   }
   if (!last) return as("empty", "Nothing here yet");
   if (last.asks) return as("needs", short(last.text) || "Has a question for you");
@@ -111,15 +111,16 @@ export const chatsWith = (who: Contact, live: Pick<Live, "conversations" | "crew
 /** How someone is doing now, for the line under their name. */
 export function lineOf(who: Contact, live: Live): { state: JobState; text: string; at?: number } {
   const jobs = chatsWith(who, live).map((c) => jobOf(c, live));
-  const running = live.conversations.find((c) => c.id === live.runningId);
-  const crew = running && live.crews.find((c) => c.id === running.crewId);
+  const crew = who.agent && live.runningIds
+    .map((id) => live.crews.find((c) => c.id === live.conversations.find((x) => x.id === id)?.crewId))
+    .find((c) => c && !isSolo(c) && (c.agentIds.includes(who.agent!.id) || c.synthesizerId === who.agent!.id));
   const asks = who.agent && live.approvals.find((a) => a.agentName === who.name);
   if (asks) return { state: "needs", text: `Needs your OK: ${asks.title}` };
   const need = jobs.find((j) => j.state === "needs" && !j.chat.away);
   if (need) return { state: "needs", text: need.chat.messages.at(-1)?.asks ? `Waiting for your answer: ${need.chat.title}` : `${need.line}: ${need.chat.title}` };
   const busy = jobs.find((j) => j.state === "working");
   if (busy) return { state: "working", text: `Working on ${busy.chat.title}` };
-  if (who.agent && crew && !isSolo(crew) && (crew.agentIds.includes(who.agent.id) || crew.synthesizerId === who.agent.id)) return { state: "working", text: `Busy with ${crew.name}` };
+  if (crew) return { state: "working", text: `Busy with ${crew.name}` };
   if (jobs.some((j) => j.state === "next")) return { state: "next", text: "Next in line" };
   const done = jobs.find((j) => j.state === "done");
   if (done) return { state: "done", text: `${done.fresh ? "New answer" : "Finished"}: ${done.chat.title}`, at: done.chat.updatedAt };

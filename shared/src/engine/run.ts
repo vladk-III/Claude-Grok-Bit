@@ -18,7 +18,7 @@ import { clipMiddle, compactTurns, charsFor, SUMMARY_PROMPT, wholeCharacters } f
 import { ACTION_TOOL, actionConnector, actionIn, perform } from "./actions";
 import { asksForSearch, searchIntent, withoutSources, type ChatLine } from "./intent";
 import { aboutTheUser, lookUp, personalPlan, planFor, SOURCE_CONNECTORS, type PersonalPlan, type PersonalSource } from "./personal";
-import { NO_RUNTIME, type LocalRuntime } from "./local";
+import { copiesOf, NO_RUNTIME, type LocalRuntime } from "./local";
 import { afterEmptyThink, fitTurns, scoutTurn, sharedSourcesSince, type Generate } from "./scout";
 import { appAsk, appToolsFor, appToolTarget, performApp, runAppTool, tableText, type AppAccess } from "../apps/build";
 import type { MiniAppStore } from "../apps/store";
@@ -362,7 +362,7 @@ async function chainCrew(given: ChainRun): Promise<void> {
         emit({ type: "asks", turnId: desk.turnId });
       } else {
         desk.status("Thinking about your request");
-        const noThink = /qwen3/i.test(lead.model);
+        const noThink = /qwen3(?!\.5)/i.test(lead.model);
         const raw = await generatorFor(lead, desk)({
           system: CLARIFY.system,
           messages: [{ role: "user", content: CLARIFY.prompt(topic) + (noThink ? " /no_think" : "") }],
@@ -392,13 +392,14 @@ async function chainCrew(given: ChainRun): Promise<void> {
         onTool: desk.tool,
         generate: generatorFor(agent, desk),
         budget: roomFor(provider, options.local).budget,
-        noThink: isStepwise(provider) && /qwen3/i.test(agent.model),
+        noThink: isStepwise(provider) && /qwen3(?!\.5)/i.test(agent.model),
         say: (text) => (several ? desk.text(desk.said ? `\n\n${text}` : text) : desk.thinking(`${text}\n`)),
       };
       current = { key, desk, helper: made };
       return made;
     };
     const context = { conversation: history.map((m) => m.text).join("\n") };
+    const atOnce = await copiesOf(providers.get(readers[0].provider), readers[0].model, options.local, run.fetchImpl);
     await writeReview({
       ...helper("plan", 0),
       topic,
@@ -406,6 +407,7 @@ async function chainCrew(given: ChainRun): Promise<void> {
       state: unfinished,
       helper,
       readers: readers.length,
+      atOnce,
       gaps: true,
       thorough,
       tools: specs,
@@ -427,6 +429,7 @@ async function chainCrew(given: ChainRun): Promise<void> {
   }
 }
 
+/** How many replies an agent's model can work on at the same time. */
 /** A director with made-up helpers, working for hours (mission.ts). */
 async function directorCrew(run: ChainRun): Promise<void> {
   const { req, providers, history, emit, signal, options } = run;
@@ -437,7 +440,7 @@ async function directorCrew(run: ChainRun): Promise<void> {
   const small = (a: Agent) => isStepwise(providers.get(a.provider));
   const clean = (text: string) => text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").replace(/<\/?think>/g, "").trim();
   const say = async (agent: Agent, desk: Desk, r: { system: string; prompt: string; maxTokens?: number; grammar?: string }, until = signal) => {
-    const noThink = small(agent) && /qwen3/i.test(agent.model);
+    const noThink = small(agent) && /qwen3(?!\.5)/i.test(agent.model);
     const out = await generatorFor(agent, desk as ChainDesk, until)({
       system: r.system,
       messages: [{ role: "user", content: r.prompt + (noThink ? " /no_think" : "") }],
@@ -825,7 +828,7 @@ async function stepwiseTurn(
         // An online model may only read what the user lets it.
         ...(apps.mayRead && {
           ask: async (rules, tasks) => {
-            const r = await generate({ system: rules, messages: [{ role: "user", content: tasks + (/qwen3/i.test(input.agent.model) ? " /no_think" : "") }], maxTokens: Math.min(600, answerTokens), temperature: 0.2 });
+            const r = await generate({ system: rules, messages: [{ role: "user", content: tasks + (/qwen3(?!\.5)/i.test(input.agent.model) ? " /no_think" : "") }], maxTokens: Math.min(600, answerTokens), temperature: 0.2 });
             usage = { inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
             return r.text;
           },
@@ -841,7 +844,7 @@ async function stepwiseTurn(
   /** The model's few words under something the app has said already. */
   const comment = async (rules: string, request: string) => {
     const system = `${input.system}\n\n${rules}`;
-    const r = await generate({ system, messages: [{ role: "user", content: request + (/qwen3/i.test(input.agent.model) ? " /no_think" : "") }], maxTokens: Math.min(300, answerTokens), onText: input.onText, onThinking: input.onThinking });
+    const r = await generate({ system, messages: [{ role: "user", content: request + (/qwen3(?!\.5)/i.test(input.agent.model) ? " /no_think" : "") }], maxTokens: Math.min(300, answerTokens), onText: input.onText, onThinking: input.onThinking });
     usage = { inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
     return done();
   };
@@ -868,7 +871,7 @@ async function stepwiseTurn(
     const got = await sortOut(dump!, store, {
       ...(helping.mayRead && {
         ask: async (rules, text) => {
-          const r = await generate({ system: rules, messages: [{ role: "user", content: text + (/qwen3/i.test(input.agent.model) ? "\n/no_think" : "") }], maxTokens: Math.min(600, answerTokens), temperature: 0.1 });
+          const r = await generate({ system: rules, messages: [{ role: "user", content: text + (/qwen3(?!\.5)/i.test(input.agent.model) ? "\n/no_think" : "") }], maxTokens: Math.min(600, answerTokens), temperature: 0.1 });
           usage = { inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
           return r.text;
         },
@@ -895,7 +898,7 @@ async function stepwiseTurn(
     helping.access.sorted = true;
     input.onStatus?.("Finding the steps");
     const got = await splitTask(helping.access.store, big, async (rules, text) => {
-      const r = await generate({ system: rules, messages: [{ role: "user", content: text + (/qwen3/i.test(input.agent.model) ? "\n/no_think" : "") }], maxTokens: Math.min(400, answerTokens), temperature: 0.3 });
+      const r = await generate({ system: rules, messages: [{ role: "user", content: text + (/qwen3(?!\.5)/i.test(input.agent.model) ? "\n/no_think" : "") }], maxTokens: Math.min(400, answerTokens), temperature: 0.3 });
       usage = { inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
       return r.text;
     });
@@ -1010,7 +1013,7 @@ async function stepwiseTurn(
         access: apps.access,
         onApp: apps.onApp,
         onStatus: input.onStatus,
-        noThink: /qwen3/i.test(input.agent.model),
+        noThink: /qwen3(?!\.5)/i.test(input.agent.model),
         ...(options.confirm && {
           confirm: async (title: string, detail: string) => {
             input.onStatus?.("Waiting for your OK");
@@ -1087,7 +1090,7 @@ async function stepwiseTurn(
     const room = Math.max(800, Math.floor((budget - input.system.length) * 0.6));
     const each = Math.max(60, Math.floor(room / found.posts.length) - 60);
     const listed = found.posts.map((p, i) => `${i + 1}. ${clipMiddle(p.text, each)}${p.about ? ` (${p.about})` : ""}`).join("\n");
-    const noThink = /qwen3/i.test(input.agent.model) ? " /no_think" : "";
+    const noThink = /qwen3(?!\.5)/i.test(input.agent.model) ? " /no_think" : "";
     return about(`${input.system}\n\n${X_SUMMARY}\n\n## The posts\n${listed}`, [{ role: "user", content: `What stands out in these posts about ${posts.query}?${noThink}` }]);
   }
 
@@ -1128,7 +1131,8 @@ async function stepwiseTurn(
         },
         signal: input.signal,
         budget,
-        noThink: /qwen3/i.test(input.agent.model),
+        noThink: /qwen3(?!\.5)/i.test(input.agent.model),
+        atOnce: await copiesOf(input.provider, input.agent.model, options.local, input.fetch),
         storage: options.storage,
       });
       return done;
@@ -1138,7 +1142,7 @@ async function stepwiseTurn(
   // "Email Sam that I'm late": the model writes, the app does the rest after the user's OK.
   const action = options.tools && input.agent.id !== REVIEWER ? actionIn(chat) : null;
   if (action && actions.tools.some((t) => t.name === ACTION_TOOL[action.kind])) {
-    const noThink = /qwen3/i.test(input.agent.model) ? " /no_think" : "";
+    const noThink = /qwen3(?!\.5)/i.test(input.agent.model) ? " /no_think" : "";
     const text = await perform(action, {
       chat,
       tools: personalTools,
@@ -1246,7 +1250,7 @@ async function stepwiseTurn(
       answerTokens,
       alwaysSearch: !!input.agent.scout,
       ...(options.mission && { maxSteps: 5 }),
-      noThink: /qwen3/i.test(input.agent.model),
+      noThink: /qwen3(?!\.5)/i.test(input.agent.model),
     });
     return { stopReason: r.stopReason, inputTokens: usage.inputTokens + r.inputTokens, outputTokens: usage.outputTokens + r.outputTokens };
   }
@@ -1284,7 +1288,7 @@ async function askForSource(
   const message = users[users.length - 1] ?? "";
   if (personalTools.length === 0 || !aboutTheUser(message) || asksForSearch(message) || searchIntent(chat) === "none") return null;
   const offered = SOURCE_WORDS.filter(([, s]) => personalTools.some((t) => SOURCE_CONNECTORS[s].includes(t.connector)));
-  const noThink = /qwen3/i.test(input.agent.model);
+  const noThink = /qwen3(?!\.5)/i.test(input.agent.model);
   const grammar = `root ::= ${[...offered.map(([w]) => `"${w}"`), '"OTHER"'].join(" | ")}\n`;
   input.onStatus?.("Choosing where to look");
   const { text } = await generate({

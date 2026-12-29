@@ -116,13 +116,24 @@ export interface ReviewStorage {
 const KEY = "crewbit:review";
 const KEEP_FOR = 7 * 864e5;
 
-async function load(storage: ReviewStorage | undefined): Promise<ReviewState | null> {
+async function load(storage: ReviewStorage | undefined): Promise<ReviewState[]> {
   try {
-    const s = JSON.parse((await storage?.getItem(KEY)) || "null") as ReviewState | null;
-    return s?.v === 1 && Date.now() - s.updatedAt < KEEP_FOR ? s : null;
+    const all = JSON.parse((await storage?.getItem(KEY)) || "[]") as ReviewState | ReviewState[] | null;
+    // Earlier versions kept only one.
+    return [all ?? []].flat().filter((s) => s.v === 1 && Date.now() - s.updatedAt < KEEP_FOR);
   } catch {
-    return null;
+    return [];
   }
+}
+/** Reviews may be written at the same time, so changes to what is kept wait for one another. */
+let keeping: Promise<void> = Promise.resolve();
+function keep(storage: ReviewStorage | undefined, topic: string, state: ReviewState | null): Promise<void> {
+  const next = keeping.then(async () => {
+    const others = (await load(storage)).filter((s) => s.topic !== topic);
+    await storage?.setItem(KEY, JSON.stringify([...others.slice(-3), ...(state ? [state] : [])]));
+  });
+  keeping = next.catch(() => {});
+  return next;
 }
 
 /** The unfinished review to go on with, if the user says "continue" or asks for the same one again. */
@@ -135,11 +146,12 @@ export async function unfinishedReview(
   const message = users[users.length - 1] ?? "";
   const topic = RESUME.test(message) ? null : topicOf(chat);
   if (topic === null && !RESUME.test(message)) return null;
-  const s = await load(storage);
-  if (!s) return null;
-  if (topic) return s.topic === topic ? s : null;
+  const all = await load(storage);
+  if (topic) return all.find((s) => s.topic === topic) ?? null;
+  if (!all.length) return null;
   // "Continue" belongs to a review only in the chat that asked for it.
-  return users.slice(0, -1).some((_, i) => topicOf(chat.filter((m) => m.role === "user").slice(0, i + 1)) === s.topic) ? s : null;
+  const asked = users.slice(0, -1).map((_, i) => topicOf(chat.filter((m) => m.role === "user").slice(0, i + 1)));
+  return all.reverse().find((s) => asked.includes(s.topic)) ?? null;
 }
 
 // ---- checking ------------------------------------------------------------------------
@@ -363,6 +375,8 @@ export interface ReviewInput extends Helper {
   helper?(role: HelperRole, n: number): Helper;
   /** How many agents share the reading. */
   readers?: number;
+  /** How many sources can be read at the same time, on devices with their own copy of the model. */
+  atOnce?: number;
   /** Look for gaps after reading, and go after them. */
   gaps?: boolean;
   /** Take as long as it needs: more sources, more rounds, more detail. */
@@ -392,7 +406,12 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 async function each<T>(items: T[], n: number, work: (item: T) => Promise<void>) {
   const queue = [...items];
   await Promise.all(Array.from({ length: Math.min(n, queue.length) }, async () => {
-    for (let item = queue.shift(); item !== undefined; item = queue.shift()) await work(item);
+    try {
+      for (let item = queue.shift(); item !== undefined; item = queue.shift()) await work(item);
+    } catch (err) {
+      queue.length = 0;
+      throw err;
+    }
   }));
 }
 
@@ -405,7 +424,7 @@ export async function writeReview(input: ReviewInput): Promise<void> {
   const save = async () => {
     s.updatedAt = Date.now();
     try {
-      await input.storage?.setItem(KEY, JSON.stringify(s));
+      await keep(input.storage, topic, s);
     } catch {
       /* storage full: goes on without a safety copy */
     }
@@ -558,7 +577,7 @@ export async function writeReview(input: ReviewInput): Promise<void> {
       .slice(0, most)
       .map((r) => r.x);
   };
-  /** Goes through the sources one by one, with all the questions each may answer. */
+  /** Goes through the sources with all the questions each may answer. */
   const readFor = async (wanted: [question: number, most: number][], again = false) => {
     const jobs = new Map<ReviewSource, number[]>();
     for (const [i, most] of wanted) for (const x of pick(i, most)) jobs.set(x, [...(jobs.get(x) ?? []), i]);
@@ -571,7 +590,8 @@ export async function writeReview(input: ReviewInput): Promise<void> {
       const before = s.notes.length;
       who.onStatus?.(`Opening ${mine.length === 1 ? "a source" : `${mine.length} sources`}`);
       await each(mine.map(([x]) => x), 3, open);
-      for (const [k, [x, questions]] of mine.entries()) {
+      await each([...mine.entries()], Math.max(1, input.atOnce ?? 1), async ([k, [x, questions]]) => {
+        if (stopped()) return;
         who.onStatus?.(`Reading source ${from + k + 1} of ${list.length}`);
         const excerpt = relevantPassages(x.text!, questions.map((i) => aboutPart(s.parts[i])).join(" "), Math.min(input.thorough ? 7000 : 5200, Math.floor(who.budget * 0.6)));
         for (const i of questions) {
@@ -580,7 +600,8 @@ export async function writeReview(input: ReviewInput): Promise<void> {
           s.parts[i].read.push(x.n);
           await save();
         }
-      }
+      });
+      if (stopped()) return;
       const kept = s.notes.length - before;
       if (again) who.say?.(`Searched once more: ${mine.length} more ${mine.length === 1 ? "source" : "sources"}, ${kept || "no"} new ${kept === 1 ? "note" : "notes"}.`);
       else who.say?.(`Read ${mine.length} ${mine.length === 1 ? "source" : "sources"} and kept ${kept || "no"} ${kept === 1 ? "note" : "notes"}.`);
@@ -694,7 +715,7 @@ export async function writeReview(input: ReviewInput): Promise<void> {
         ? `I couldn't find any sources on "${topic}", so there is nothing to review.${why} Try other words, or a narrower topic.`
         : `I found ${s.sources.length} sources on "${topic}", but none of them answered the questions I planned, so I won't make up a review. Try a narrower topic.`,
     );
-    await input.storage?.setItem(KEY, "null");
+    await keep(input.storage, topic, null);
     return;
   }
 
@@ -824,7 +845,7 @@ export async function writeReview(input: ReviewInput): Promise<void> {
   const depth = { full: "", abstract: ", abstract only", preview: ", preview only" };
   const used = shown.map((n) => s.sources.find((x) => x.n === n)!);
   who.onText(sourcesFooter(used.map((x, i) => ({ ...x, n: i + 1, title: `${x.title} (${x.year ?? "undated"}${depth[x.depth ?? "preview"]})` })), shown.map((_, i) => `[${i + 1}]`).join(" ")));
-  await input.storage?.setItem(KEY, "null");
+  await keep(input.storage, topic, null);
 }
 
 /** Reads lines of "question? | search words", leaving out those that repeat one another or `known`. */

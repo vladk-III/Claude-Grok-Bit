@@ -73,7 +73,7 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
         }}
       >
         <input value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="An app that…" aria-label="What should the app do?" />
-        <button className="btn primary" disabled={!idea.trim() || app.running}>
+        <button className="btn primary" disabled={!idea.trim()}>
           Build
         </button>
       </form>

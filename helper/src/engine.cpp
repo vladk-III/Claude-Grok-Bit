@@ -230,9 +230,15 @@ void Engine::load(const std::string & path, const std::vector<Helper> & with, bo
         if (!reg || ggml_backend_reg_dev_count(reg) == 0) {
             throw HelperLost{e, true};
         }
-        if (std::find(registered_.begin(), registered_.end(), e) == registered_.end()) {
-            ggml_backend_register(reg);
-            registered_.push_back(e);
+        {
+            // One list for all engines: they may load at the same time.
+            static std::mutex one;
+            static std::vector<std::string> registered;
+            std::lock_guard<std::mutex> l(one);
+            if (std::find(registered.begin(), registered.end(), e) == registered.end()) {
+                ggml_backend_register(reg);
+                registered.push_back(e);
+            }
         }
         give(ggml_backend_reg_dev_get(reg, 0), (float) p.helpers[i]);
         away += p.helpers[i];
@@ -288,6 +294,26 @@ void Engine::load(const std::string & path, const std::vector<Helper> & with, bo
 
 // ── Replying ───────────────────────────────────────────────────────────
 
+/// The formats of Gemma 4 and Apertus, which llama.cpp's built-in list doesn't have; "" for other models.
+static std::string newer_format(const char * tmpl, const std::vector<ChatTurn> & turns) {
+    const std::string own = tmpl ? tmpl : "";
+    std::string out;
+    if (own.find("<|turn>") != std::string::npos) {
+        for (const auto & t : turns) out += "<|turn>" + (t.role == "assistant" ? "model" : t.role) + "\n" + t.content + "<turn|>\n";
+        return out + "<|turn>model\n";
+    }
+    if (own.find("<|developer_start|>") != std::string::npos) {
+        std::string rules;
+        for (const auto & t : turns) {
+            if (t.role == "system") rules += (rules.empty() ? "" : "\n\n") + t.content;
+            else out += "<|" + t.role + "_start|>" + t.content + "<|" + t.role + "_end|>";
+        }
+        return "<|system_start|>" + (rules.empty() ? "You are a helpful assistant." : rules) +
+               "<|system_end|><|developer_start|>Deliberation: disabled\nTool Capabilities: disabled<|developer_end|>" + out + "<|assistant_start|>";
+    }
+    return "";
+}
+
 static std::string prompt_for(const llama_model * model, const std::vector<ChatTurn> & turns) {
     std::vector<llama_chat_message> chat;
     size_t size = 512;
@@ -296,6 +322,12 @@ static std::string prompt_for(const llama_model * model, const std::vector<ChatT
         size += t.content.size() * 2 + 64;
     }
     const char * own = llama_model_chat_template(model, nullptr);
+    const std::string newer = newer_format(own, turns);
+    if (!newer.empty()) return newer;
+    // Qwen3.5 would think out loud for minutes on small devices; an empty thought makes it answer.
+    char arch[32] = "";
+    llama_model_meta_val_str(model, "general.architecture", arch, sizeof(arch));
+    const std::string begun = std::string(arch) == "qwen35" ? "<think>\n\n</think>\n\n" : "";
     std::string out(size, '\0');
     for (const char * tmpl : {own ? own : "chatml", "chatml"}) {  // chatml: what most models understand
         int n = llama_chat_apply_template(tmpl, chat.data(), chat.size(), true, out.data(), (int) out.size());
@@ -303,7 +335,7 @@ static std::string prompt_for(const llama_model * model, const std::vector<ChatT
             out.resize((size_t) n);
             n = llama_chat_apply_template(tmpl, chat.data(), chat.size(), true, out.data(), (int) out.size());
         }
-        if (n >= 0) return out.substr(0, (size_t) n);
+        if (n >= 0) return out.substr(0, (size_t) n) + begun;
     }
     throw std::runtime_error("This model's chat format isn't supported.");
 }
@@ -327,6 +359,14 @@ public:
         held_ += piece;
         if (mode_ == START) {
             const size_t from = held_.find_first_not_of(" \n\r\t");
+            // Some models start with the end of thoughts they didn't have.
+            const std::string end = from == std::string::npos ? "" : held_.substr(from, 8);
+            if (end == "</think>") {
+                held_.erase(0, from + 8);
+                mode_ = AFTER;
+                return add("", last);
+            }
+            if (!last && end.size() > 1 && std::string("</think>").rfind(end, 0) == 0) return true;
             const std::string head = from == std::string::npos ? "" : held_.substr(from, 7);
             if (head == "<think>") {
                 held_.erase(0, from + 7);

@@ -46,7 +46,7 @@ export function useCluster() {
       const cur = settingsRef.current;
       if ((n?.role === "host" || n?.pairToken) && cur) {
         const workers = mergeAnnounced(cur.workers, llama?.privateNetworkPeers() ?? []);
-        if (workers) void update({ enabled: true, workers });
+        if (workers) void update({ ...cur, enabled: true, workers });
       }
     };
     tick();
@@ -159,7 +159,7 @@ export function useCluster() {
       setStatus(`Can't reach ${endpointOf(w)}. Is it sharing, on the same Wi-Fi?`);
       return;
     }
-    await update({ enabled: true, workers: [...cur.workers, w] });
+    await update({ ...settingsRef.current, enabled: true, workers: [...cur.workers, w] });
     setStatus(`✓ Added ${w.name}.`);
   };
 

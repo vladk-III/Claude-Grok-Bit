@@ -310,7 +310,7 @@ export function routineStepIssue(step: string, r: Routine, crews: Crew[]): strin
 export const CLUSTER_MAIN_STEPS: WizardStep[] = [
   { id: "link", title: "Link", hint: "How should your devices connect?" },
   { id: "helpers", title: "Helpers", hint: "Add the devices that help." },
-  { id: "model", title: "Model", hint: "Pick the model they run together." },
+  { id: "model", title: "Model", hint: "Pick a model for your devices." },
   { id: "night", title: "Overnight", hint: "Make it work with the screens locked." },
   { id: "done", title: "Done", hint: "Your devices are ready." },
 ];
@@ -357,7 +357,7 @@ export function clusterStepIssue(step: string, p: ClusterProgress): string | nul
 export const COMPUTER_STEPS: WizardStep[] = [
   { id: "program", title: "Program", hint: "Open Crewbit Helper on this computer." },
   { id: "phones", title: "Phones", hint: "Add the phones that help." },
-  { id: "model", title: "Model", hint: "Pick the model they run together." },
+  { id: "model", title: "Model", hint: "Pick a model for your devices." },
   { id: "try", title: "Try it", hint: "Load the model and see that it works." },
 ];
 

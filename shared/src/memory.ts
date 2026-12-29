@@ -258,12 +258,12 @@ export const SMALL_REVIEW_PROMPT =
   "User: how tall is Everest?\nNONE";
 
 const smallReviewText = (messages: ChatMessage[], model: string) =>
-  `User: ${messages.filter((m) => m.role === "user").slice(-3).map((m) => m.text.replace(/\s+/g, " ").slice(0, 400)).join(" ")}${/qwen3/i.test(model) ? " /no_think" : ""}`;
+  `User: ${messages.filter((m) => m.role === "user").slice(-3).map((m) => m.text.replace(/\s+/g, " ").slice(0, 400)).join(" ")}${/qwen3(?!\.5)/i.test(model) ? " /no_think" : ""}`;
 
 export function reviewText(messages: ChatMessage[], memories: Memory[], model: string): string {
   const said = messages.filter((m) => m.role === "user").slice(-8).map((m) => `- ${m.text.replace(/\s+/g, " ").slice(0, 400)}`);
   const known = memories.filter((m) => m.kind !== "format").slice(-30).map((m) => `- ${m.text}`);
-  return `${known.length > 0 ? `Already remembered (don't repeat):\n${known.join("\n")}\n\n` : ""}What the user wrote:\n${said.join("\n")}\n\nLasting things to remember, or NONE:${/qwen3/i.test(model) ? " /no_think" : ""}`;
+  return `${known.length > 0 ? `Already remembered (don't repeat):\n${known.join("\n")}\n\n` : ""}What the user wrote:\n${said.join("\n")}\n\nLasting things to remember, or NONE:${/qwen3(?!\.5)/i.test(model) ? " /no_think" : ""}`;
 }
 
 /** True only for now, or a request rather than a fact. */

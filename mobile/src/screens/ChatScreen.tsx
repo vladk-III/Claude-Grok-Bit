@@ -52,7 +52,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
   }, []);
   const messages = app.active?.messages ?? [];
   /** Agents are writing in this chat, not in another one. */
-  const here = app.runningId !== null && app.runningId === chatId;
+  const here = !!chatId && app.runningIds.includes(chatId);
   const who = contactOf(app.activeCrew, app.agents);
   const title = app.active && messages.length ? app.active.title : (who?.name ?? "New chat");
   const waiting = app.active?.waiting;
@@ -369,7 +369,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
           )}
         </View>
         {here ? (
-          <RoundButton t={t} icon="stop" label="Stop" onPress={app.stop} />
+          <RoundButton t={t} icon="stop" label="Stop" onPress={() => chatId && app.stop(chatId)} />
         ) : (
           <RoundButton t={t} icon="send" label="Send" main onPress={submit} disabled={!ready} />
         )}
@@ -483,7 +483,7 @@ function Bubble({
             {message.text}
           </Text>
         </View>
-        {app.runningId === chatId && message.status ? <Progress key={message.status} t={t} text={message.status} /> : null}
+        {!!chatId && app.runningIds.includes(chatId) && message.status ? <Progress key={message.status} t={t} text={message.status} /> : null}
         {message.seen ? (
           <Pressable onPress={() => setShowThinking((s) => !s)} hitSlop={6} style={{ maxWidth: "85%" }}>
             <Text style={{ color: t.muted, fontSize: 13, textAlign: "right" }}>

@@ -611,7 +611,7 @@ export function helperDeps(
     store: o.store,
     ask: o.ask,
     onStatus: o.onStatus,
-    noThink: /qwen3/i.test(agent.model),
+    noThink: /qwen3(?!\.5)/i.test(agent.model),
     small,
     contextTokens: roomFor(provider, o.runOptions?.local).contextTokens,
     generate: async (req) =>

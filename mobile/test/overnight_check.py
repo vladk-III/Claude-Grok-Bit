@@ -173,7 +173,8 @@ def check_main():
         },
         "crewbit:routine-runs": {"r": {"dueAt": 1, "startedAt": 1, "finishedAt": 2, "attempts": 1, "durationMs": 1000}},
         "crewbit:gguf-models": [{"file": name, "repo": "test", "sizeBytes": os.path.getsize(model)}],
-        "crewbit:cluster": {"enabled": True, "workers": [{"name": "Test PC", "host": "10.0.2.2", "port": 50052, "ramMb": 16000, "id": "pc"}]},
+        # One copy for both: by itself, the phone would use its own copy and leave the helper idle.
+        "crewbit:cluster": {"enabled": True, "sharing": "together", "workers": [{"name": "Test PC", "host": "10.0.2.2", "port": 50052, "ramMb": 16000, "id": "pc"}]},
     })
     launch()
     wait_for("the routine is planned", next_start, 60)

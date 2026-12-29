@@ -212,7 +212,7 @@ test("a review that was cut off goes on where it was", async () => {
   const { text } = await run(request("Write a research review on creatine and memory", "continue"), pretendModel(second), storage);
   assert.ok(!second.some((s) => s.includes("You plan a research review")), "the plan isn't made again");
   assert.match(text, /## Is creatine safe\?/);
-  assert.equal(storage.get("crewbit:review"), "null");
+  assert.equal(storage.get("crewbit:review"), "[]");
   // Once finished, "continue" is an ordinary message again.
   const third: string[] = [];
   await run(request("Write a research review on creatine and memory", "continue"), pretendModel(third), storage);

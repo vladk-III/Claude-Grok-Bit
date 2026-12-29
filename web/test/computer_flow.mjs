@@ -76,20 +76,30 @@ try {
   step("phones that scan it appear");
 
   await page.getByRole("button", { name: /Next: Model/ }).click();
-  await page.getByText("Qwen3-14B").waitFor();
+  await page.getByRole("button", { name: /^Show all/ }).click();
+  await page.getByText("Qwen3 4B").waitFor();
   await shot("4-models");
+  await page.getByRole("button", { name: "Switzerland" }).click();
+  await page.getByText("Swiss AI, Switzerland").waitFor();
+  if (await page.getByText("Alibaba, China").count()) throw new Error("the country filter lets others through");
+  await page.getByRole("button", { name: /versions$/ }).first().click();
+  await page.getByText("Almost the original; big and slow").waitFor();
+  await shot("4b-filtered");
+  step("models can be filtered by country, each with its versions");
+  await page.getByText("Looking for another one?").click();
   await page.getByPlaceholder(/Search Hugging Face/).fill("smol");
   await page.getByPlaceholder(/Search Hugging Face/).press("Enter");
-  await page.getByText("SmolLM2-135M-Instruct").waitFor();
-  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const found = page.locator(".provider-row", { hasText: "SmolLM2-135M-Instruct" });
+  await found.getByRole("button", { name: "Download" }).click();
   await page.getByRole("radio", { checked: true }).waitFor({ timeout: 90000 });
   step("a model downloads and gets picked");
 
   await page.getByRole("button", { name: /Next: Try it/ }).click();
   await page.getByRole("button", { name: /^Load / }).click();
   await page.getByText(/is ready/).waitFor({ timeout: 60000 });
+  await page.getByText("3 jobs can run at the same time").waitFor();
   await shot("5-ready");
-  step("it loads on all devices");
+  step("it loads here, with room for a copy on each phone");
 
   await page.getByRole("button", { name: /Start chatting/ }).click();
   await page.locator("textarea").fill("What is the capital of France?");

@@ -12,6 +12,12 @@ object ClusterNative {
     }
 
     /**
+     * This thread's next calls, here and in the plugin, are about copy [slot]
+     * of a model. Each thread starts on slot 0.
+     */
+    external fun nativeUseSlot(slot: Int)
+
+    /**
      * Sets the workers the next model load spreads its layers across. Each
      * worker gets a share of the offloaded layers by its weight (e.g. free
      * RAM); this phone keeps a share by [localWeight]. An empty list turns
@@ -48,8 +54,14 @@ object ClusterNative {
     /** True when a helper holding part of the loaded model is gone. */
     external fun nativeHelperLost(): Boolean
 
-    /** The next reply goes on where the last one stopped, after a helper left. */
-    external fun nativeCarryOn()
+    /** The last reply's tokens so far. */
+    external fun nativeReplyTokens(): IntArray
+
+    /** The next reply goes on after [said], from a copy whose helper left. */
+    external fun nativeCarryOn(said: IntArray)
+
+    /** The conversation in the format the loaded model's file asks for, or null when it's an unknown one. */
+    external fun nativeFormatChat(roles: Array<String>, contents: Array<String>): String?
 
     /** Worker: the connected master's address, or null. */
     external fun nativeWorkerPeer(): String?

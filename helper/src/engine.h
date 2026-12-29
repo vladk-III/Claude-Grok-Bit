@@ -91,5 +91,4 @@ private:
     llama_context * ctx_ = nullptr;
     mtmd_context * eyes_ = nullptr;
     std::vector<int> cached_;  // tokens the context already holds
-    std::vector<std::string> registered_;
 };

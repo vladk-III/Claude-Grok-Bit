@@ -216,12 +216,30 @@ doesn't allow it at all.
 they say hello on port 50053 with the code's token every 5 s. The program keeps the token and phones, and
 finds ones that moved by their id with its own small mDNS search (`finder.cpp`).
 
-**Splitting** (`plan_layers` in `engine.cpp`): layers by free memory, chat memory included. With *Only
-use the phones when a model doesn't fit*, the computer takes all it can and the roomiest phones the
-rest, as each phone adds two round trips to every word. `--memory MB` limits what the computer uses.
+**Splitting** (`plan_layers` in `engine.cpp`): layers by free memory, chat memory included. The computer
+takes all it can and the roomiest phones the rest, as each phone adds two round trips to every word. With
+*One copy, shared*, every phone gets a part. `--memory MB` limits what the computer uses.
 
 `helper/test/main_computer.py` checks all this with two stand-in phones, on Windows, macOS and Linux in
 CI. `web/test/computer_flow.mjs` clicks through the setup with the real program.
+
+### Several replies at once
+
+A second reply on the same device gains nothing: both would share the memory speed that limits one. So
+Crewbit gives each device at most one reply, and each device with room for the whole model a copy.
+
+* **Phone as the main device** (Android): `shared/src/lanes.ts` plans the *lanes*, the phone itself and each helper that can hold
+  the whole model, or all of them together when none can. A reply takes the free lane that has the
+  model loaded, then the fastest. The engine keeps one model per lane (`patches/two-at-once.patch`, up to 6).
+* **Computer as the main device** (Crewbit Helper 1.6): `Host::sit` in `helper/src/host.cpp` does the same.
+* **How it's held on a helper**: with the same RPC protocol, by putting all layers there. The main device keeps
+  the word tables and picks the words, so about one round trip is added per word instead of several.
+* **A helper gets its copy over Wi-Fi**, from the main device, when it's first needed. After that it's cached there.
+* **If a helper leaves**, its reply goes on elsewhere at the same word, as below.
+* **Jobs** wait on the board until a device is free (`lookForRoom` in `shared/src/react.ts`).
+
+`helper/test/several_at_once.py` has three devices answer at once, five replies take turns, and both phones
+leave in the middle. `mobile/test/together_check.py` runs two jobs at once in an Android emulator.
 
 ### When helpers leave
 

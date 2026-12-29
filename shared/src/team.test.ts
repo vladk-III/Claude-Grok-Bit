@@ -75,7 +75,7 @@ test("the board sorts work by what it needs", () => {
   const live: Live = {
     agents: [a],
     crews: [solo("s", a)],
-    runningId: "run",
+    runningIds: ["run"],
     queue: ["later"],
     approvals: [{ id: "x", conversationId: "ok", agentName: "Scout", title: "Send an email" }],
     conversations: [

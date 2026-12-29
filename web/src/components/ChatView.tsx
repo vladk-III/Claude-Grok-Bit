@@ -39,7 +39,7 @@ export function ChatView({
   const messages = app.active?.messages ?? [];
   const chatId = app.active?.id;
   /** Agents are writing in this chat, not in another one. */
-  const here = app.runningId !== null && app.runningId === chatId;
+  const here = !!chatId && app.runningIds.includes(chatId);
   const waiting = app.active?.waiting;
   const inLine = !!chatId && app.queue.includes(chatId);
   const [picking, setPicking] = useState(false);
@@ -417,7 +417,7 @@ export function ChatView({
         )}
         </div>
         {here ? (
-          <button type="button" className="btn send stop" aria-label="Stop" title="Stop" onClick={app.stop}>
+          <button type="button" className="btn send stop" aria-label="Stop" title="Stop" onClick={() => chatId && app.stop(chatId)}>
             <Icon name="stop" fill />
           </button>
         ) : (
