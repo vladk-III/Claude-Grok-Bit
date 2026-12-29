@@ -55,6 +55,14 @@ def wait_for(what, check, seconds):
     fail(f"{what}: not within {seconds}s")
 
 
+def write(text):
+    """Word by word, about as fast as people type. In one burst, a text box can lose letters."""
+    for i, word in enumerate(text.split(" ")):
+        shell("input text '" + ("%s" if i else "") + word + "'")
+        time.sleep(0.4)
+    time.sleep(1)
+
+
 def pull_db():
     folder = tempfile.mkdtemp()
     for suffix in ("", "-wal", "-journal"):

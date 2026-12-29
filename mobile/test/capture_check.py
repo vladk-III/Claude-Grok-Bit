@@ -12,11 +12,6 @@ def rows(name):
     return ((saved(f"crewbit:app:{app['id']}") or {}).get("rows") or {}).get(app["tables"][0]["name"], []) if app else []
 
 
-def write(text):
-    shell("input text '" + text.replace(" ", "%s") + "'")
-    time.sleep(1)
-
-
 install(sys.argv[1])
 clean_home()
 save({"crewbit:apps": []})
@@ -62,6 +57,7 @@ screenshot("find")
 # A question about the user's own numbers, answered in the same box.
 clear = "input keycombination 113 29; input keyevent 67"
 shell(clear)
+time.sleep(0.5)
 write("how many tasks do I have open")
 wait_for("the answer", lambda: not find(text="-") and "tasks open" in shell("cat /sdcard/ui.xml").replace("tasks do I have open", ""), 20)
 screenshot("ask")

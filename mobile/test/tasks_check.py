@@ -86,6 +86,7 @@ install(sys.argv[1])
 clean_home()
 close_app()
 save({
+    "crewbit:apps": [],
     "crewbit:v1": {
         "agents": [AGENT], "crews": [{"id": "c", "name": "Test crew", "agentIds": ["a"], "mode": "relay", "rounds": 1}],
         "providers": [{"id": "fake", "name": "Fake", "kind": "openai-compatible", "baseUrl": "http://10.0.2.2:9/v1", "apiKey": "x", "onDevice": True, "supportsTools": False}],
