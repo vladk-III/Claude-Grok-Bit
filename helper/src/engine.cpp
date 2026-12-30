@@ -76,35 +76,7 @@ double Engine::local_mb() const {
 
 // ── Splitting ──────────────────────────────────────────────────────────
 
-bool read_needs(const std::string & path, ModelNeeds & out) {
-    gguf_init_params params = {/* .no_alloc = */ true, /* .ctx = */ nullptr};
-    std::unique_ptr<gguf_context, decltype(&gguf_free)> g(gguf_init_from_file(path.c_str(), params), gguf_free);
-    if (!g) return false;
-    const int64_t arch = gguf_find_key(g.get(), "general.architecture");
-    if (arch < 0 || gguf_get_kv_type(g.get(), arch) != GGUF_TYPE_STRING) return false;
-    const std::string prefix = gguf_get_val_str(g.get(), arch);
-    auto number = [&](const char * key, double fallback) {
-        const int64_t id = gguf_find_key(g.get(), (prefix + key).c_str());
-        if (id < 0) return fallback;
-        if (gguf_get_kv_type(g.get(), id) == GGUF_TYPE_UINT32) return (double) gguf_get_val_u32(g.get(), id);
-        if (gguf_get_kv_type(g.get(), id) == GGUF_TYPE_INT32) return (double) gguf_get_val_i32(g.get(), id);
-        return fallback;
-    };
-    out.layers = (int) number(".block_count", 0);
-    if (out.layers <= 0) return false;
-    double outside = 0, inside = 0;  // MB of weights outside and inside the layers
-    for (int64_t i = 0; i < gguf_get_n_tensors(g.get()); i++) {
-        const double size = gguf_get_tensor_size(g.get(), i) / 1048576.0;
-        (std::strncmp(gguf_get_tensor_name(g.get(), i), "blk.", 4) == 0 ? inside : outside) += size;
-    }
-    const double heads = std::max(1.0, number(".attention.head_count", 1));
-    const double head = number(".attention.key_length", number(".embedding_length", 0) / heads);
-    const double context = std::min<double>(kContext, number(".context_length", kContext));
-    const double chat = context * 2 * 2 * head * number(".attention.head_count_kv", heads) / 1048576.0;  // 16-bit keys and values
-    out.layer_mb = inside / out.layers + chat;
-    out.fixed_mb = outside + 400;
-    return true;
-}
+bool read_needs(const std::string & path, ModelNeeds & out) { return placement::read_needs(path, kContext, out); }
 
 static std::string gb(double mb) {
     char s[32];
@@ -115,13 +87,11 @@ static std::string gb(double mb) {
 Plan plan_layers(const ModelNeeds & m, double local_mb, const std::vector<Helper> & helpers, bool share) {
     Plan p;
     p.helpers.assign(helpers.size(), 0);
-    const int here = std::clamp((int) std::floor((local_mb - m.fixed_mb) / m.layer_mb), 0, m.layers);
+    const int here = placement::room_here(m, local_mb);
     std::vector<int> room;
     int phones = 0;
     for (const auto & h : helpers) {
-        // A phone that didn't say gets a small part. Some of its memory goes to the work itself.
-        const double mb = h.ram_mb > 0 ? h.ram_mb : 1024;
-        room.push_back(std::max(0, (int) std::floor((mb * 0.85 - 150) / m.layer_mb)));
+        room.push_back(placement::room_on(m, h.ram_mb));
         phones += room.back();
     }
     int away = m.layers - here;
@@ -201,7 +171,8 @@ void Engine::load(const std::string & path, const std::vector<Helper> & with, bo
     unload();
     ModelNeeds needs;
     if (!read_needs(path, needs)) throw std::runtime_error("This model file can't be read. Delete it and download it again.");
-    const Plan p = plan_layers(needs, local_mb(), with, share);
+    const double room_mb = local_mb();
+    Plan p = plan_layers(needs, room_mb, with, share);
     if (!p.error.empty()) throw std::runtime_error(p.error);
 
     // The first layers stay here (on a Mac: on its GPU), the phones follow.
@@ -214,6 +185,47 @@ void Engine::load(const std::string & path, const std::vector<Helper> & with, bo
             if (!phone && (type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU)) gpu = d;
         }
     }
+    // One list for all engines: they may load at the same time.
+    auto device_of = [](const Helper & h) {
+        const std::string e = h.endpoint();
+        ggml_backend_reg_t reg = ggml_backend_rpc_add_server(e.c_str());
+        if (!reg || ggml_backend_reg_dev_count(reg) == 0) throw HelperLost{e, true};
+        static std::mutex one;
+        static std::vector<std::string> registered;
+        std::lock_guard<std::mutex> l(one);
+        if (std::find(registered.begin(), registered.end(), e) == registered.end()) {
+            ggml_backend_register(reg);
+            registered.push_back(e);
+        }
+        return ggml_backend_reg_dev_get(reg, 0);
+    };
+
+    // Too big for this computer: where the layers go decides how fast it writes. Without
+    // measurements, or when every device has to take part, the split by memory stays.
+    const int here = placement::room_here(needs, room_mb);
+    if (!share && p.local < needs.layers && (here > 0 || with.size() > 1)) {
+        std::vector<placement::Device> places;
+        bool known = true;
+        auto add = [&](int room, const placement::Speed & s) {
+            known = known && s.ok();
+            if (known) places.push_back({room, needs.read_mb / s.mb_per_ms, s.wait_ms});
+        };
+        ggml_backend_dev_t own = gpu ? gpu : ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+        add(here, here > 0 ? placement::measured("", own, gpu ? 0 : threads_) : placement::Speed{1, 0});
+        if (known) places[0].wait_ms = 0;
+        for (size_t i = 0; i < with.size() && known; i++) {
+            add(placement::room_on(needs, with[i].ram_mb), placement::measured(with[i].endpoint(), device_of(with[i]), 0));
+        }
+        const auto split = known ? placement::fastest(needs.layers, places) : std::vector<int>{};
+        if (!split.empty()) {
+            p.local = split[0];
+            p.helpers.assign(split.begin() + 1, split.end());
+            p.by_speed = true;
+            p.word_ms = placement::word_ms(places, split);
+            for (size_t i = 1; i < places.size(); i++) p.speeds.push_back({places[i].layer_ms, places[i].wait_ms});
+        }
+    }
+
     std::vector<ggml_backend_dev_t> devices;
     std::vector<float> split(llama_max_devices(), 0.0f);
     auto give = [&](ggml_backend_dev_t d, float layers) {
@@ -225,22 +237,7 @@ void Engine::load(const std::string & path, const std::vector<Helper> & with, bo
     int away = 0;
     for (size_t i = 0; i < with.size(); i++) {
         if (p.helpers[i] == 0) continue;
-        const std::string e = with[i].endpoint();
-        ggml_backend_reg_t reg = ggml_backend_rpc_add_server(e.c_str());
-        if (!reg || ggml_backend_reg_dev_count(reg) == 0) {
-            throw HelperLost{e, true};
-        }
-        {
-            // One list for all engines: they may load at the same time.
-            static std::mutex one;
-            static std::vector<std::string> registered;
-            std::lock_guard<std::mutex> l(one);
-            if (std::find(registered.begin(), registered.end(), e) == registered.end()) {
-                ggml_backend_register(reg);
-                registered.push_back(e);
-            }
-        }
-        give(ggml_backend_reg_dev_get(reg, 0), (float) p.helpers[i]);
+        give(device_of(with[i]), (float) p.helpers[i]);
         away += p.helpers[i];
     }
     if (!devices.empty()) split[devices.size() - 1] += 1;  // the output step counts as a layer

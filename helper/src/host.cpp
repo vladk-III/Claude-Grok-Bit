@@ -437,7 +437,9 @@ struct Host {
             if (left_out.empty() || notice.rfind("Waiting", 0) == 0) notice.clear();
             split.push_back({{"name", o.name}, {"layers", engine.plan.local}});
             for (size_t i = 0; i < with.size(); i++) {
-                split.push_back({{"name", with[i].name}, {"endpoint", with[i].endpoint()}, {"layers", engine.plan.helpers[i]}});
+                json part = {{"name", with[i].name}, {"endpoint", with[i].endpoint()}, {"layers", engine.plan.helpers[i]}};
+                if (engine.plan.by_speed) part.update({{"layerMs", engine.plan.speeds[i].layer_ms}, {"waitMs", engine.plan.speeds[i].wait_ms}});
+                split.push_back(part);
                 if (engine.plan.helpers[i] > 0) holding.insert(with[i].endpoint());
             }
             state = "ready";

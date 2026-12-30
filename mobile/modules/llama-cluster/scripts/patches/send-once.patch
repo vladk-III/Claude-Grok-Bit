@@ -1,0 +1,18 @@
+diff -ruN a/llama.cpp/src/llama-context.cpp b/llama.cpp/src/llama-context.cpp
+--- a/llama.cpp/src/llama-context.cpp	2026-12-30 16:49:07.555193863 +0000
++++ b/llama.cpp/src/llama-context.cpp	2026-12-30 16:49:07.593435420 +0000
+@@ -2607,8 +2607,12 @@
+         // - force the last op of the layer on the specified backend to avoid running it on the backend of the next layer due to scheduling
+         // FIXME: fix in ggml_backend_sched
+         const bool full_offload = model.n_gpu_layers() > model.hparams.n_layer_all;
+-        if (ubatch.n_tokens < 32 || full_offload) {
+-            if (il != -1 && (strcmp(name, "norm") == 0 || strcmp(name, "l_last") == 0)) {
++        // Crewbit patch: a layer ends by adding two results. Left to the scheduler, the
++        // device with the next layer does that, and both have to be sent to it.
++        const bool cut = strcmp(name, "l_out") == 0 && il >= 0 && il + 1 < (int) model.hparams.n_layer_all &&
++                         model.dev_layer(il) != model.dev_layer(il + 1);
++        if (cut || ubatch.n_tokens < 32 || full_offload) {
++            if (il != -1 && (cut || strcmp(name, "norm") == 0 || strcmp(name, "l_last") == 0)) {
+                 const auto & dev_layer = model.dev_layer(il);
+                 for (const auto & backend : backends) {
+                     if (ggml_backend_get_device(backend.get()) == dev_layer) {

@@ -56,11 +56,11 @@ export function decodePairing(text: string): PairingInfo | null {
 }
 
 /**
- * Each generated token waits on about two round trips to every helper
- * (send the activations, get the result back), so the round-trip time, not
+ * Each generated token waits on one round trip to every helper (its numbers go
+ * there, the results come back), so the round-trip time, not
  * bandwidth, is what makes a cluster feel fast or slow.
  */
-export const ROUND_TRIPS_PER_TOKEN = 2;
+export const ROUND_TRIPS_PER_TOKEN = 1;
 
 export function latencyRating(ms: number | null | undefined): { label: string; tone: "good" | "ok" | "bad" } {
   if (ms == null) return { label: "Unreachable", tone: "bad" };

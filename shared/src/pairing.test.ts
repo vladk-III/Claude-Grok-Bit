@@ -33,7 +33,7 @@ test("latency: ratings and per-token overhead", () => {
   assert.equal(latencyRating(3).label, "Excellent");
   assert.equal(latencyRating(30).tone, "ok");
   assert.equal(latencyRating(null).label, "Unreachable");
-  assert.equal(tokenOverheadMs([4, 6, null]), 20);
+  assert.equal(tokenOverheadMs([4, 6, null]), 10);
 });
 
 test("pairing: same-Wi-Fi codes round-trip, scanned or typed, and bad ones are refused", () => {

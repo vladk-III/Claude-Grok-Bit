@@ -15,6 +15,7 @@ import { draftDay } from "./apps/schedule";
 import { dumpSaid, duties, pieces, readPaper, sortOut } from "./capture";
 import { findAll, hitText, recallAsked, recallQuery } from "./find";
 import { weekAsked, weekOf, weekText } from "./week";
+import { setClock } from "./testing-clock";
 
 const store = () => {
   const m = new Map<string, string>();
@@ -33,6 +34,7 @@ const rowsOf = (s: MiniAppStore, name: string) => {
 const lists = (s: MiniAppStore) => s.list().map((app) => ({ app, rows: s.dataOf(app.id).rows }));
 // A Tuesday, noon.
 const NOW = new Date(2026, 11, 29, 12, 0);
+setClock(NOW);
 const back = (n: number) => localDate(new Date(2026, 11, 29 - n));
 
 test("a brain dump is cut where something new begins", () => {

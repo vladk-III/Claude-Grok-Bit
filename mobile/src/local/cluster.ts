@@ -173,13 +173,17 @@ export const devicesOf = (workers: ClusterWorker[]): LaneDevice[] => [
 export const laneKey = (lane: Lane, workers: ClusterWorker[]) =>
   lane.devices.map((d) => (d.id === HERE ? HERE : endpointOf(workers.find((w) => keyOf(w) === d.id)!))).sort().join(",");
 
-/** Before a load into `slot`: hands the lane's helpers to the engine. This phone keeps a part only when it's in the lane. */
-export async function useLane(slot: number, lane: Lane, workers: ClusterWorker[]): Promise<void> {
+/**
+ * Before a load into `slot`: hands the lane's helpers to the engine. This phone
+ * keeps a part only when it's in the lane. A model that has to be shared is split
+ * for speed; with "together", every device takes part, by its memory.
+ */
+export async function useLane(slot: number, lane: Lane, workers: ClusterWorker[], sharing: Sharing): Promise<void> {
   const mine = workers.filter((w) => lane.devices.some((d) => d.id === keyOf(w)));
   const localRam = Math.max(512, llama!.localFreeRamMb());
   const here = lane.devices.some((d) => d.id === HERE);
   const set = () =>
-    llama!.setCluster(slot, mine.map(endpointOf), mine.map((w) => Math.max(512, w.ramMb ?? localRam)), here ? localRam : 0);
+    llama!.setCluster(slot, mine.map(endpointOf), mine.map((w) => Math.max(512, w.ramMb ?? localRam)), here ? localRam : 0, sharing === "auto");
   try {
     await set().catch(set);
   } catch (err) {
@@ -204,13 +208,15 @@ export async function ensureNearbyPermission(): Promise<boolean> {
   return result === PermissionsAndroid.RESULTS.GRANTED;
 }
 
-/** "Pixel 8 62% · POCO F1 38%" after a cluster load, or null when not split. */
-export function splitSummary(slot = 0): string | null {
+/** "Pixel 8 62% · POCO F1 38%" after a cluster load, and who was left out; null when it wasn't one. */
+export function splitSummary(slot: number, workers: ClusterWorker[]): string | null {
   if (!llama) return null;
   const buffers = llama.lastLoadBuffers(slot).filter((b) => b.mb > 1);
-  if (buffers.length < 2) return null;
+  const idle = llama.leftOut(slot).map((e) => workers.find((w) => endpointOf(w) === e)?.name ?? e);
+  if (buffers.length < 2 && idle.length === 0) return null;
   const total = buffers.reduce((n, b) => n + b.mb, 0);
-  return buffers
+  const parts = buffers
     .map((b) => `${b.name.replace(/^RPC\[|\]$/g, "").replace(/^CPU.*/, "This phone")} ${Math.round((b.mb / total) * 100)}%`)
     .join(" · ");
+  return idle.length ? `${parts}. Faster without ${idle.join(" and ")}` : parts;
 }

@@ -24,6 +24,10 @@ target_link_libraries(llama PUBLIC ggml)
 add_executable(cluster-check main.cpp)
 target_link_libraries(cluster-check llama ggml-rpc)
 
+add_executable(placement-check placement.cpp)
+target_include_directories(placement-check PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../mobile/modules/llama-cluster/cluster")
+target_link_libraries(placement-check ggml)
+
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_executable(connection-check connection.cpp)
   target_link_libraries(connection-check llama ggml-rpc)

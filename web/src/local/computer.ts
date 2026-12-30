@@ -36,7 +36,8 @@ export interface ComputerStatus {
     model: string;
     progress: number;
     error: string;
-    split: { name: string; endpoint?: string; layers: number }[];
+    /** `waitMs`, since version 1.7: placed for speed, by measuring each device. */
+    split: { name: string; endpoint?: string; layers: number; waitMs?: number }[];
     busy: boolean;
     tokensPerSecond: number;
     /** What happened to a helper lately. Missing in older versions. */

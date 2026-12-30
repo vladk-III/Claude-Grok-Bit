@@ -8,6 +8,7 @@ on:
     paths:
       - "helper/**"
       - "mobile/modules/llama-cluster/scripts/**"
+      - "mobile/modules/llama-cluster/cluster/**"
       - ".github/workflows/helper.yml"
   workflow_dispatch:
 
@@ -67,6 +68,7 @@ jobs:
             grep -q "Crewbit Helper" held.log && ! systemd-inhibit --list --no-pager | grep -q "Crewbit Helper"
           ' "$PWD/${{ matrix.exe }}"
           echo "PASS: keeps the computer awake while it runs"
+          ./check/placement-check
           timeout 180 ./check/connection-check smol.gguf 127.0.0.1:50052 "$PWD/${{ matrix.exe }}" --host 127.0.0.1 --no-advertise --no-cache
       # This computer as the main device, with two stand-in phones, on each system.
       - name: Check running a model here with phones helping
@@ -77,6 +79,7 @@ jobs:
           "$PY" helper/test/main_computer.py "${{ matrix.exe }}" smol.gguf --cpu
           "$PY" helper/test/leaving_phones.py "${{ matrix.exe }}" smol.gguf --cpu
           "$PY" helper/test/several_at_once.py "${{ matrix.exe }}" smol.gguf --cpu
+          "$PY" helper/test/fastest_split.py "${{ matrix.exe }}" smol.gguf --cpu
       # The Macs here only have an imitation graphics chip, so this one may fail.
       - name: Try it on a Mac's graphics chip too
         if: runner.os == 'macOS'

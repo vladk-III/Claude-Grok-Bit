@@ -27,7 +27,7 @@
 #include <windows.h>
 #endif
 
-static const char * kVersion = "1.6";
+static const char * kVersion = "1.7";
 static const int kDefaultPort = 50052;  // the same port Crewbit's phone helpers use
 
 struct Options {

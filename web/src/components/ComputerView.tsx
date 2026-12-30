@@ -528,7 +528,11 @@ function Run({ status, model, run }: { status: ComputerStatus; model: string | n
               {places} jobs can run at the same time. A phone gets its copy over Wi-Fi with its first job, which takes a while.
             </span>
           ) : (
-            idle.length > 0 && <span className="muted small">{idle.map((s) => s.name).join(" and ")}: not enough free memory for a copy of this model.</span>
+            idle.length > 0 && (
+              <span className="muted small">
+                {idle.map((s) => s.name).join(" and ")}: {idle[0].waitMs === undefined ? "not enough free memory for a copy of this model." : "left out, as replies are faster without it."}
+              </span>
+            )
           )}
           {(e.copies ?? []).map((c) => (
             <span key={c.endpoint} className="small">

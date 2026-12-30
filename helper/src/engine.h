@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "placement.h"
+
 struct llama_model;
 struct llama_context;
 struct mtmd_context;
@@ -18,20 +20,22 @@ struct Helper {
 };
 
 /// What a model file needs, read from its header.
-struct ModelNeeds {
-    int layers = 0;
-    double layer_mb = 0;  // weights and chat memory per layer
-    double fixed_mb = 0;  // what always stays on this computer
-};
+using ModelNeeds = placement::Needs;
 bool read_needs(const std::string & path, ModelNeeds & out);
 
 struct Plan {
     int local = 0;             // layers on this computer
     std::vector<int> helpers;  // layers per helper, in the given order
     std::string error;
+    bool by_speed = false;     // placed for the least time per word, by measuring each device
+    double word_ms = 0;        // that time, as expected
+    struct Speed {
+        double layer_ms, wait_ms;
+    };
+    std::vector<Speed> speeds;  // per helper, if by_speed
 };
-/// This computer first, as it's the fastest; phones take what doesn't fit, or
-/// with `share` always a part that matches their memory.
+/// By memory alone: this computer first; phones take what doesn't fit, or with `share`
+/// always a part that matches their memory. load() improves on the first by measuring.
 Plan plan_layers(const ModelNeeds & m, double local_mb, const std::vector<Helper> & helpers, bool share);
 
 struct ChatTurn {

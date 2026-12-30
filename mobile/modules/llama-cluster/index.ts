@@ -99,8 +99,13 @@ interface LlamaClusterNative extends HelperNative {
   stop(slot: number): void;
   discover(timeoutMs: number): Promise<ClusterPeer[]>;
   probe(endpoint: string): Promise<boolean>;
-  /** `localWeight` 0: the helpers hold all of it. */
-  setCluster(slot: number, endpoints: string[], weights: number[], localWeight: number): Promise<void>;
+  /**
+   * `localWeight` 0: the helpers hold all of it. `bySpeed`: the load measures each
+   * device and makes replies as fast as it can; otherwise layers go by weight.
+   */
+  setCluster(slot: number, endpoints: string[], weights: number[], localWeight: number, bySpeed: boolean): Promise<void>;
+  /** Helpers the last load left out, because replies are faster without them. */
+  leftOut(slot: number): string[];
   lastLoadBuffers(slot: number): { name: string; mb: number }[];
   memBandwidth(): Promise<number>;
   latency(endpoints: string[]): Promise<(number | null)[]>;

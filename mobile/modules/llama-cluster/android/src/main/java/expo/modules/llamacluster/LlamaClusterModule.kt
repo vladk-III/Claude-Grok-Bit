@@ -263,7 +263,7 @@ class LlamaClusterModule : Module() {
          * phone only). llama.cpp aborts the app on an unreachable worker, so
          * every endpoint is checked first.
          */
-        AsyncFunction("setCluster") { slot: Int, endpoints: List<String>, weights: List<Double>, localWeight: Double, promise: Promise ->
+        AsyncFunction("setCluster") { slot: Int, endpoints: List<String>, weights: List<Double>, localWeight: Double, bySpeed: Boolean, promise: Promise ->
             Thread({
                 val unreachable = endpoints.filterNot { probe(it, 2000) }
                 if (unreachable.isNotEmpty()) {
@@ -276,6 +276,7 @@ class LlamaClusterModule : Module() {
                         endpoints.toTypedArray(),
                         FloatArray(endpoints.size) { weights.getOrNull(it)?.toFloat() ?: 1f },
                         localWeight.toFloat(),
+                        bySpeed,
                     )
                 }
                 copy.clusterHosts = endpoints.map { it.substringBeforeLast(':') }
@@ -284,6 +285,9 @@ class LlamaClusterModule : Module() {
                 promise.resolve(null)
             }, "cluster-set").start()
         }
+
+        /** Endpoints of helpers the last load left out, because replies are faster without them. */
+        Function("leftOut") { slot: Int -> slots[slot].use { ClusterNative.nativeLeftOut() }.lines().filter { it.isNotEmpty() } }
 
         /** Where the last load put the model: [{name, mb}]. */
         Function("lastLoadBuffers") { slot: Int ->

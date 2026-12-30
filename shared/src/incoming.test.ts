@@ -3,9 +3,11 @@ import { test } from "node:test";
 import type { ToolHost } from "./connectors";
 import { IncomingTasks, lookTimes, INCOMING_PREFS, plainAsk, readFound, worthReading, type Incoming } from "./incoming";
 import { MiniAppStore } from "./apps/store";
+import { setClock } from "./testing-clock";
 
 // A Tuesday, noon.
 const NOW = new Date(2026, 11, 29, 12, 0);
+setClock(NOW);
 const msg = (text: string, o: Partial<Incoming> = {}): Incoming => ({ key: text, source: "messages", who: "Anna Berg", app: "WhatsApp", mine: false, text, at: new Date(2026, 11, 29, 9, 0), ...o });
 
 function setup(data: Partial<Record<string, unknown[] | Error>>, bodies: Record<string, string> = {}) {

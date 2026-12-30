@@ -23,8 +23,15 @@ object ClusterNative {
      * RAM); this phone keeps a share by [localWeight]. An empty list turns
      * cluster mode off. Every endpoint must already be reachable: llama.cpp
      * aborts the process if it can't connect.
+     *
+     * [bySpeed]: the load measures every device first and picks the split with
+     * the least time per word that fits, which can leave a worker out. The
+     * weights are then only the free memory in MB.
      */
-    external fun nativeSetCluster(endpoints: Array<String>, weights: FloatArray, localWeight: Float)
+    external fun nativeSetCluster(endpoints: Array<String>, weights: FloatArray, localWeight: Float, bySpeed: Boolean)
+
+    /** Workers the last load left out, as replies are faster without them; one endpoint per line. */
+    external fun nativeLeftOut(): String
 
     /**
      * Serves this phone's CPU to a coordinator. Blocks until

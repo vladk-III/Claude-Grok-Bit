@@ -1,0 +1,210 @@
+--- a/jni_wrapper.cpp	2026-12-30 16:49:07.553823137 +0000
++++ b/jni_wrapper.cpp	2026-12-30 16:49:43.177947200 +0000
+@@ -25,6 +25,7 @@
+ #include "llama.cpp/ggml/include/gguf.h"
+ #include "mtmd.h"
+ #include "mtmd-helper.h"
++#include "../../../../cluster/placement.h"
+ #define LOG_TAG "LlamaJNI"
+ #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+ #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+@@ -57,7 +58,9 @@
+     std::vector<std::string> cluster_endpoints;
+     std::vector<float> cluster_weights;  // one per endpoint
+     float cluster_local_weight = 0.0f;
++    bool cluster_by_speed = false;
+     std::vector<std::string> loaded_endpoints;
++    std::vector<std::string> left_out;  // helpers that would only slow it down
+     std::string load_buffers;
+ };
+ static constexpr int kSlots = 6;
+@@ -82,6 +85,7 @@
+ #define g_cluster_weights (t_slot->cluster_weights)
+ #define g_cluster_local_weight (t_slot->cluster_local_weight)
+ #define g_loaded_endpoints (t_slot->loaded_endpoints)
++#define g_cluster_by_speed (t_slot->cluster_by_speed)
+ static std::mutex g_load_log_mutex;
+ static std::string g_load_error;
+ static bool g_capture_load_error = false;
+@@ -305,6 +309,7 @@
+ }
+ 
+ struct ClusterPlan {
++    std::vector<std::string> used, left_out;  // endpoints
+     std::vector<ggml_backend_dev_t> devices;  // null-terminated
+     std::vector<float> split;                 // llama_max_devices() entries
+     int n_gpu_layers = 0;
+@@ -434,19 +439,53 @@
+     return !lostHelper().empty();
+ }
+ 
+-/// Connects to every configured worker and decides which layers go where:
+-/// this phone keeps the first layers (by its weight), workers get the rest
+-/// split by theirs. Returns an error message, or empty on success.
+-static std::string planCluster(const char* model_path, ClusterPlan& plan) {
++/// Crewbit: the split with the least time per word (see cluster/placement.h): layers
++/// for this phone, then for each worker. Empty if it can't be told, or doesn't fit.
++static std::vector<int> fastestSplit(const char* model_path, int threads, int context, float local_mb,
++                                     const std::vector<std::string>& endpoints, const std::vector<float>& ram_mb,
++                                     const std::vector<ggml_backend_dev_t>& devices) {
++    placement::Needs needs;
++    ggml_backend_dev_t cpu = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
++    if (!cpu || !placement::read_needs(model_path, context, needs)) return {};
++    std::vector<placement::Device> places;
++    auto add = [&](int room, const placement::Speed& s, double wait_ms, const char* name) {
++        if (!s.ok()) return false;
++        places.push_back({room, needs.read_mb / s.mb_per_ms, wait_ms});
++        LOGI("Cluster: %s has room for %d layers, %.2f ms each, %.1f ms wait", name, room, places.back().layer_ms, wait_ms);
++        return true;
++    };
++    // The free memory was asked for before the last model was let go.
++    double free_mb = local_mb;
++    std::ifstream info("/proc/meminfo");
++    for (std::string key; info >> key;) {
++        double kb = 0;
++        if (key == "MemAvailable:" && info >> kb) free_mb = std::max(free_mb, kb / 1024);
++    }
++    if (!add(local_mb > 0 ? placement::room_here(needs, free_mb * 0.85) : 0, local_mb > 0 ? placement::measured("", cpu, threads) : placement::Speed{1, 0}, 0, "this phone")) return {};
++    for (size_t i = 0; i < endpoints.size(); i++) {
++        const auto s = placement::measured(endpoints[i], devices[i], 0);
++        if (!add(placement::room_on(needs, ram_mb[i]), s, s.wait_ms, endpoints[i].c_str())) return {};
++    }
++    const auto split = placement::fastest(needs.layers, places);
++    if (!split.empty()) LOGI("Cluster: about %.0f ms per word", placement::word_ms(places, split));
++    return split;
++}
++
++/// Connects to every configured worker and decides which layers go where: the
++/// fastest split, or by memory if asked or the speeds aren't known. This phone
++/// keeps the first layers. Returns an error message, or empty on success.
++static std::string planCluster(const char* model_path, int threads, int context, ClusterPlan& plan) {
+     std::vector<std::string> endpoints;
+     std::vector<float> weights;
+     float local_weight;
++    bool by_speed;
+     ggml_backend_reg_t rpc;
+     {
+         std::lock_guard<std::mutex> lock(g_backend_mutex);
+         endpoints = g_cluster_endpoints;
+         weights = g_cluster_weights;
+         local_weight = g_cluster_local_weight;
++        by_speed = g_cluster_by_speed;
+         rpc = loadRpcBackendLocked();
+     }
+     if (!rpc) return "This build has no cluster (RPC) support";
+@@ -460,6 +499,7 @@
+ 
+     float remote_weight = 0.0f;
+     std::vector<float> device_weights;
++    std::vector<ggml_backend_dev_t> first_devices;  // one per worker
+     for (size_t i = 0; i < endpoints.size(); i++) {
+         ggml_backend_reg_t reg = add_server(endpoints[i].c_str());
+         if (!reg) return "the helper at " + endpoints[i] + " didn't answer. It may be busy with another phone; restart it and try again";
+@@ -469,6 +509,7 @@
+             g_registered_endpoints.push_back(endpoints[i]);
+         }
+         const size_t n_dev = ggml_backend_reg_dev_count(reg);
++        first_devices.push_back(n_dev ? ggml_backend_reg_dev_get(reg, 0) : nullptr);
+         for (size_t d = 0; d < n_dev; d++) {
+             plan.devices.push_back(ggml_backend_reg_dev_get(reg, d));
+             device_weights.push_back(std::max(weights[i], 0.01f) / n_dev);
+@@ -476,6 +517,30 @@
+         remote_weight += std::max(weights[i], 0.01f);
+     }
+     if (plan.devices.empty()) return "No cluster workers";
++    plan.used = endpoints;
++
++    // Several workers, or one and this phone: there is something to choose.
++    std::vector<int> split;
++    if (by_speed && (endpoints.size() > 1 || local_weight > 0) &&
++        std::find(first_devices.begin(), first_devices.end(), nullptr) == first_devices.end()) {
++        split = fastestSplit(model_path, threads, context, local_weight, endpoints, weights, first_devices);
++    }
++    if (!split.empty()) {
++        plan.devices.clear();
++        plan.used.clear();
++        device_weights.clear();
++        for (size_t i = 0; i < endpoints.size(); i++) {
++            if (split[i + 1] == 0) {
++                plan.left_out.push_back(endpoints[i]);
++                continue;
++            }
++            plan.used.push_back(endpoints[i]);
++            plan.devices.push_back(first_devices[i]);
++            device_weights.push_back((float)split[i + 1]);
++        }
++        // The output step counts as a layer of the last one.
++        if (!device_weights.empty()) device_weights.back() += 1;
++    }
+     plan.devices.push_back(nullptr);
+ 
+     plan.split.assign(llama_max_devices(), 0.0f);
+@@ -486,9 +551,9 @@
+     // llama.cpp offloads the *last* n_gpu_layers blocks (+1 for the output
+     // layer), so keeping `local` blocks here means offloading the rest.
+     const float total = std::max(local_weight, 0.0f) + remote_weight;
+-    int local = (int)std::lround(n_layer * std::max(local_weight, 0.0f) / total);
++    int local = split.empty() ? (int)std::lround(n_layer * std::max(local_weight, 0.0f) / total) : split[0];
+     local = std::clamp(local, 0, n_layer);
+-    plan.n_gpu_layers = n_layer + 1 - local;
++    plan.n_gpu_layers = plan.used.empty() ? 0 : n_layer + 1 - local;
+ 
+     // The output layer goes with the last offloaded layer, i.e. a worker.
+     // It's the biggest single matmul per token (vocab x hidden) and its
+@@ -507,11 +572,12 @@
+ extern "C" JNIEXPORT void JNICALL
+ Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeSetCluster(
+         JNIEnv* env, jobject /* this */, jobjectArray endpoints, jfloatArray weights,
+-        jfloat local_weight) {
++        jfloat local_weight, jboolean by_speed) {
+     std::lock_guard<std::mutex> lock(g_backend_mutex);
+     g_cluster_endpoints.clear();
+     g_cluster_weights.clear();
+     g_cluster_local_weight = local_weight;
++    g_cluster_by_speed = by_speed;
+     const jsize n = endpoints ? env->GetArrayLength(endpoints) : 0;
+     const jsize n_weights = weights ? env->GetArrayLength(weights) : 0;
+     std::vector<jfloat> w(n_weights);
+@@ -525,6 +591,16 @@
+     LOGI("Cluster set: %zu worker(s)", g_cluster_endpoints.size());
+ }
+ 
++/// Crewbit: helpers the last load left out because replies are faster without them.
++extern "C" JNIEXPORT jstring JNICALL
++Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeLeftOut(
++        JNIEnv* env, jobject /* this */) {
++    std::lock_guard<std::mutex> lock(g_load_log_mutex);
++    std::string out;
++    for (const auto& e : t_slot->left_out) out += e + "\n";
++    return env->NewStringUTF(out.c_str());
++}
++
+ /// Where the last model load put its weights: "<buffer name>\t<MiB>" lines.
+ extern "C" JNIEXPORT jstring JNICALL
+ Java_com_write4me_llama_1flutter_1android_ClusterNative_nativeLastLoadBuffers(
+@@ -981,7 +1057,7 @@
+         g_loaded_endpoints.clear();
+     }
+     if (has_cluster) {
+-        const std::string error = planCluster(model_path, cluster);
++        const std::string error = planCluster(model_path, (int)n_threads, (int)ctx_size, cluster);
+         if (!error.empty()) {
+             env->ReleaseStringUTFChars(path, model_path);
+             throwLoadError(env, "Cluster: " + error);
+@@ -1019,6 +1095,7 @@
+     {
+         std::lock_guard<std::mutex> lock(g_load_log_mutex);
+         t_slot->load_buffers = g_load_buffers;
++        t_slot->left_out = cluster.left_out;
+     }
+ 
+     // Context parameters with memory optimizations for low-end devices
+@@ -1046,7 +1123,7 @@
+     if (has_cluster) {
+         {
+             std::lock_guard<std::mutex> lock(g_backend_mutex);
+-            g_loaded_endpoints = g_cluster_endpoints;
++            g_loaded_endpoints = cluster.used;
+         }
+         const std::string lost = lostHelper();
+         if (!lost.empty()) {

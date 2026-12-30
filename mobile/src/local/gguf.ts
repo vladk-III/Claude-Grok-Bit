@@ -2,7 +2,7 @@
 // the list of downloaded models, and the LocalRuntime the engine calls.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FS from "expo-file-system/legacy";
-import { HERE, LaneDesk, needMb, planLanes, thinkSplitter, type Lane, type LocalRuntime } from "@crewbit/shared";
+import { HERE, LaneDesk, needMb, planLanes, thinkSplitter, type Lane, type LocalRuntime, type Sharing } from "@crewbit/shared";
 import { llama, PICTURE_MARK, SLOTS } from "../../modules/llama-cluster";
 import { devicesOf, helpersFor, laneKey, noteLostHelper, splitSummary, useLane, type ClusterWorker } from "./cluster";
 import { noteSpeed, withSpeeds } from "./speed";
@@ -204,6 +204,7 @@ interface Seat {
   lane: Lane;
   slot: number;
   workers: ClusterWorker[];
+  sharing: Sharing;
   done(): void;
 }
 
@@ -216,12 +217,12 @@ interface Watch {
 /** The lanes a downloaded model can use now, fastest first. */
 async function lanesFor(m: GgufModel, { onStatus, signal }: Watch) {
   const { workers, sharing } = await helpersFor(m.sizeBytes, onStatus, signal);
-  return { workers, lanes: planLanes(needMb(m.file, m.sizeBytes), await withSpeeds(devicesOf(workers), m), sharing, SLOTS) };
+  return { workers, sharing, lanes: planLanes(needMb(m.file, m.sizeBytes), await withSpeeds(devicesOf(workers), m), sharing, SLOTS) };
 }
 
 /** Waits for a device that can answer with this model. The picture reader is small and stays on this phone. */
 async function sit(m: GgufModel, watch: Watch, eyes: boolean, first: boolean): Promise<Seat> {
-  const { workers, lanes } = eyes ? { workers: [], lanes: planLanes(0, devicesOf([]), "together") } : await lanesFor(m, watch);
+  const { workers, sharing, lanes } = eyes ? { workers: [], sharing: "together" as const, lanes: planLanes(0, devicesOf([]), "together") } : await lanesFor(m, watch);
   const turn = await desk.take(m.file, lanes, { signal: watch.signal, first, onWait: () => watch.onStatus?.("Waiting for a free device") });
   try {
     const slot = await slotFor(turn.lane);
@@ -229,6 +230,7 @@ async function sit(m: GgufModel, watch: Watch, eyes: boolean, first: boolean): P
       lane: turn.lane,
       slot,
       workers,
+      sharing,
       done: () => {
         inUse.delete(slot);
         turn.done();
@@ -246,7 +248,7 @@ async function load(m: GgufModel, seat: Seat, watch: Watch, eyes: boolean): Prom
   const path = nativePath(m.file);
   const key = eyes ? "eyes" : laneKey(seat.lane, seat.workers);
   if (engine.loadedModel(seat.slot) === path && held[seat.slot]?.key === key) return false;
-  await useLane(seat.slot, seat.lane, seat.workers);
+  await useLane(seat.slot, seat.lane, seat.workers, seat.sharing);
   let shown = -1;
   const sub = engine.addListener("onLoadProgress", (e) => {
     if (e.slot !== seat.slot) return;
@@ -277,7 +279,7 @@ export async function warmUp(file: string, watch: Watch): Promise<{ ready: strin
   const m = (await downloadedGguf()).find((x) => x.file === file);
   if (!llama || !m) throw new Error(`${file} isn't downloaded on this phone.`);
   for (let attempt = 1; ; attempt++) {
-    const { workers, lanes } = await lanesFor(m, watch);
+    const { workers, sharing, lanes } = await lanesFor(m, watch);
     const ready: string[] = [];
     let shared: string | null = null;
     let lost: string | null = null;
@@ -287,9 +289,9 @@ export async function warmUp(file: string, watch: Watch): Promise<{ ready: strin
       try {
         slot = await slotFor(lane);
         if (lanes.length > 1) watch.onStatus?.(`Loading on ${lane.devices[0].name}`);
-        await load(m, { lane, slot, workers, done: turn.done }, { ...watch, onStatus: undefined }, false);
+        await load(m, { lane, slot, workers, sharing, done: turn.done }, { ...watch, onStatus: undefined }, false);
         ready.push(...lane.devices.map((d) => d.name));
-        if (lane.devices.length > 1) shared = splitSummary(slot);
+        if (lane.devices.length > 1) shared = splitSummary(slot, workers);
       } catch (err) {
         // A helper that doesn't take its part is left out, rather than failing the load.
         lost = await noteLostHelper(textOf(err));

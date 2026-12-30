@@ -13,8 +13,9 @@ place some of the model's layers on helper phones:
 
 * Each helper runs `ClusterWorkerService` (process `:cluster`), an `rpc-server` on TCP **50052**,
   advertised over NSD/mDNS as `_privatelm._tcp` (shared with PrivateLM) so the main phone can find it.
-* When a model loads, the main phone measures every helper's free memory and splits the layers in
-  proportion (▶ 0:16). Layer weights are uploaded to each helper once, at load time.
+* When a model loads, the main phone measures each device's speed and the delay to it, and picks the
+  split with the least time per word that fits in memory (▶ 0:16, which still shows the older split by
+  memory; see *Which device gets which layers* below). Layer weights are uploaded to each helper once, at load time.
 * While generating, each token's hidden state goes main → helper 1 → helper 2 → back. The payload
   per hop is small (a few KB to a few hundred KB), but it happens **for every token**.
 
@@ -43,14 +44,14 @@ Their [InferSSD article](https://wici.ai/article/running-800b-models-with-infers
 mixture-of-experts weights from fast storage) is noted under future work. HackerNoon has a
 [plain-language overview of WiCi Infer](https://hackernoon.com/wici-infer-runs-800b-parameter-ai-models-on-a-laptop-by-streaming-them-from-the-ssd).
 
-For a phone cluster the formula gives a quick budget. With `h` helpers and about
-**2 round trips per token per helper** (`ROUND_TRIPS_PER_TOKEN` in `shared/src/pairing.ts`):
+For a phone cluster the formula gives a quick budget. With `h` helpers and
+**1 round trip per token per helper**, as measured (`ROUND_TRIPS_PER_TOKEN` in `shared/src/pairing.ts`):
 
 ```
-network overhead per token ≈ 2 · h · RTT
+network overhead per token ≈ h · RTT
 ```
 
-Two helpers at 5 ms RTT add ~20 ms per token. Under ~40 ms total still reads as smooth text; at
+Two helpers at 5 ms RTT add ~10 ms per token. Under ~40 ms total still reads as smooth text; at
 50 ms+ RTT (busy 2.4 GHz router, phones in different rooms) a cluster can be slower than a smaller
 model on one phone. This is why the app now **measures and shows** latency (§5) instead of just
 listing helpers.
@@ -216,12 +217,41 @@ doesn't allow it at all.
 they say hello on port 50053 with the code's token every 5 s. The program keeps the token and phones, and
 finds ones that moved by their id with its own small mDNS search (`finder.cpp`).
 
-**Splitting** (`plan_layers` in `engine.cpp`): layers by free memory, chat memory included. The computer
-takes all it can and the roomiest phones the rest, as each phone adds two round trips to every word. With
-*One copy, shared*, every phone gets a part. `--memory MB` limits what the computer uses.
+**Splitting** (`plan_layers` in `engine.cpp`): the computer holds the whole model if it fits, chat memory
+included. If not, the split is the fastest one, as described next. With *One copy, shared*, every phone gets
+a part that matches its memory. `--memory MB` limits what the computer uses.
 
 `helper/test/main_computer.py` checks all this with two stand-in phones, on Windows, macOS and Linux in
 CI. `web/test/computer_flow.mjs` clicks through the setup with the real program.
+
+### Which device gets which layers
+
+Writing one word takes each device's work on its layers, plus one wait for every helper that has any:
+
+```
+time per word = Σ layersᵢ · cᵢ + Σ waitᵢ (helpers with layers only)
+```
+
+`cluster/placement.h`, used by the Android app and Crewbit Helper, does this before loading:
+
+* **Measure** each device: it multiplies 45 MB of made-up 4-bit weights, created on the device itself, with
+  one word's numbers, once and four times. The difference is the work, which gives `cᵢ`; the rest is the
+  round trip including sending the numbers, `waitᵢ`. It takes about half a second per device, needs no new
+  version on the helper, and is remembered for 10 minutes.
+* **Choose** the layers per device with the smallest sum that fits in each one's free memory. This is
+  exact (dynamic programming), and `helper/test/placement.cpp` compares it with trying every split.
+* **Leave out** a helper whose wait costs more than its work saves, and say so.
+
+If a device can't be measured, or the parts don't seem to fit, layers go by memory as before. With
+*One copy, shared*, they always do, since that setting is for sparing the main device's memory.
+
+The last step of a layer adds two results. llama.cpp left that to the device with the next layer, so both
+were sent; `patches/send-once.patch` adds them first and sends one.
+
+`helper/test/fastest_split.py` puts one of two equal phones behind slow Wi-Fi and checks that it's left out,
+and counts what is sent for a long text. `mobile/test/split_check.py` has an Android emulator measure and split. In one test on a single computer (a 1.7B model, two stand-in phones,
+one with more memory but 30 ms away), the old split wrote 5.9 words per second and this one 7.3. It has not
+been measured on real phones yet, and gains little when devices are alike or the model only just fits.
 
 ### Several replies at once
 
@@ -233,7 +263,7 @@ Crewbit gives each device at most one reply, and each device with room for the w
   model loaded, then the fastest. The engine keeps one model per lane (`patches/two-at-once.patch`, up to 6).
 * **Computer as the main device** (Crewbit Helper 1.6): `Host::sit` in `helper/src/host.cpp` does the same.
 * **How it's held on a helper**: with the same RPC protocol, by putting all layers there. The main device keeps
-  the word tables and picks the words, so about one round trip is added per word instead of several.
+  the word tables and picks the words, so one round trip is added per word.
 * **A helper gets its copy over Wi-Fi**, from the main device, when it's first needed. After that it's cached there.
 * **If a helper leaves**, its reply goes on elsewhere at the same word, as below.
 * **Jobs** wait on the board until a device is free (`lookForRoom` in `shared/src/react.ts`).

@@ -22,6 +22,7 @@ on:
       - "mobile/src/connectors.ts"
       - "mobile/modules/llama-cluster/android/**"
       - "mobile/modules/llama-cluster/scripts/**"
+      - "mobile/modules/llama-cluster/cluster/**"
       - "mobile/test/**"
       - "shared/src/routines.ts"
       - "shared/src/react.ts"
@@ -105,6 +106,8 @@ jobs:
             run: overnight_check.py main app/app-release.apk tools/smol.gguf tools/crewbit-helper
           - name: together
             run: together_check.py app/app-release.apk tools/smol.gguf tools/crewbit-helper
+          - name: split
+            run: split_check.py app/app-release.apk tools/smol.gguf tools/crewbit-helper
     name: ${{ matrix.name }}
     steps:
       # The check itself always comes from this commit, whichever app version it tests.
