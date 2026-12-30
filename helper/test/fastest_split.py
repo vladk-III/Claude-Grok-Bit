@@ -2,13 +2,14 @@
 
 python3 fastest_split.py crewbit-helper model.gguf [more options for the main computer]
 """
-import queue, socket, time
+import queue, random, socket, time
 
 from stand_ins import *
 
 
 class Link:
-    """A connection to a stand-in phone that takes `delay` seconds each way, and counts what's sent."""
+    """A connection to a stand-in phone that takes `delay` seconds each way, up to a third more as on
+    real Wi-Fi, and counts what's sent."""
 
     def __init__(self, port, to, delay):
         self.sent, self.to, self.delay = 0, to, delay
@@ -35,7 +36,7 @@ class Link:
                 except OSError:
                     data = b""
                 self.sent += len(data) if up else 0
-                waiting.put((time.perf_counter() + self.delay, data))
+                waiting.put((time.perf_counter() + self.delay * random.uniform(1, 1.3), data))
 
         def write():
             while True:
@@ -62,6 +63,8 @@ wait("both phones join", lambda: hello(token, 50195, "Far", "p1") == b"ok\n" and
 wait("both are there", lambda: [x["online"] for x in status()["helpers"]] == [True, True])
 call("/api/load", {"model": "smol.gguf"})
 wait("the model is loaded", lambda: status()["engine"]["state"] == "ready")
+with open(os.path.join(tmp, "out.log"), errors="replace") as f:
+    print("".join(x for x in f if "ms wait" in x), end="")
 parts = {x["name"]: x for x in status()["engine"]["split"]}
 check(parts["Near"]["layers"] > 0 and parts["Far"]["layers"] == 0, "the phone behind slow Wi-Fi is left out", str(parts))
 check(parts["Far"]["waitMs"] > 50 > parts["Near"]["waitMs"], "and its delay was measured", str(parts))

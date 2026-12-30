@@ -145,7 +145,7 @@ inline Speed measure(const std::string & endpoint, ggml_backend_dev_t dev, int t
     using Clock = std::chrono::steady_clock;
     Speed out;
     const int64_t width = 2048, rows = 40960;  // 45 MB: more than processors keep close by
-    const int many = 4;
+    const int many = 16;  // enough that the work outweighs a few ms more or less on the way
     std::unique_ptr<ggml_backend, decltype(&ggml_backend_free)> backend(ggml_backend_dev_init(dev, nullptr), ggml_backend_free);
     if (!backend) return out;
     if (threads > 0) {
@@ -154,13 +154,13 @@ inline Speed measure(const std::string & endpoint, ggml_backend_dev_t dev, int t
             ggml_backend_reg_get_proc_address(ggml_backend_dev_backend_reg(dev), "ggml_backend_set_n_threads"));
         if (set) set(backend.get(), threads);
     }
-    ggml_init_params params = {ggml_tensor_overhead() * 32 + 2 * ggml_graph_overhead_custom(16, false), nullptr, true};
+    ggml_init_params params = {ggml_tensor_overhead() * 32 + 2 * ggml_graph_overhead_custom(64, false), nullptr, true};
     std::unique_ptr<ggml_context, decltype(&ggml_free)> ctx(ggml_init(params), ggml_free);
     if (!ctx) return out;
     ggml_tensor * weights = ggml_new_tensor_2d(ctx.get(), GGML_TYPE_Q4_K, width, rows);
     ggml_tensor * word = ggml_new_tensor_1d(ctx.get(), GGML_TYPE_F32, width);
-    ggml_cgraph * once = ggml_new_graph_custom(ctx.get(), 16, false);
-    ggml_cgraph * often = ggml_new_graph_custom(ctx.get(), 16, false);
+    ggml_cgraph * once = ggml_new_graph_custom(ctx.get(), 64, false);
+    ggml_cgraph * often = ggml_new_graph_custom(ctx.get(), 64, false);
     ggml_tensor * first = ggml_mul_mat(ctx.get(), weights, word);
     ggml_tensor * last = first;
     ggml_build_forward_expand(once, first);
@@ -196,9 +196,10 @@ inline Speed measure(const std::string & endpoint, ggml_backend_dev_t dev, int t
     std::sort(one.begin(), one.end());
     std::sort(more.begin(), more.end());
     // The difference has the same trip in both, which leaves the work.
-    const double work = (more[1] - one[1]) / (many - 1);
-    if (work <= 0) return out;
-    out.mb_per_ms = ggml_nbytes(weights) / 1048576.0 / work;
+    // Too fast to tell from the noise still means fast: at most 1000 MB per ms.
+    const double mb = ggml_nbytes(weights) / 1048576.0;
+    const double work = std::max(mb / 1000, (more[1] - one[1]) / (many - 1));
+    out.mb_per_ms = mb / work;
     out.wait_ms = std::max(0.0, one[one.size() / 2] - work);
     return out;
 }

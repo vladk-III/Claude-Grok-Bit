@@ -207,6 +207,10 @@ void Engine::load(const std::string & path, const std::vector<Helper> & with, bo
         std::vector<placement::Device> places;
         bool known = true;
         auto add = [&](int room, const placement::Speed & s) {
+            const std::string who = places.empty() ? "this computer" : with[places.size() - 1].name;
+            std::printf("%s: room for %d layers, %.1f GB/s, %.1f ms wait%s\n", who.c_str(), room, s.mb_per_ms * 1000 / 1024, s.wait_ms,
+                        s.ok() ? "" : " (couldn't be measured, so layers go by memory)");
+            std::fflush(stdout);
             known = known && s.ok();
             if (known) places.push_back({room, needs.read_mb / s.mb_per_ms, s.wait_ms});
         };

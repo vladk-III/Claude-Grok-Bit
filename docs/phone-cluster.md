@@ -235,7 +235,7 @@ time per word = Σ layersᵢ · cᵢ + Σ waitᵢ (helpers with layers only)
 `cluster/placement.h`, used by the Android app and Crewbit Helper, does this before loading:
 
 * **Measure** each device: it multiplies 45 MB of made-up 4-bit weights, created on the device itself, with
-  one word's numbers, once and four times. The difference is the work, which gives `cᵢ`; the rest is the
+  one word's numbers, once and sixteen times. The difference is the work, which gives `cᵢ`; the rest is the
   round trip including sending the numbers, `waitᵢ`. It takes about half a second per device, needs no new
   version on the helper, and is remembered for 10 minutes.
 * **Choose** the layers per device with the smallest sum that fits in each one's free memory. This is
