@@ -86,12 +86,19 @@ const whenOf = (e: NewEvent) => {
   return [day, e.start.length > 10 && timeText(e.start.slice(11), clockHere()), e.place].filter(Boolean).join(" · ");
 };
 
+/** Typed but not sorted yet: still there when the box was closed by accident. */
+let unsorted = "";
+
 function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void }) {
   const t = useTheme();
   /** Nothing was shared: the user says or types it here. */
   const own = !shared.uri && !shared.text;
   const what = shared.pdf ? "document" : shared.uri ? "screenshot" : "text";
-  const [dump, setDump] = useState("");
+  const [dump, writeDump] = useState(own ? unsorted : "");
+  const setDump = (text: string) => {
+    if (own) unsorted = text;
+    writeDump(text);
+  };
   const [asked, setAsked] = useState(own);
   const [status, setStatus] = useState<string | null>(own ? null : `Reading the ${what}`);
   const [note, setNote] = useState("");
