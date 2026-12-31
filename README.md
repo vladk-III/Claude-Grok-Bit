@@ -1,11 +1,16 @@
 # Crewbit
 
-A chat bot in the spirit of Grok: witty, direct, and able to search the web. It lets you
-**pair several agents together**, each with its own personality, AI provider and model, so they
-can research, debate, fact-check and sum up together.
+**The AI that stays home, so you can go out.** Crewbit is a crew of AI helpers on your own phone and computer.
+They plan, research, remind and keep track, so you have more time for what matters. Your chats, memories and tasks
+stay on your devices.
 
-- **Runs entirely on GitHub.** The web app is hosted free on GitHub Pages, and your agents and chat
-  history are saved as JSON files in a private GitHub repo. No server is needed.
+Pair several agents, each with its own personality and model, and let them research, debate, fact-check and sum up
+together. Use open models on your own devices, or bring your own key for an online one.
+
+- **Private by design.** No accounts, no ads, no tracking. What leaves your device, and when:
+  [Providers and privacy](#providers-and-privacy).
+- **No server needed.** The web app is hosted free on GitHub Pages, and your agents and chat
+  history can be saved as JSON files in your own private GitHub repo.
 - **Bring your own AI keys.** Claude, OpenAI, Google Gemini, DeepSeek, OpenRouter, Fireworks,
   DeepInfra, Groq, Together, a model running on your own computer (Ollama), or any other
   OpenAI-compatible API. Mix them within one crew.
@@ -657,3 +662,9 @@ refusal fallbacks, and Claude's built-in web search tool.
 | `npm run build`      | Build the web app into `web/dist` |
 | `npm run typecheck`  | Type-check every package |
 | `npm test`           | Unit tests (engine, provider adapter, GitHub sync) |
+
+## The website and the stores
+
+- `npx tsx site/build.ts` builds the public website from `site/` into `site/dist`. It isn't published by any action.
+- [docs/google-play.md](docs/google-play.md): making the version for Google Play.
+- [THIRD_PARTY.md](THIRD_PARTY.md): the open-source work Crewbit is built on.
