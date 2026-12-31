@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "../text";
 import type { WizardStep } from "@crewbit/shared";
-import { Appear, Button, useTheme, Glyph } from "../ui";
+import { Appear, Button, useTheme, Character, Glyph } from "../ui";
 
 export function Wizard({
   title,
@@ -130,7 +130,7 @@ export function PickCard({
       })}
     >
       <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: iconBg ? `${iconBg}38` : t.panel2, alignItems: "center", justifyContent: "center" }}>
-        <Glyph icon={icon} color={t.text} size={21} />
+        {t.look.characters && iconBg ? <Character emoji={icon} color={iconBg} size={38} /> : <Glyph icon={icon} color={t.text} size={21} />}
       </View>
       <View style={{ flex: wide ? 1 : undefined, alignItems: wide ? "flex-start" : "center" }}>
         <Text style={{ color: t.text, fontWeight: "600" }}>{title}</Text>

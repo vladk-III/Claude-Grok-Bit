@@ -27,6 +27,7 @@ import { IncomingSection } from "./Incoming";
 import { ConnectorsSection } from "./ConnectorsSection";
 import { MemorySection } from "./Memory";
 import { LookPicker } from "./Looks";
+import { PRIVACY_URL, VERSION } from "../store";
 import { Button, Card, Icon, Chip, Field, Input, Row, useTheme, Title } from "../ui";
 
 export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; nav: Nav; connectors: ConnectorsHandle }) {
@@ -68,6 +69,7 @@ export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; na
       {!connectFirst && <ConnectorsSection app={app} connectors={connectors} />}
       <GitHubSync app={app} />
       <RunMode app={app} />
+      <AboutSection />
       <Button
         title="Reset agents & crews to defaults"
         kind="danger"
@@ -79,6 +81,22 @@ export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; na
         }
       />
     </ScrollView>
+  );
+}
+
+/** What stays on the phone and what doesn't, in the app itself, and the full policy. */
+function AboutSection() {
+  const t = useTheme();
+  return (
+    <Section title="Privacy">
+      <Text style={{ color: t.muted, lineHeight: 21 }}>
+        Your chats, memories, tasks and keys stay on this phone. With a model on your own devices, so do your questions. Something is sent only when you choose an online model, let an agent search the web, or connect an account, and then only to that service. Crewbit has no accounts, no ads and no tracking.
+      </Text>
+      <Row>
+        {PRIVACY_URL ? <Button title="Privacy policy" onPress={() => void Linking.openURL(PRIVACY_URL!)} /> : null}
+      </Row>
+      <Text style={{ color: t.muted, fontSize: 13 }}>Crewbit {VERSION}. AI can be wrong: check what matters.</Text>
+    </Section>
   );
 }
 

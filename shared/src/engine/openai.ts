@@ -4,6 +4,7 @@ import { wholeCharacters } from "./compact";
 import { inputJsonSchema } from "../connectors";
 import { clearOldResults } from "./trim";
 import { COMPUTER_PROVIDER } from "../presets";
+import { keyInTheOpen } from "../net";
 import type { Provider } from "../types";
 import { MAX_TOOL_ROUNDS, ProviderError, type FetchLike, type TurnInput, type TurnResult } from "./adapter";
 import { sseData } from "./sse";
@@ -40,6 +41,8 @@ interface Chunk {
 
 function endpoint(provider: Provider, path: string): string {
   if (!provider.baseUrl) throw new ProviderError(`Set the API URL for ${provider.name} in Settings → Providers.`);
+  const open = provider.apiKey && keyInTheOpen(provider.baseUrl);
+  if (open) throw new ProviderError(open);
   return provider.baseUrl.replace(/\/+$/, "") + path;
 }
 

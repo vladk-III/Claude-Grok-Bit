@@ -11,6 +11,7 @@ COPY shared shared
 COPY server server
 COPY web web
 RUN npm run build
-ENV NODE_ENV=production PORT=8787
+# Set CREWBIT_ACCESS_TOKEN when you run it: from inside a container the server is open to the network.
+ENV NODE_ENV=production PORT=8787 HOST=0.0.0.0
 EXPOSE 8787
 CMD ["npm", "start"]

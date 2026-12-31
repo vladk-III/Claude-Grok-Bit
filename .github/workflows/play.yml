@@ -1,0 +1,117 @@
+# Builds the version for Google Play (an app bundle) and checks what Google checks: permissions,
+# target version, 16 KB pages. Then it starts it on an emulator. Nothing is uploaded anywhere:
+# the bundle is this run's "google-play" artifact. Setting it up: docs/google-play.md
+name: Build for Google Play
+
+on:
+  push:
+    paths:
+      - "mobile/app.json"
+      - "mobile/app.config.js"
+      - "mobile/plugins/**"
+      - "mobile/scripts/**"
+      - "mobile/src/store.ts"
+      - "mobile/modules/**/AndroidManifest.xml"
+      - "mobile/modules/llama-cluster/android/CMakeLists.txt"
+      - "mobile/test/play_check.py"
+      - ".github/workflows/play.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play
+  cancel-in-progress: true
+
+env:
+  CREWBIT_STORE: play
+  EXPO_PUBLIC_STORE: play
+  ANDROID_VERSION_CODE: ${{ github.run_number }}
+  # Settings → Secrets and variables → Actions → Variables. None of these is secret.
+  CREWBIT_PACKAGE: ${{ vars.CREWBIT_PACKAGE }}
+  EXPO_PUBLIC_REPORT_URL: ${{ vars.REPORT_URL }}
+  EXPO_PUBLIC_REPORT_FIELD: ${{ vars.REPORT_FIELD }}
+  EXPO_PUBLIC_PRIVACY_URL: ${{ vars.PRIVACY_URL }}
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Generate the native Android project
+        working-directory: mobile
+        run: |
+          bash modules/llama-cluster/scripts/fetch-engine.sh
+          node scripts/leave-out-for-play.mjs
+          npx expo prebuild --platform android --no-install
+      - name: Build the app bundle
+        working-directory: mobile/android
+        env:
+          KEYSTORE: ${{ secrets.CREWBIT_UPLOAD_KEYSTORE }}
+          CREWBIT_KEYSTORE_PASSWORD: ${{ secrets.CREWBIT_UPLOAD_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/upload.jks"
+            export CREWBIT_KEYSTORE="$RUNNER_TEMP/upload.jks"
+          fi
+          ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
+          rm -f "$RUNNER_TEMP/upload.jks"
+          mkdir out && cp app/build/outputs/bundle/release/app-release.aab out/crewbit.aab
+      - name: Check the bundle, and make an APK from it for the emulator
+        working-directory: mobile/android/out
+        env:
+          SIGNED: ${{ secrets.CREWBIT_UPLOAD_KEYSTORE != '' }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle crewbit.aab > manifest.xml
+          python3 ../../scripts/check_bundle.py crewbit.aab manifest.xml | tee -a "$GITHUB_STEP_SUMMARY"
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle crewbit.aab --output all.apks --mode universal --ks ../app/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android
+          unzip -q all.apks universal.apk && rm all.apks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: google-play
+          path: mobile/android/out/crewbit.aab
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator
+          path: mobile/android/out/universal.apk
+          retention-days: 1
+
+  start:
+    needs: bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: mobile/test
+      - uses: actions/download-artifact@v5
+        with:
+          name: emulator
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: pip install pillow
+      - name: Start it and look at every page
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          script: python3 mobile/test/play_check.py universal.apk

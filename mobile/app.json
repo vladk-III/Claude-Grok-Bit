@@ -2,7 +2,7 @@
   "expo": {
     "name": "Crewbit",
     "slug": "crewbit",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "scheme": "crewbit",
@@ -27,6 +27,11 @@
         "android.permission.READ_SMS",
         "android.permission.READ_CONTACTS",
         "android.permission.READ_CALENDAR"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -124,7 +129,8 @@
       "./plugins/with-room",
       "./plugins/with-widget-engine",
       "./plugins/with-ios-widget",
-      "./plugins/with-quiet-reader"
+      "./plugins/with-quiet-reader",
+      "./plugins/with-signing"
     ],
     "icon": "./assets/icon.png"
   }

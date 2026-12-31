@@ -45,7 +45,9 @@ export class MiniAppStore {
 
   private async load() {
     try {
-      const apps = JSON.parse((await this.storage.getItem(LIST_KEY)) || "[]") as MiniApp[];
+      const saved = JSON.parse((await this.storage.getItem(LIST_KEY)) || "[]") as MiniApp[];
+      // Connected services were once kept here too; those aren't apps.
+      const apps = saved.filter((a) => a?.id && Array.isArray(a.tables) && Array.isArray(a.widgets));
       for (const a of apps) {
         try {
           this.data.set(a.id, { ...EMPTY, ...(JSON.parse((await this.storage.getItem(dataKey(a.id))) || "{}") as Partial<AppData>) });

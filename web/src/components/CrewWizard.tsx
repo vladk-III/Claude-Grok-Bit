@@ -22,7 +22,7 @@ import {
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Wizard } from "./Wizard";
-import { tint, Glyph } from "./Icon";
+import { AgentIcon, tint, Glyph } from "./Icon";
 
 /** How far a helper chain goes. */
 export function DepthPicker({ crew, onChange }: { crew: Pick<Crew, "depth">; onChange: (depth: Crew["depth"]) => void }) {
@@ -70,7 +70,7 @@ export function ChainSteps({ crew, agents }: { crew: Pick<Crew, "agentIds" | "sy
           <span className="muted small">{s.step}</span>
           <span>{s.who.map((a, i) => (
               <span key={a.id} className="who-does">
-                <Glyph icon={a.emoji} /> {a.name}
+                <AgentIcon emoji={a.emoji} color={a.color} /> {a.name}
                 {i < s.who.length - 1 ? "," : ""}
               </span>
             ))}</span>
@@ -185,7 +185,7 @@ export function CrewWizard({
                     onClick={() => toggle(a.id)}
                   >
                     <span className="avatar" style={tint(a.color)}>
-                      <Glyph icon={a.emoji} />
+                      <AgentIcon emoji={a.emoji} color={a.color} />
                     </span>
                     <span>
                       <strong>{a.name}</strong>
@@ -305,7 +305,7 @@ export function CrewWizard({
               return (
                 <div key={id} className="member-row">
                   <span>
-                    {i + 1}. <Glyph icon={a.emoji} /> {a.name}
+                    {i + 1}. <AgentIcon emoji={a.emoji} color={a.color} /> {a.name}
                   </span>
                   <span>
                     <button type="button" className="icon-btn" aria-label={`Move ${a.name} up`} onClick={() => move(id, -1)}>

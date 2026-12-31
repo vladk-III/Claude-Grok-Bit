@@ -13,7 +13,11 @@ interface Storage {
 
 const GOOGLE_KEY = "crewbit:google-account";
 const MAIL_KEY = "crewbit:mail-account";
-const APPS_KEY = "crewbit:apps";
+const APPS_KEY = "crewbit:connected-apps";
+/** Shared with the apps agents build until version 1.0, so each could overwrite the other. */
+const OLD_APPS_KEY = "crewbit:apps";
+/** Where sign-ins and passwords are, for devices that can lock them away. */
+export const ACCOUNT_KEYS = [GOOGLE_KEY, MAIL_KEY, APPS_KEY];
 
 export interface AccountsState {
   google: GoogleAccount | null;
@@ -45,8 +49,8 @@ export function createAccounts(storage: Storage) {
     load(again = false): Promise<void> {
       if (again) loading = null;
       loading ??= (async () => {
-        const [google, mail, apps] = await Promise.all([GOOGLE_KEY, MAIL_KEY, APPS_KEY].map((k) => storage.getItem(k)));
-        state = { google: parse(google), mail: parse(mail), apps: parseApps(apps) };
+        const [google, mail, apps, old] = await Promise.all([GOOGLE_KEY, MAIL_KEY, APPS_KEY, OLD_APPS_KEY].map((k) => storage.getItem(k)));
+        state = { google: parse(google), mail: parse(mail), apps: parseApps(apps ?? old) };
         listeners.forEach((l) => l());
       })();
       return loading;

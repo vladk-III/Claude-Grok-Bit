@@ -100,7 +100,7 @@ export function AgentWizard({
                 onChangeText={(v) => set("name", v)}
               />
             </Field>
-            <IconPicker value={a.emoji} onChange={(v) => set("emoji", v)} />
+            <IconPicker value={a.emoji} color={a.color} onChange={(v) => set("emoji", v)} />
             <Field label="Colour">
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {AGENT_COLORS.map((c) => (

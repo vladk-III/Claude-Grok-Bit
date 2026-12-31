@@ -5,6 +5,7 @@
 // Every service here was picked because it answers browser requests (CORS):
 // Tavily, Serper, OpenAlex and Wikipedia. Brave doesn't, so it's offered only
 // where there's no browser in the way (the phone app and the server).
+import { hostOf, isLocalHost } from "./net";
 import type { ConnectorId, ToolContext, ToolHost } from "./connectors";
 import type { FetchLike } from "./engine/adapter";
 import { xSearch, type XInput, type XMeter } from "./xsearch";
@@ -312,7 +313,9 @@ async function webRead(
     // Fetch directly (private, no rate limit); fall back to Tavily for PDFs and script-built pages.
     try {
       const res = await deps.fetch(url, { headers: { "User-Agent": UA, Accept: "text/html,text/plain,*/*" } });
-      if (res.ok) {
+      // A public page may send the phone on to something on the home network.
+      const landed = (res as { url?: string }).url;
+      if (res.ok && !(landed && isLocalHost(hostOf(landed)))) {
         const raw = await res.text();
         if (!raw.startsWith("%PDF") && !raw.includes("\u0000")) {
           const page = /<html|<body|<head/i.test(raw.slice(0, 5000)) ? htmlToText(raw) : { title: "", text: raw };
@@ -337,15 +340,8 @@ export function checkReadable(raw: string, context: ToolContext | undefined, see
     throw new Error("That isn't a valid link.");
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Only http and https links can be read.");
-  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (
-    host === "localhost" ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal") ||
-    !host.includes(".") ||
-    /^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
-    host.includes(":")
-  ) {
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (isLocalHost(host) || host.includes(":")) {
     throw new Error("Links to private or local network addresses can't be read.");
   }
   const norm = normalizeUrl(u.href);

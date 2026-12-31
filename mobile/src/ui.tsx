@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View, useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import { FACE, Text, TextInput } from "./text";
 import Svg, { Path } from "react-native-svg";
-import { AGENT_EMOJIS, glyphName, glyphPath, ICONS, lookOf, soft, splitGlyph, type Colors, type IconName, type Look } from "@crewbit/shared";
+import { AGENT_EMOJIS, character, glyphName, glyphPath, ICONS, lookOf, soft, splitGlyph, type Colors, type IconName, type Look } from "@crewbit/shared";
 import { onLook, useLook } from "./look";
 
 export interface Theme extends Colors {
@@ -120,7 +120,7 @@ export function IconText({ icon, children, style, numberOfLines, fill }: { icon?
 }
 
 /** Choose an agent's icon. One it already has stays available, also when it isn't in the list. */
-export function IconPicker({ value, onChange }: { value: string; onChange: (icon: string) => void }) {
+export function IconPicker({ value, color, onChange }: { value: string; color: string; onChange: (icon: string) => void }) {
   const t = useTheme();
   return (
     <Field label="Icon">
@@ -134,7 +134,7 @@ export function IconPicker({ value, onChange }: { value: string; onChange: (icon
             accessibilityState={{ selected: value === e }}
             style={{ width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: value === e ? t.accentSoft : t.panel2 }}
           >
-            <Glyph icon={e} color={value === e ? t.accent : t.text} size={22} />
+            {t.look.characters ? <Character emoji={e} color={color} size={38} /> : <Glyph icon={e} color={value === e ? t.accent : t.text} size={22} />}
           </Pressable>
         ))}
       </Row>
@@ -152,12 +152,23 @@ export function IconButton({ name, label, onPress, color, size }: { name: IconNa
   );
 }
 
-/** The agent's icon on a soft tint of its colour. */
+/** An agent as a little character. */
+export function Character({ emoji, color, size }: { emoji: string; color: string; size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48" fill="none">
+      {character(emoji, color).map((s, i) => (
+        <Path key={i} d={s.d} fill={s.fill ?? "none"} stroke={s.stroke} strokeWidth={s.width} strokeLinecap="round" strokeLinejoin="round" />
+      ))}
+    </Svg>
+  );
+}
+
+/** The agent's icon, or its character, on a soft tint of its colour. */
 export function Avatar({ emoji, color, size = 36 }: { emoji: string; color: string; size?: number }) {
   const t = useTheme();
   return (
-    <View style={{ width: size, height: size, borderRadius: size * t.look.avatar, backgroundColor: /^#[0-9a-f]{6}$/i.test(color) ? `${color}38` : color, alignItems: "center", justifyContent: "center" }}>
-      <Glyph icon={emoji} color={t.text} size={size * 0.55} />
+    <View style={{ width: size, height: size, overflow: "hidden", borderRadius: size * t.look.avatar, backgroundColor: /^#[0-9a-f]{6}$/i.test(color) ? `${color}38` : color, alignItems: "center", justifyContent: t.look.characters ? "flex-end" : "center" }}>
+      {t.look.characters ? <Character emoji={emoji} color={color} size={size * 0.94} /> : <Glyph icon={emoji} color={t.text} size={size * 0.55} />}
     </View>
   );
 }

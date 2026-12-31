@@ -622,8 +622,8 @@ npm run dev:web         # http://localhost:5173
 
 You don't need a server. It's there if you want to keep API keys off your devices, or to reach a
 provider that blocks browsers. Put keys in `.env` (see `.env.example`), run `npm run dev:server`,
-and in the app choose **Settings → Where agents run → Through a Crewbit server**. Set
-`CREWBIT_ACCESS_TOKEN` whenever the server is reachable from the internet. `docker build -t crewbit .`
+and in the app choose **Settings → Where agents run → Through a Crewbit server**. Without
+`CREWBIT_ACCESS_TOKEN` only the computer it runs on can use it; set one to use it from your phone. `docker build -t crewbit .`
 packages the server together with the web app.
 
 ## Project layout

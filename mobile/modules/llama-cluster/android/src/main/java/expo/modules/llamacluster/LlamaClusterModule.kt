@@ -417,10 +417,12 @@ class LlamaClusterModule : Module() {
         Function("requestBatteryUnrestricted") {
             if (!isBatteryUnrestricted()) {
                 @Suppress("BatteryLife")
-                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                     .setData(Uri.parse("package:${context.packageName}"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(intent) }
+                // The version for Google Play may not ask itself: it opens the list, where the user picks Crewbit.
+                val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                val may = context.checkSelfPermission(android.Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                runCatching { context.startActivity((if (may) ask else list).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
         }
 

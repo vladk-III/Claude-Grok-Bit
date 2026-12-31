@@ -3,7 +3,7 @@ import { ScrollView, View } from "react-native";
 import { Text } from "../text";
 import { LOOKS, type Look } from "@crewbit/shared";
 import { chooseLook, tryLook, useChosenLook, useLook } from "../look";
-import { Button, Card, Press, themeOf, Title, useTheme } from "../ui";
+import { Button, Card, Character, Press, themeOf, Title, useTheme } from "../ui";
 
 /** A small piece of the app in that look. */
 function Sample({ look, on, wide }: { look: Look; on: boolean; wide?: boolean }) {
@@ -25,7 +25,11 @@ function Sample({ look, on, wide }: { look: Look; on: boolean; wide?: boolean })
         ...(kind === "stripe" && { borderLeftWidth: 3, borderLeftColor: state }),
       }}
     >
-      <View style={{ width: 20, height: 20, borderRadius: 20 * look.avatar, backgroundColor: state }} />
+      {look.characters ? (
+        <Character emoji={state === t.warn ? "🔎" : "💻"} color={state === t.warn ? "#f97316" : "#3b82f6"} size={28} />
+      ) : (
+        <View style={{ width: 20, height: 20, borderRadius: 20 * look.avatar, backgroundColor: state }} />
+      )}
       <View style={{ height: 6, width: w, borderRadius: 3, backgroundColor: t.muted }} />
     </View>
   );

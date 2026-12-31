@@ -1,0 +1,111 @@
+"""The version for Google Play: starts, opens every page, has no leftovers of the parts that
+aren't in it, and offers to report an answer. Its pictures are the ones for the store."""
+import base64
+import sys
+
+from phone import *
+
+NOW = int(time.time() * 1000)
+
+
+def picture(name):
+    """Full size, in pieces: a line of the log can only be so long."""
+    img = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB")
+    out = io.BytesIO()
+    img.resize((1080, img.height * 1080 // img.width), Image.LANCZOS).save(out, "JPEG", quality=88)
+    text = base64.b64encode(out.getvalue()).decode()
+    for i in range(0, len(text), 30000):
+        print(f"PIC {name} {i // 30000:03} {text[i:i + 30000]}", flush=True)
+
+
+def agent(id, name, emoji, color, tagline):
+    return {"id": id, "name": name, "emoji": emoji, "color": color, "tagline": tagline, "systemPrompt": "Be brief.", "provider": "local", "model": "small", "effort": "low", "webSearch": False}
+
+
+def chat(id, title, crew, ago, *messages, kind="job", seen=9):
+    at = NOW - ago * 60000
+    return {"id": id, "title": title, "crewId": crew, "kind": kind, "createdAt": at, "updatedAt": at, "seen": seen,
+            "messages": [{"id": f"{id}{i}", "createdAt": at + i * 1000, **m} for i, m in enumerate(messages)]}
+
+
+def says(who, name, text, **more):
+    return {"role": "agent", "agentId": who, "agentName": name, "text": text, **more}
+
+
+PLAN = """Here's a week that keeps your evenings free:
+
+- **Monday:** book the dentist, 10 minutes
+- **Tuesday:** draft the budget while it's quiet, 9 to 11
+- **Wednesday:** groceries on the way home
+- **Thursday:** finish the budget and send it
+- **Friday:** nothing planned. Keep it that way.
+
+The budget is the only thing with a deadline, so it gets your two best mornings."""
+
+install(sys.argv[1])
+clean_home()
+close_app()
+save({
+    "crewbit:look": "pals",
+    "crewbit:v1": {
+        "agents": [
+            agent("side", "Sidekick", "✍️", "#38bdf8", "Your calendar, tasks and mail"),
+            agent("res", "Researcher", "🔎", "#f97316", "Finds sources and current facts"),
+            agent("chef", "Chef", "🍽️", "#ef4444", "Meals from what's in the fridge"),
+            agent("home", "Homebody", "🏠", "#eab308", "Repairs, chores and bills"),
+            agent("coach", "Coach", "🏋️", "#10b981", "A plan you can keep up with"),
+            agent("tutor", "Tutor", "🎓", "#8b5cf6", "Explains it until it clicks"),
+        ],
+        "crews": [{"id": c, "name": n, "agentIds": [c], "mode": "relay", "rounds": 1, "solo": True} for c, n in (("side", "Sidekick"), ("res", "Researcher"), ("chef", "Chef"), ("home", "Homebody"))],
+        "providers": [], "activeId": None, "runMode": "direct", "routines": [],
+        "conversations": [
+            chat("a", "Plan my week around what's due", "side", 4, {"role": "user", "text": "Plan my week around what's due"}, says("side", "Sidekick", PLAN)),
+            chat("b", "Dinners for four days, no shopping", "chef", 40, {"role": "user", "text": "Dinners for four days, no shopping"}, says("chef", "Chef", "Is anyone coming over this week, or is it just the two of you?", asks=True)),
+            chat("c", "Compare three heat pumps", "res", 90, {"role": "user", "text": "Compare three heat pumps"}, says("res", "Researcher", "The middle one costs a little more and saves the most over ten years."), seen=1),
+            chat("d", "Why does the boiler lose pressure?", "home", 200, {"role": "user", "text": "Why does the boiler lose pressure?"}, says("home", "Homebody", "Usually a slow leak or a tired expansion vessel. Check the valve first."), seen=1),
+        ],
+    },
+})
+launch()
+wait_for("the board", lambda: find(text="Plan my week around what's due"), 90)
+time.sleep(3)
+picture("work")
+tap(find(text="Plan my week around what's due"))
+flag = wait_for("a way to report the answer", lambda: find(text="Report this answer"), 30)
+time.sleep(1)
+picture("chat")
+tap(flag)
+tap(wait_for("the reasons", lambda: find(text="Dangerous or harmful"), 20))
+wait_for("what would be sent", lambda: find(text="This is all that is sent, to the people who make Crewbit:"), 20)
+screenshot("report")
+tap(find(text="Cancel"))
+time.sleep(1)
+shell("input keyevent 4")
+time.sleep(1)
+tap(wait_for("Team", lambda: find(text="Team"), 20))
+wait_for("the agents", lambda: find(text="Homebody"), 20)
+time.sleep(1)
+picture("team")
+tap(find(text="Today"))
+time.sleep(3)
+picture("today")
+assert not find(text="Get birthdays from my contacts"), "offers contacts, which this version can't read"
+tap(find(text="Settings"))
+wait_for("Settings", lambda: find(text="Local AI"), 20)
+time.sleep(1)
+picture("settings")
+tap(find(text="Local AI"))
+time.sleep(4)
+picture("local")
+shell("input keyevent 4")
+wait_for("back in Settings", lambda: find(text="Local AI"), 20)
+assert scroll_to("Privacy", tries=25), "no word on privacy in Settings"
+screenshot("privacy")
+
+info = shell(f"dumpsys package {PKG}")
+asked = set(re.findall(r"android\.permission\.(\w+)", info[info.index("requested permissions:"):info.index("install permissions:")]))
+bad = asked & {"READ_SMS", "READ_CONTACTS", "USE_EXACT_ALARM", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "SYSTEM_ALERT_WINDOW", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"}
+assert not bad, f"asks for {bad}"
+crashes = shell("logcat -d -b crash")
+assert PKG not in crashes, crashes[-3000:]
+print("OK: every page opens, nothing crashed, permissions as planned")

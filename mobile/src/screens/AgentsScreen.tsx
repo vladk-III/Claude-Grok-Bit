@@ -142,7 +142,7 @@ function AgentEditor({
       <Field label="Name">
         <Input value={a.name} onChangeText={(v) => set("name", v)} maxLength={60} />
       </Field>
-      <IconPicker value={a.emoji} onChange={(v) => set("emoji", v)} />
+      <IconPicker value={a.emoji} color={a.color} onChange={(v) => set("emoji", v)} />
       <Field label="Colour">
         <Row>
           {COLORS.map((c) => (

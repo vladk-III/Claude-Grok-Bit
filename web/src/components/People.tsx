@@ -2,14 +2,14 @@
 import { useEffect, useRef } from "react";
 import { crewStanding, standing, standingText, type Agent, type Contact, type JobState, type Standing } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
-import { Glyph, Icon, tint } from "./Icon";
+import { AgentIcon, Icon, tint } from "./Icon";
 
 export const stateColor = (s: JobState, fresh = false) => (s === "needs" ? "var(--warn)" : s === "working" ? "var(--accent)" : s === "done" && fresh ? "var(--ok)" : "var(--border)");
 
 export function AgentFace({ agent, size = 40 }: { agent: Agent; size?: number }) {
   return (
     <span className="avatar" style={{ ...tint(agent.color), width: size, height: size, fontSize: size * 0.5 }}>
-      <Glyph icon={agent.emoji} />
+      <AgentIcon emoji={agent.emoji} color={agent.color} />
     </span>
   );
 }

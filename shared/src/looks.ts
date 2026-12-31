@@ -31,6 +31,8 @@ export interface Look {
   cards: "line" | "fill" | "stripe" | "rule";
   /** A bundled typeface for everything; without one, the device's own. */
   font?: "hanken";
+  /** Agents are little characters instead of line icons. */
+  characters?: boolean;
   /** Headings. */
   head: { family: "sans" | "serif" | "mono"; weight: "400" | "500" | "600" | "700" | "800"; spacing: number };
 }
@@ -96,6 +98,20 @@ export const LOOKS: Look[] = [
     avatar: 0.5,
     cards: "fill",
     head: { family: "sans", weight: "400", spacing: -0.3 },
+  },
+  {
+    id: "pals",
+    name: "Pals",
+    line: "Every agent is a little character. Warm colours and round shapes.",
+    dark: { bg: "#17161f", panel: "#232230", panel2: "#312f40", border: "#434055", text: "#fbf6ee", muted: "#b9b2c4", accent: "#ff9d80", accentFill: "#ff8a68", onAccent: "#2b0d04", ok: "#7fe0b0", warn: "#ffd166", danger: "#ff8589" },
+    light: { bg: "#fff9f0", panel: "#ffffff", panel2: "#fbeedd", border: "#eedcc4", text: "#2b2118", muted: "#6b5c4c", accent: "#b03c1b", accentFill: "#ff8462", onAccent: "#2b0d04", ok: "#1a6e45", warn: "#845000", danger: "#bb2323" },
+    card: 22,
+    button: 20,
+    avatar: 0.36,
+    cards: "fill",
+    characters: true,
+    font: "hanken",
+    head: { family: "sans", weight: "800", spacing: -0.6 },
   },
 ];
 export const LOOK_KEY = "crewbit:look";

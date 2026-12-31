@@ -1,10 +1,12 @@
 // Keeps this phone in step with the user's computer and other devices.
 import * as FS from "expo-file-system/legacy";
 import { getRandomBytes } from "expo-crypto";
-import { DeviceSync, appSource, type FetchLike } from "@crewbit/shared";
+import { DeviceSync, appSource, sealedStorage, type FetchLike } from "@crewbit/shared";
 import type { KeyValueStorage } from "@crewbit/shared/react";
 import { llama } from "../modules/llama-cluster";
+import { Platform } from "react-native";
 import { appStore } from "./appStore";
+import { storageKey } from "./runtime";
 
 const dir = `${FS.documentDirectory}sync/`;
 const fileOf = (key: string) => `${dir}${encodeURIComponent(key).replace(/%/g, "_")}.json`;
@@ -28,7 +30,8 @@ const files: KeyValueStorage = {
 export const SYNC_ROOM = 1_200_000;
 
 export const deviceSync = new DeviceSync({
-  storage: files,
+  // The code that opens the synced data is locked away like the other keys.
+  storage: Platform.OS === "web" ? files : sealedStorage(files, ["crewbit:sync"], storageKey, getRandomBytes),
   fetch: ((url, init) => fetch(url, init)) as FetchLike,
   random: getRandomBytes,
   find: async (id) => (await llama?.discover(4000))?.find((p) => p.id === id)?.host ?? null,

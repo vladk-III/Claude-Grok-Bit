@@ -1,4 +1,5 @@
-import { AGENT_EMOJIS, glyphName, glyphPath, ICONS, splitGlyph, type IconName } from "@crewbit/shared";
+import { useLook } from "../look";
+import { AGENT_EMOJIS, character, glyphName, glyphPath, ICONS, splitGlyph, type IconName } from "@crewbit/shared";
 
 export function Icon({ name, size = 20, fill }: { name: IconName; size?: number; fill?: boolean }) {
   return (
@@ -19,6 +20,21 @@ export function Glyph({ icon }: { icon: string }) {
   );
 }
 
+export function Character({ emoji, color }: { emoji: string; color: string }) {
+  return (
+    <svg className="character" viewBox="0 0 48 48" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {character(emoji, color).map((s, i) => (
+        <path key={i} className={s.eye ? "eye" : undefined} d={s.d} fill={s.fill} stroke={s.stroke} strokeWidth={s.width} />
+      ))}
+    </svg>
+  );
+}
+
+/** An agent's little character, in looks that have them; its line icon in the others. */
+export function AgentIcon({ emoji, color }: { emoji: string; color: string }) {
+  return useLook().characters ? <Character emoji={emoji} color={color} /> : <Glyph icon={emoji} />;
+}
+
 /** A label like "📁 Files", with its emoji drawn as a line icon. */
 export function Label({ text }: { text: string }) {
   const { icon, text: rest } = splitGlyph(text);
@@ -35,14 +51,14 @@ export function Label({ text }: { text: string }) {
 export const tint = (color: string) => ({ background: `color-mix(in srgb, ${color} 22%, var(--panel))` });
 
 /** Choose an agent's icon. One it already has stays available, also when it isn't in the list. */
-export function IconPicker({ value, onChange }: { value: string; onChange: (icon: string) => void }) {
+export function IconPicker({ value, color, onChange }: { value: string; color: string; onChange: (icon: string) => void }) {
   return (
     <div className="field">
       Icon
       <div className="swatches">
         {(AGENT_EMOJIS.includes(value) ? AGENT_EMOJIS : [value, ...AGENT_EMOJIS]).map((e) => (
           <button type="button" key={e} className={`swatch emoji ${value === e ? "selected" : ""}`} onClick={() => onChange(e)} aria-label={`Icon ${glyphName(e)}`} aria-pressed={value === e}>
-            <Glyph icon={e} />
+            <AgentIcon emoji={e} color={color} />
           </button>
         ))}
       </div>

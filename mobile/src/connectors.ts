@@ -1,6 +1,5 @@
 // The Android/iOS app's connectors: files the user adds, the phone's own calendars,
 // connected accounts (email, Google, other apps), and on Android texts and chat apps.
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Calendar from "expo-calendar";
 import { addEvent, calendarGranted, endOf, eventsIn, startOf } from "./dayEvents";
 import * as Crypto from "expo-crypto";
@@ -32,6 +31,7 @@ import { chatMessages } from "../modules/chat-messages";
 import { nativeGoogle } from "../modules/google-sign-in";
 import { readContacts, searchTexts, smsAvailable } from "../modules/sms-reader";
 import { mailConnect } from "../modules/tls-socket";
+import { storage } from "./runtime";
 
 export interface StoredFile {
   name: string;
@@ -217,7 +217,7 @@ async function messagesTool(input: { person?: string; query?: string; app?: stri
 
 // ---- accounts: email, Google, other apps -----------------------------------------
 
-export const accounts = createAccounts(AsyncStorage);
+export const accounts = createAccounts(storage);
 export { chatMessages, mailConnect };
 const appFetch = ((url, init) => expoFetch(url, init)) as FetchLike;
 
@@ -270,7 +270,7 @@ let researchConfig: ResearchConfig = parseResearchConfig(null);
 let researchLoaded: Promise<ResearchConfig> | null = null;
 
 export function loadResearchConfig(): Promise<ResearchConfig> {
-  researchLoaded ??= AsyncStorage.getItem(RESEARCH_CONFIG_KEY)
+  researchLoaded ??= Promise.resolve(storage.getItem(RESEARCH_CONFIG_KEY))
     .then((raw) => (researchConfig = parseResearchConfig(raw)))
     .catch(() => researchConfig);
   return researchLoaded;
@@ -279,7 +279,7 @@ export function loadResearchConfig(): Promise<ResearchConfig> {
 export async function saveResearchConfig(cfg: ResearchConfig): Promise<void> {
   researchConfig = cfg;
   researchLoaded = Promise.resolve(cfg);
-  await AsyncStorage.setItem(RESEARCH_CONFIG_KEY, JSON.stringify(cfg));
+  await storage.setItem(RESEARCH_CONFIG_KEY, JSON.stringify(cfg));
 }
 
 const nativeResearch = createResearchTools({
@@ -287,7 +287,7 @@ const nativeResearch = createResearchTools({
   config: loadResearchConfig,
   // The app's web preview runs in a browser, with the browser's limits.
   native: Platform.OS !== "web",
-  xMeter: { get: () => AsyncStorage.getItem(X_KEY), set: (v) => AsyncStorage.setItem(X_KEY, v) },
+  xMeter: { get: () => storage.getItem(X_KEY), set: (v) => storage.setItem(X_KEY, v) },
 });
 
 export function createNativeToolHost(state: NativeConnectorState): ToolHost {

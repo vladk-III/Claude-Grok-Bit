@@ -139,9 +139,15 @@ if (existsSync(webDist)) {
   app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(webDist, "index.html")));
 }
 
-app.listen(PORT, () => {
+// Without an access token only this computer may use the server, unless HOST says otherwise.
+const HOST = process.env.HOST || (ACCESS_TOKEN ? "0.0.0.0" : "127.0.0.1");
+app.listen(PORT, HOST, () => {
   if (!ACCESS_TOKEN) {
-    console.warn("Note: CREWBIT_ACCESS_TOKEN is not set - anyone who can reach this server can use it.");
+    console.warn(
+      HOST === "127.0.0.1"
+        ? "Only this computer can use the server. To use it from other devices, set CREWBIT_ACCESS_TOKEN."
+        : "Warning: CREWBIT_ACCESS_TOKEN is not set - anyone who can reach this server can use it, and the keys it holds.",
+    );
   }
   console.log(`Crewbit server listening on http://localhost:${PORT}`);
 });

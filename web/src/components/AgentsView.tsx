@@ -145,7 +145,7 @@ function AgentEditor({
           <input type="color" value={a.color} onChange={(e) => set("color", e.target.value)} />
         </label>
       </div>
-      <IconPicker value={a.emoji} onChange={(v) => set("emoji", v)} />
+      <IconPicker value={a.emoji} color={a.color} onChange={(v) => set("emoji", v)} />
       <label className="field">
         Tagline
         <input

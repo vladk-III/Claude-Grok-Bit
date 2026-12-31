@@ -1,0 +1,41 @@
+--- a/llama.cpp/ggml/src/ggml-rpc/transport.cpp
++++ b/llama.cpp/ggml/src/ggml-rpc/transport.cpp
+@@ -697,6 +697,14 @@
+     return ret == 0;
+ }
+ 
++// Crewbit: these messages have no password, so a helper only listens to the
++// home network and to private ones (Wi-Fi Direct, Tailscale), never the internet.
++static bool is_private(const sockaddr_in & peer) {
++    const uint32_t ip = ntohl(peer.sin_addr.s_addr);
++    const auto in = [ip](uint32_t net, int bits) { return (ip >> (32 - bits)) == (net >> (32 - bits)); };
++    return in(0x7f000000, 8) || in(0x0a000000, 8) || in(0xac100000, 12) || in(0xc0a80000, 16) || in(0xa9fe0000, 16) || in(0x64400000, 10);
++}
++
+ socket_ptr socket_t::accept() {
+ #ifndef _WIN32
+     // PrivateLM patch: log the client's address so the app can show which
+@@ -717,7 +725,7 @@
+         inet_ntop(AF_INET, &peer.sin_addr, ip, sizeof(ip));
+         {
+             std::lock_guard<std::mutex> lock(g_server_mu);
+-            if (!g_server_allow.empty() && g_server_allow != ip) {
++            if (!is_private(peer) || (!g_server_allow.empty() && g_server_allow != ip)) {
+                 GGML_LOG_INFO("RPC client refused: %s\n", ip);
+                 close(client_socket_fd);
+                 // An empty connection: the caller sees it closed straight away.
+@@ -734,7 +742,13 @@
+         GGML_LOG_INFO("RPC client connected: %s\n", ip);
+     }
+ #else
+-    auto client_socket_fd = ::accept(pimpl->fd, NULL, NULL);
++    sockaddr_in peer = {};
++    int peer_len = sizeof(peer);
++    auto client_socket_fd = ::accept(pimpl->fd, (sockaddr *)&peer, &peer_len);
++    if (is_valid_fd(client_socket_fd) && !is_private(peer)) {
++        closesocket(client_socket_fd);
++        return socket_ptr(new socket_t(std::make_unique<impl>(INVALID_SOCKET)));
++    }
+ #endif
+     if (!is_valid_fd(client_socket_fd)) {
+         return nullptr;

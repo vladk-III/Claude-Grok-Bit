@@ -25,7 +25,7 @@ import {
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedModels } from "../local/runtime";
 import { Wizard } from "./Wizard";
-import { tint, Glyph, IconPicker } from "./Icon";
+import { AgentIcon, tint, Glyph, IconPicker } from "./Icon";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -94,7 +94,7 @@ export function AgentWizard({
                 onClick={() => pickRole(r.id)}
               >
                 <span className="avatar" style={tint(r.color)}>
-                  <Glyph icon={r.emoji} />
+                  <AgentIcon emoji={r.emoji} color={r.color} />
                 </span>
                 <span>
                   <strong>{r.name}</strong>
@@ -128,7 +128,7 @@ export function AgentWizard({
                 onChange={(e) => set("name", e.target.value)}
               />
             </label>
-            <IconPicker value={a.emoji} onChange={(v) => set("emoji", v)} />
+            <IconPicker value={a.emoji} color={a.color} onChange={(v) => set("emoji", v)} />
             <div className="field">
               Colour
               <div className="swatches">
@@ -277,7 +277,7 @@ export function AgentWizard({
           <>
             <div className="review-card">
               <span className="avatar lg" style={tint(a.color)}>
-                {a.emoji}
+                <AgentIcon emoji={a.emoji} color={a.color} />
               </span>
               <div>
                 <div className="card-title">{a.name}</div>
@@ -389,7 +389,7 @@ export function AgentCreated({
   return (
     <div className="page wizard done-panel">
       <span className="avatar xl" style={tint(agent.color)}>
-        <Glyph icon={agent.emoji} />
+        <AgentIcon emoji={agent.emoji} color={agent.color} />
       </span>
       <h2>{agent.name} is ready</h2>
       <p className="muted">What next?</p>

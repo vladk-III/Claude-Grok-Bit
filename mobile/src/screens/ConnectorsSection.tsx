@@ -1,5 +1,6 @@
 // Settings → Connectors: connect messages, email, calendar, files, Google and other
 // apps, and pick which agents may use each.
+import { FOR_PLAY } from "../store";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useState, type ReactNode } from "react";
 import { Linking, Platform, Pressable, View } from "react-native";
@@ -143,6 +144,7 @@ function Texts({ app, connectors }: Props) {
     setStatus(ok ? "" : "Text messages weren't allowed. You can change that in the phone's Settings → Apps → Crewbit → Permissions.");
     await connectors.refresh();
   };
+  if (FOR_PLAY) return null; // Google Play keeps texts for messaging apps.
   return (
     <Block title="Text messages">
       {!textsSupported ? (

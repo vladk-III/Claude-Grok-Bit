@@ -23,6 +23,14 @@ h1, h2, h3, .title { font-family: var(--head-font); font-weight: var(--head-weig
 /* A line icon in running text, as tall as the letters around it. */
 .glyph { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -0.24em; flex-shrink: 0; }
 .avatar .glyph { width: 1.1em; height: 1.1em; vertical-align: 0; }
+.character { display: inline-block; width: 1.7em; height: 1.7em; vertical-align: -0.5em; flex-shrink: 0; }
+.avatar .character { width: 96%; height: 96%; align-self: end; }
+.avatar:has(.character) { overflow: hidden; }
+.look-sample .character { width: 30px; height: 30px; }
+@media (prefers-reduced-motion: no-preference) {
+  .character .eye { transform-box: fill-box; transform-origin: center; animation: blink 6s infinite; }
+}
+@keyframes blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(0.1); } }
 .pick-icon .glyph, .app-icon .glyph { display: block; width: 1em; height: 1em; }
 .uses { display: flex; gap: 8px; margin-top: 6px; font-size: 0.9rem; }
 .who-does { margin-right: 6px; white-space: nowrap; }

@@ -145,6 +145,10 @@ export function FindHelpers({ c: { busy, found, findOnWifi, addWorker, setStatus
         Computers can help too: run the free Crewbit Helper on a Windows PC, Mac or Linux machine on the same Wi-Fi
         (download it from the Crewbit website, under Get the app). It shows up here.
       </Note>
+      <Note>
+        Only share on a Wi-Fi you trust, like the one at home: devices don't ask each other for a password, and what
+        they send isn't encrypted.
+      </Note>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1 }}>
           <Input value={manual} onChangeText={setManual} placeholder="192.168.1.20:50052" autoCapitalize="none" keyboardType="numbers-and-punctuation" />

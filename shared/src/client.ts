@@ -1,4 +1,5 @@
 // Talking to an optional Crewbit server, and folding run events into messages.
+import { keyInTheOpen } from "./net";
 import type { FetchLike } from "./engine/adapter";
 import { sseData } from "./engine/sse";
 import type { ChatMessage, RunEvent, RunRequest, ServerInfo } from "./types";
@@ -20,6 +21,8 @@ function url(server: ServerSettings, path: string): string {
 }
 
 export async function fetchServerInfo(fetchImpl: FetchLike, server: ServerSettings): Promise<ServerInfo> {
+  const open = server.token && keyInTheOpen(server.url);
+  if (open) throw new Error(open);
   const res = await fetchImpl(url(server, "/api/info"), { headers: headers(server) });
   if (!res.ok) throw new Error(`Server responded ${res.status}`);
   return (await res.json()) as ServerInfo;
@@ -33,6 +36,9 @@ export async function runOnServer(
   onEvent: (event: RunEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  // The request holds the user's AI keys.
+  const open = keyInTheOpen(server.url);
+  if (open) throw new Error(open);
   const res = await fetchImpl(url(server, "/api/run"), {
     method: "POST",
     headers: headers(server),

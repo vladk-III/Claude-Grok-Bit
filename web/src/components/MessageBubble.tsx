@@ -5,7 +5,7 @@ import { COMPLAINTS, outlineOf, standing, type Agent, type ChatMessage, type Min
 import type { CrewbitState } from "@crewbit/shared/react";
 import { DraftCard } from "./DayDraft";
 import { AddedRows } from "./Today";
-import { Icon, tint, Glyph } from "./Icon";
+import { AgentIcon, Icon, tint, Glyph } from "./Icon";
 import { PictureView } from "./Pictures";
 
 export function MessageBubble({
@@ -60,7 +60,7 @@ export function MessageBubble({
   return (
     <div className="msg agent">
       <div className="avatar" style={tint(color)}>
-        <Glyph icon={agent?.emoji ?? "🤖"} />
+        <AgentIcon emoji={agent?.emoji ?? "🤖"} color={color} />
       </div>
       <div className="msg-body">
         <div className="msg-name">
@@ -91,7 +91,11 @@ export function MessageBubble({
           <div className="markdown">
             <Markdown
               remarkPlugins={[remarkGfm]}
-              components={{ a: (props) => <a {...props} target="_blank" rel="noreferrer" /> }}
+              components={{
+                a: (props) => <a {...props} target="_blank" rel="noreferrer" />,
+                // Never loaded by itself: a page an agent read could use a picture's address to carry the chat away.
+                img: ({ src, alt }) => (typeof src === "string" && src ? <a href={src} target="_blank" rel="noreferrer">{alt || "Picture"}</a> : null),
+              }}
             >
               {message.text}
             </Markdown>

@@ -1,6 +1,7 @@
 // "Other apps": services that offer their tools over the Model Context Protocol
 // (MCP). One connection to a service like Composio or Zapier brings Gmail, Outlook,
 // Slack, Notion and many more, each connected there with a normal sign-in.
+import { keyInTheOpen } from "./net";
 import { z } from "zod";
 import type { Approval, ToolSpec } from "./connectors";
 import type { FetchLike } from "./engine/adapter";
@@ -111,6 +112,8 @@ interface RpcReply {
 
 /** One short session with a service: say hello, then ask one thing. */
 async function session<T>(fetchImpl: FetchLike, url: string, auth: Record<string, string>, work: (ask: (method: string, params?: unknown) => Promise<unknown>) => Promise<T>): Promise<T> {
+  const open = Object.keys(auth).length > 0 && keyInTheOpen(url);
+  if (open) throw new Error(open);
   let id = 0;
   let sessionId: string | undefined;
   const post = async (method: string, params: unknown, notify = false) => {

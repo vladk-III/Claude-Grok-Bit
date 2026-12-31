@@ -11,6 +11,8 @@ import { DraftCard } from "./DayDraft";
 import { AddedRows } from "./Today";
 import { Markdown } from "../Markdown";
 import type { Nav } from "../nav";
+import { CAN_REPORT } from "../store";
+import { ReportAnswer } from "./ReportAnswer";
 import { newPictures, pendingPictures } from "../pictures";
 import { VoiceAsk } from "../components/VoiceAsk";
 import { useVoice } from "../voice";
@@ -565,6 +567,7 @@ function Rate({ t, app, chatId, message, agent, onWeak }: { t: Theme; app: Crewb
   const why = agent.record?.find((v) => v.msg === message.id)?.why;
   const bad = message.rating === "bad";
   const weak = bad && standing(agent).level === "weak";
+  const [reporting, setReporting] = useState(false);
   const thumb = (good: boolean) => {
     const on = message.rating === (good ? "good" : "bad");
     return (
@@ -582,7 +585,9 @@ function Rate({ t, app, chatId, message, agent, onWeak }: { t: Theme; app: Crewb
       <View style={{ flexDirection: "row", marginLeft: -12 }}>
         {thumb(true)}
         {thumb(false)}
+        {CAN_REPORT && <IconButton name="flag" label="Report this answer" color={t.muted} size={18} onPress={() => setReporting(true)} />}
       </View>
+      {reporting && <ReportAnswer message={message} onClose={() => setReporting(false)} onSent={() => app.rate(chatId, message.id, false)} />}
       {bad && (
         <Row>
           {COMPLAINTS.map((c) => (

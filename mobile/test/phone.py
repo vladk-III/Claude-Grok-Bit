@@ -2,6 +2,7 @@
 import base64
 import io
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -12,7 +13,7 @@ import xml.etree.ElementTree as ET
 
 from PIL import Image
 
-PKG = "com.crewbit.app"
+PKG = os.environ.get("CREWBIT_PACKAGE") or "com.crewbit.app"
 DB = f"/data/data/{PKG}/databases/RKStorage"
 
 

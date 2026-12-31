@@ -1,5 +1,6 @@
 // App state shared by the web and mobile apps: agents, crews, providers,
 // conversations, persistence, GitHub sync and running crews.
+import { joinKeys, KEYS_KEY, splitKeys } from "./secrets";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { applyRunEvent, runOnServer, type ServerSettings } from "./client";
 import { AHEAD } from "./agenda";
@@ -161,10 +162,28 @@ const initialState = (runMode: RunMode = "direct", serverUrl = ""): PersistedSta
   memoryPrefs: { ask: "often", skipped: [], sinceReview: 0 },
 });
 
+/** Everything saved, with the user's keys put back in their places. */
+async function readState(storage: KeyValueStorage): Promise<((base: PersistedState) => PersistedState) | null> {
+  const raw = await storage.getItem(STORAGE_KEY);
+  const keys = await storage.getItem(KEYS_KEY);
+  return raw ? (base) => joinKeys(load(raw, base), keys) : null;
+}
+
+/** Keys first: chats without their keys could be saved, but not the other way round. */
+async function saveState(storage: KeyValueStorage, state: PersistedState) {
+  const { open, keys } = splitKeys(state);
+  try {
+    if ((await storage.getItem(KEYS_KEY)) !== keys) await storage.setItem(KEYS_KEY, keys);
+  } catch {
+    // No safe place for them right now; losing them, or the chats, would be worse.
+    return storage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+  await storage.setItem(STORAGE_KEY, JSON.stringify(open));
+}
+
 /** The saved state, for work done without the app's screens; null if there is none. */
 export async function readSavedState(storage: KeyValueStorage): Promise<PersistedState | null> {
-  const raw = await storage.getItem(STORAGE_KEY);
-  return raw ? load(raw, initialState()) : null;
+  return (await readState(storage))?.(initialState()) ?? null;
 }
 
 /** Whether these agents may be told what the user had remembered. */
@@ -256,12 +275,12 @@ export function useCrewbit(options: {
     let cancelled = false;
     void (async () => {
       try {
-        const raw = await storage.getItem(STORAGE_KEY);
-        if (raw && !cancelled) {
-          setState((s) => load(raw, s));
+        const saved = await readState(storage);
+        if (saved && !cancelled) {
+          setState(saved);
           // Pictures whose chat is gone, or that were never sent.
           if (pictureStore) {
-            const chats = [...load(raw, initialState()).conversations, ...(await readInbox(storage))];
+            const chats = [...saved(initialState()).conversations, ...(await readInbox(storage))];
             const used = new Set(chats.flatMap(pictureIds));
             const old = (await pictureStore.ids()).filter((id) => !used.has(id) && !attachedRef.current.some((p) => p.id === id));
             if (old.length > 0) await pictureStore.remove(old);
@@ -288,7 +307,7 @@ export function useCrewbit(options: {
       const received = receivedRef.current.filter((id) => state.conversations.some((c) => c.id === id));
       storedRef.current = storedRef.current.filter((w) => !waiting.includes(w));
       try {
-        await storage.setItem(STORAGE_KEY, JSON.stringify(state));
+        await saveState(storage, state);
         waiting.forEach((w) => w.done());
         if (received.length > 0) {
           await removeFromInbox(storage, received);
@@ -711,7 +730,7 @@ export function useCrewbit(options: {
           if (mountedRef.current) {
             const now = stateRef.current;
             const conversations = now.conversations.map((c) => (c.id === convId ? { ...c, messages, updatedAt } : c));
-            await storage.setItem(STORAGE_KEY, JSON.stringify({ ...now, conversations }));
+            await saveState(storage, { ...now, conversations });
           } else {
             // The app was swiped away meanwhile: leave the chat for when it's opened again.
             await addToInbox(storage, { ...conv, title, messages, updatedAt, seen: history.length, waiting: undefined });
