@@ -71,21 +71,21 @@ def pull_db():
     return f"{folder}/RKStorage"
 
 
-def saved(key):
+def saved(key, raw=False):
     try:
         with sqlite3.connect(pull_db()) as db:
             row = db.execute("select value from catalystLocalStorage where key=?", (key,)).fetchone()
-            return json.loads(row[0]) if row else None
+            return (row[0] if raw else json.loads(row[0])) if row else None
     except sqlite3.Error:
         return None  # caught mid-write; asked again
 
 
-def save(values):
+def save(values, raw=False):
     path = pull_db()
     db = sqlite3.connect(path)
     db.execute("pragma journal_mode=delete")
     for key, value in values.items():
-        db.execute("insert or replace into catalystLocalStorage values (?, ?)", (key, json.dumps(value)))
+        db.execute("insert or replace into catalystLocalStorage values (?, ?)", (key, value if raw else json.dumps(value)))
     db.commit()
     db.close()
     owner = shell(f"stat -c %u:%g {DB}").strip()

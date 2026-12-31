@@ -198,7 +198,9 @@ function Main() {
 
   const look = useChosenLook();
 
-  if (!app.loaded || look === undefined) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
+  if (!app.loaded || look === undefined) {
+    return <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: "center", padding: 32 }}>{app.error ? <Text style={{ color: t.text, textAlign: "center" }}>{app.error}</Text> : null}</View>;
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>

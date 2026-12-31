@@ -26,8 +26,8 @@ const files: KeyValueStorage = {
   removeItem: (key) => FS.deleteAsync(fileOf(key), { idempotent: true }),
 };
 
-/** Android's storage can't read back a list of chats much larger than this. */
-export const SYNC_ROOM = 1_200_000;
+/** Chats from other devices, in characters: all of them are in memory while the app is open. */
+export const SYNC_ROOM = 4_000_000;
 
 export const deviceSync = new DeviceSync({
   // The code that opens the synced data is locked away like the other keys.

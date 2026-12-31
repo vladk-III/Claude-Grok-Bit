@@ -52,7 +52,10 @@ export function createAccounts(storage: Storage) {
         const [google, mail, apps, old] = await Promise.all([GOOGLE_KEY, MAIL_KEY, APPS_KEY, OLD_APPS_KEY].map((k) => storage.getItem(k)));
         state = { google: parse(google), mail: parse(mail), apps: parseApps(apps ?? old) };
         listeners.forEach((l) => l());
-      })();
+      })().catch((err) => {
+        loading = null; // tried again next time
+        throw err;
+      });
       return loading;
     },
     subscribe(fn: () => void): () => void {

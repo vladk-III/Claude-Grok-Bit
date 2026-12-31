@@ -12,6 +12,7 @@
 // Sync is change-detected with git blob SHAs: `shas` remembers the SHA of each
 // file as last seen on GitHub, and a local file is pushed only if its content
 // hashes differently.
+import { hostOf } from "./net";
 import type { FetchLike } from "./engine/adapter";
 import { normalizeAgent } from "./presets";
 import type { Agent, Conversation, Crew, Memory, Provider } from "./types";
@@ -182,9 +183,10 @@ export async function pull(store: GitHubStore, local: SyncData): Promise<SyncDat
   if (crews && crews.sha !== store.shas["crews.json"]) next.crews = crews.data.crews;
   const providers = await store.read<{ providers: Omit<Provider, "apiKey">[] }>("providers.json");
   if (providers && providers.sha !== store.shas["providers.json"]) {
-    // Keys never leave the device; keep the local key for each provider.
-    const keys = new Map(local.providers.map((p) => [p.id, p.apiKey]));
-    next.providers = providers.data.providers.map((p) => ({ ...p, apiKey: keys.get(p.id) ?? "" }));
+    // Keys never leave the device; keep the local key for each provider, unless the file now sends it somewhere else.
+    const mine = new Map(local.providers.map((p) => [p.id, p]));
+    const keyFor = (p: Omit<Provider, "apiKey">) => (hostOf(mine.get(p.id)?.baseUrl ?? "") === hostOf(p.baseUrl) ? (mine.get(p.id)?.apiKey ?? "") : "");
+    next.providers = providers.data.providers.map((p) => ({ ...p, apiKey: keyFor(p) }));
   }
   const memory = await store.read<{ memories: Memory[] }>(OLD_MEMORY_FILE);
   if (memory && memory.sha !== store.shas[OLD_MEMORY_FILE]) {
@@ -229,6 +231,26 @@ export async function pull(store: GitHubStore, local: SyncData): Promise<SyncDat
 
   next.conversations = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   return next;
+}
+
+/** What was pulled, with what the user changed here in the meantime: added, edited or deleted. */
+export function keepLocalChanges(before: SyncData, now: SyncData, pulled: SyncData): SyncData {
+  const keep = <T extends { id: string }>(was: T[], is: T[], got: T[]): T[] => {
+    if (was === is) return got;
+    const old = new Map(was.map((x) => [x.id, x]));
+    const here = new Set(is.map((x) => x.id));
+    const changed = new Map(is.filter((x) => old.get(x.id) !== x).map((x) => [x.id, x]));
+    const rest = got.filter((x) => here.has(x.id) || !old.has(x.id)).map((x) => changed.get(x.id) ?? x);
+    const known = new Set(rest.map((x) => x.id));
+    return [...[...changed.values()].filter((x) => !known.has(x.id)), ...rest];
+  };
+  return {
+    agents: keep(before.agents, now.agents, pulled.agents),
+    crews: keep(before.crews, now.crews, pulled.crews),
+    providers: keep(before.providers, now.providers, pulled.providers),
+    conversations: keep(before.conversations, now.conversations, pulled.conversations),
+    memories: keep(before.memories, now.memories, pulled.memories),
+  };
 }
 
 /** Push local changes. Returns the number of files written or deleted. */

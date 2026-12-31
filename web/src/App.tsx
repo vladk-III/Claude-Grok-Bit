@@ -37,7 +37,7 @@ function Main() {
   // The Crewbit Helper answers on this computer only, so phones' browsers have nothing to sync with.
   useEffect(() => (app.loaded && !isPhone ? deviceSync.watch(10) : undefined), [app.loaded, isPhone]);
 
-  if (!app.loaded) return null;
+  if (!app.loaded) return app.error ? <p className="empty" role="alert">{app.error}</p> : null;
   // Phones get their own layout: bottom tabs, full-screen chat list, big tap targets.
   return isPhone ? <MobileShell app={app} /> : <DesktopShell app={app} />;
 }

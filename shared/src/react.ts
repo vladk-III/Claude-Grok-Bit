@@ -1,6 +1,6 @@
 // App state shared by the web and mobile apps: agents, crews, providers,
 // conversations, persistence, GitHub sync and running crews.
-import { joinKeys, KEYS_KEY, splitKeys } from "./secrets";
+import { hasKeys, joinKeys, KEYS_KEY, splitKeys } from "./secrets";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { applyRunEvent, runOnServer, type ServerSettings } from "./client";
 import { AHEAD } from "./agenda";
@@ -10,7 +10,7 @@ import { MAX_PICTURES } from "./engine/look";
 import { copiesOf, isAtHome } from "./engine/local";
 import { contextUse } from "./engine/room";
 import { runCrew, type RunOptions } from "./engine/run";
-import { DEFAULT_GITHUB, GitHubStore, pull, push, type GitHubSettings, type ShaMap, type SyncData } from "./github";
+import { DEFAULT_GITHUB, GitHubStore, keepLocalChanges, pull, push, type GitHubSettings, type ShaMap, type SyncData } from "./github";
 import { isStepwise } from "./connectors";
 import {
   MAX_MEMORIES,
@@ -112,6 +112,7 @@ export interface SyncStatus {
 }
 
 const STORAGE_KEY = "crewbit:v1";
+const DAMAGED_KEY = "crewbit:v1:damaged";
 const SHAS_KEY = "crewbit:github-shas";
 
 const pictureIds = (c: Conversation) => [...c.messages, c.waiting].flatMap((m) => m?.pictures?.map((p) => p.id) ?? []);
@@ -165,13 +166,30 @@ const initialState = (runMode: RunMode = "direct", serverUrl = ""): PersistedSta
 /** Everything saved, with the user's keys put back in their places. */
 async function readState(storage: KeyValueStorage): Promise<((base: PersistedState) => PersistedState) | null> {
   const raw = await storage.getItem(STORAGE_KEY);
-  const keys = await storage.getItem(KEYS_KEY);
-  return raw ? (base) => joinKeys(load(raw, base), keys) : null;
+  let keys: string | null = null;
+  try {
+    keys = await storage.getItem(KEYS_KEY);
+    keysUnread.delete(storage);
+  } catch {
+    keysUnread.add(storage);
+  }
+  if (!raw) return null;
+  try {
+    load(raw, initialState());
+  } catch {
+    // Damaged. What is there stays, under another name, before anything new is saved.
+    await storage.setItem(DAMAGED_KEY, raw);
+    return null;
+  }
+  return (base) => joinKeys(load(raw, base), keys);
 }
+/** Where the keys are there but couldn't be opened this time: not to be replaced by nothing. */
+const keysUnread = new WeakSet<KeyValueStorage>();
 
 /** Keys first: chats without their keys could be saved, but not the other way round. */
 async function saveState(storage: KeyValueStorage, state: PersistedState) {
   const { open, keys } = splitKeys(state);
+  if (keysUnread.has(storage) && !hasKeys(keys)) return storage.setItem(STORAGE_KEY, JSON.stringify(open));
   try {
     if ((await storage.getItem(KEYS_KEY)) !== keys) await storage.setItem(KEYS_KEY, keys);
   } catch {
@@ -266,6 +284,7 @@ export function useCrewbit(options: {
   const receivedRef = useRef<string[]>([]);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const stateReadRef = useRef(false);
   const shasRef = useRef<ShaMap>({});
   const syncChain = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -276,6 +295,7 @@ export function useCrewbit(options: {
     void (async () => {
       try {
         const saved = await readState(storage);
+        stateReadRef.current = true;
         if (saved && !cancelled) {
           setState(saved);
           // Pictures whose chat is gone, or that were never sent.
@@ -289,7 +309,11 @@ export function useCrewbit(options: {
         const shas = await storage.getItem(SHAS_KEY);
         if (shas) shasRef.current = JSON.parse(shas) as ShaMap;
       } catch {
-        /* corrupt or unavailable storage: start fresh */
+        // Couldn't be read: saving now would put an empty app over the user's chats.
+        if (!stateReadRef.current) {
+          if (!cancelled) setError("Your chats couldn't be opened, so nothing will be saved for now. Close Crewbit completely and open it again.");
+          return;
+        }
       }
       if (!cancelled) setLoaded(true);
     })();
@@ -388,16 +412,19 @@ export function useCrewbit(options: {
   const syncNow = useCallback(
     () =>
       enqueue(async (store) => {
-        const pulled = await pull(store, syncData(stateRef.current));
-        // A device with an older version may still have the built-in crews there.
-        const own = dropBuiltInCrews(pulled.crews, pulled.agents, stateRef.current.routines);
-        const merged = { ...pulled, crews: own.crews };
-        setState((s) => ({
-          ...s,
-          ...merged,
-          routines: dropBuiltInCrews(pulled.crews, pulled.agents, s.routines).routines,
-          activeId: merged.conversations.some((c) => c.id === s.activeId) ? s.activeId : null,
-        }));
+        const before = syncData(stateRef.current);
+        const pulled = await pull(store, before);
+        // The user, or an agent, may have gone on writing in the meantime.
+        const merge = (s: PersistedState) => {
+          const data = keepLocalChanges(before, syncData(s), pulled);
+          // A device with an older version may still have the built-in crews there.
+          return { ...s, ...data, ...dropBuiltInCrews(data.crews, data.agents, s.routines) };
+        };
+        const merged = syncData(merge(stateRef.current));
+        setState((s) => {
+          const next = merge(s);
+          return { ...next, activeId: next.conversations.some((c) => c.id === s.activeId) ? s.activeId : null };
+        });
         await push(store, merged);
       }),
     [enqueue],

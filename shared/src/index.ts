@@ -18,6 +18,7 @@ export * from "./oauth";
 export { fromBase64, toBase64 } from "./sync/seal";
 export { REPORT_REASONS, reportText, sendReport, type Report } from "./report";
 export { KEYS_KEY, sealedStorage } from "./secrets";
+export { partedStorage } from "./parts";
 export { hostOf, isLocalHost, keyInTheOpen } from "./net";
 export * from "./connect";
 export * from "./memory";

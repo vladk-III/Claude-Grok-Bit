@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import type { FetchLike } from "./engine/adapter";
-import { GitHubStore, gitBlobSha, pull, push, type GitHubSettings, type SyncData } from "./github";
+import { GitHubStore, gitBlobSha, keepLocalChanges, pull, push, type GitHubSettings, type SyncData } from "./github";
 import { DEFAULT_PROVIDERS, PRESET_AGENTS } from "./presets";
 import type { Conversation } from "./types";
 
@@ -161,4 +161,16 @@ test("a newer local conversation wins over an older remote copy", async () => {
   assert.equal(b.data.conversations[0].title, "newer");
   await push(storeB, b.data);
   assert.match(gh.files.get("crewbit/conversations/c1.json")!, /newer/);
+});
+
+test("what the user does while a sync is running is kept", () => {
+  const item = (id: string, name = id) => ({ id, name }) as never;
+  const none = { agents: [], crews: [], providers: [], memories: [] };
+  const [a, b, c] = [item("a"), item("b"), item("c")];
+  const before = { ...none, conversations: [a, b, c] };
+  const pulled = { ...none, conversations: [item("d"), item("a", "theirs"), item("b", "theirs")] }; // c was deleted there
+  const now = { ...none, conversations: [item("new"), item("a", "mine"), c] }; // b was deleted here
+  const got = keepLocalChanges(before, now, pulled).conversations as unknown as { id: string; name: string }[];
+  assert.deepEqual(got.map((x) => `${x.id}:${x.name}`), ["new:new", "d:d", "a:mine"]);
+  assert.equal(keepLocalChanges(before, before, pulled).conversations, pulled.conversations);
 });

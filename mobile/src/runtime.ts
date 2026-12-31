@@ -3,7 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getRandomBytes } from "expo-crypto";
 import { fetch as expoFetch } from "expo/fetch";
 import * as SecureStore from "expo-secure-store";
-import { ACCOUNT_KEYS, fromBase64, KEYS_KEY, RESEARCH_CONFIG_KEY, sealedStorage, toBase64, type FetchLike } from "@crewbit/shared";
+import { ACCOUNT_KEYS, fromBase64, KEYS_KEY, partedStorage, RESEARCH_CONFIG_KEY, sealedStorage, toBase64, type FetchLike } from "@crewbit/shared";
 import type { KeyValueStorage } from "@crewbit/shared/react";
 import { Platform } from "react-native";
 import { llamaSupported } from "../modules/llama-cluster";
@@ -27,7 +27,7 @@ export const storageKey = () =>
     throw err;
   }));
 
-export const storage: KeyValueStorage = Platform.OS === "web" ? AsyncStorage : sealedStorage(AsyncStorage, [KEYS_KEY, RESEARCH_CONFIG_KEY, ...ACCOUNT_KEYS], storageKey, getRandomBytes);
+export const storage: KeyValueStorage = Platform.OS === "web" ? AsyncStorage : sealedStorage(partedStorage(AsyncStorage), [KEYS_KEY, RESEARCH_CONFIG_KEY, ...ACCOUNT_KEYS], storageKey, getRandomBytes);
 // On-device GGUF models (Android app only; undefined elsewhere).
 export const localRuntime = llamaSupported() ? createNativeLocalRuntime() : undefined;
 // expo/fetch supports streaming response bodies, which the chat stream needs.

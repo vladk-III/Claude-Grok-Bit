@@ -28,6 +28,11 @@ export function splitKeys<S extends WithKeys>(state: S): { open: S; keys: string
   };
 }
 
+export const hasKeys = (raw: string) => {
+  const k = JSON.parse(raw) as Keys;
+  return !!(k.server || k.github || Object.keys(k.providers ?? {}).length);
+};
+
 /** Puts the keys back. A state from before they were kept apart still has its own. */
 export function joinKeys<S extends WithKeys>(state: S, raw: string | null): S {
   let keys: Keys = {};
@@ -59,9 +64,10 @@ export function sealedStorage(base: KeyValueStorage, names: string[], master: ()
     async getItem(name) {
       const raw = await base.getItem(name);
       if (!raw || !sealed.has(name) || !raw.startsWith(MARK)) return raw;
+      const key = await master(); // fails when the safe place can't be opened right now
       try {
         const all = fromHex(raw.slice(MARK.length));
-        return bytesToUtf8(xchacha20poly1305(await master(), all.slice(0, 24), utf8ToBytes(name)).decrypt(all.slice(24)));
+        return bytesToUtf8(xchacha20poly1305(key, all.slice(0, 24), utf8ToBytes(name)).decrypt(all.slice(24)));
       } catch {
         return null;
       }

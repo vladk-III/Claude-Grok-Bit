@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { createAccounts } from "./accounts";
 import { MiniAppStore } from "./apps/store";
 import { hostOf, isLocalHost, keyInTheOpen } from "./net";
+import { readSavedState } from "./react";
 import { joinKeys, KEYS_KEY, sealedStorage, splitKeys } from "./secrets";
 
 const memory = () => {
@@ -70,4 +71,31 @@ test("addresses of the home network are known in every spelling", () => {
   for (const h of ["127.1", "0x7f.0.0.1", "2130706433", "010.0.0.1", "router", "fd00::1", "fe80::1", "169.254.169.254"]) assert.ok(isLocalHost(h), h);
   for (const h of ["1.1.1.1", "example.com", "2606:4700::1111"]) assert.ok(!isLocalHost(h), h);
   assert.equal(hostOf("https://user:pw@Example.com:80/x?y"), "example.com");
+});
+
+test("when the safe place can't be opened, the keys there are left alone", async () => {
+  const s = memory();
+  let locked = false;
+  const master = new Uint8Array(32).fill(7);
+  const safe = sealedStorage(s, [KEYS_KEY], async () => {
+    if (locked) throw new Error("locked");
+    return master;
+  }, (n) => new Uint8Array(n).fill(1));
+  await safe.setItem(KEYS_KEY, '{"github":"x"}');
+  const kept = s.m.get(KEYS_KEY);
+  locked = true;
+  await assert.rejects(Promise.resolve(safe.getItem(KEYS_KEY)), /locked/);
+  await safe.setItem("crewbit:v1", "{}");
+  const state = await readSavedState(safe);
+  assert.equal(state?.github.token, "");
+  assert.equal(s.m.get(KEYS_KEY), kept);
+  locked = false;
+  assert.equal((await readSavedState(safe))?.github.token, "x");
+});
+
+test("damaged chats are put aside, not lost", async () => {
+  const s = memory();
+  s.m.set("crewbit:v1", '{"agents":[');
+  assert.equal(await readSavedState(s), null);
+  assert.equal(s.m.get("crewbit:v1:damaged"), '{"agents":[');
 });

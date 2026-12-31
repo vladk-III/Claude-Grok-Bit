@@ -57,7 +57,7 @@ save({
             agent("tutor", "Tutor", "🎓", "#8b5cf6", "Explains it until it clicks"),
         ],
         "crews": [{"id": c, "name": n, "agentIds": [c], "mode": "relay", "rounds": 1, "solo": True} for c, n in (("side", "Sidekick"), ("res", "Researcher"), ("chef", "Chef"), ("home", "Homebody"))],
-        "providers": [], "activeId": None, "runMode": "direct", "routines": [],
+        "providers": [], "github": {"enabled": False, "repo": "", "token": "only-a-test", "folder": ""}, "activeId": None, "runMode": "direct", "routines": [],
         "conversations": [
             chat("a", "Plan my week around what's due", "side", 4, {"role": "user", "text": "Plan my week around what's due"}, says("side", "Sidekick", PLAN)),
             chat("b", "Dinners for four days, no shopping", "chef", 40, {"role": "user", "text": "Dinners for four days, no shopping"}, says("chef", "Chef", "Is anyone coming over this week, or is it just the two of you?", asks=True)),
@@ -101,6 +101,25 @@ shell("input keyevent 4")
 wait_for("back in Settings", lambda: find(text="Local AI"), 20)
 assert scroll_to("Privacy", tries=25), "no word on privacy in Settings"
 screenshot("privacy")
+
+# The key from an older version is locked away now, and years of chats still open: more than Android reads in one piece.
+state = saved("crewbit:v1")
+assert state["github"]["token"] == "", "the token is still in the open"
+assert (saved("crewbit:keys", raw=True) or "").startswith("crewbit-sealed:"), "the keys aren't encrypted"
+close_app()
+state["conversations"].append(chat("long", "A very long one", "res", 300, *[says("res", "Researcher", "word " * 10000) for _ in range(60)], seen=60))
+text = json.dumps(state)
+size = 400000
+pieces = [text[i:i + size] for i in range(0, len(text), size)]
+save({"crewbit:v1": f"crewbit-parts:a:{len(pieces)}", **{f"crewbit:v1:part-a{i}": p for i, p in enumerate(pieces)}}, raw=True)
+for _ in range(2):  # as put there, then as the app saved it itself
+    launch()
+    wait_for("the board with a lot of chats", lambda: find(text="Plan my week around what's due"), 90)
+    wait_for("it saved again", lambda: (saved("crewbit:v1", raw=True) or "").startswith("crewbit-parts:"), 30)
+    assert scroll_to("A very long one"), "the long chat is gone"
+    time.sleep(3)
+    print("chats kept as", saved("crewbit:v1", raw=True)[:40])
+    close_app()
 
 info = shell(f"dumpsys package {PKG}")
 asked = set(re.findall(r"android\.permission\.(\w+)", info[info.index("requested permissions:"):info.index("install permissions:")]))
