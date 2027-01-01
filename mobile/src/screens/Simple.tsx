@@ -345,7 +345,9 @@ function Home({ app, nav, people, onMoreSearches }: { app: CrewbitState; nav: Na
         <Title size={28} style={{ flex: 1 }}>Who can help?</Title>
         <IconButton name="settings" label="Settings" onPress={() => nav.go("settings")} />
       </View>
-      <MoreSearches onPress={onMoreSearches} />
+      <View style={{ marginHorizontal: -12 }}>
+        <MoreSearches onPress={onMoreSearches} />
+      </View>
       {app.error ? (
         <Press onPress={app.clearError} style={{ padding: 14, borderRadius: t.r, backgroundColor: t.dangerSoft }}>
           <Text style={{ color: t.danger, fontSize: 16 }}>{app.error}</Text>

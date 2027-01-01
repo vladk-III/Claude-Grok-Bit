@@ -785,7 +785,7 @@ div.person { cursor: default; }
 .simple-page { width: 100%; max-width: 620px; margin: 0 auto; padding: 24px 18px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; font-size: 1.1rem; }
 .simple-page h1 { margin: 0; font-size: 2rem; line-height: 1.15; }
 .simple-page h2 { margin: 16px 0 0; font-size: 1.3rem; }
-.simple-page p { margin: 0; }
+.simple-page p, .simple-page .banner { margin: 0; }
 .simple-page.middle { margin: auto; gap: 22px; text-align: center; }
 .simple-page > header { display: flex; align-items: center; }
 .simple-page > header h1 { flex: 1; }

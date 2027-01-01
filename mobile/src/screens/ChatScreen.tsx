@@ -308,7 +308,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings, simple }: { a
         </View>
       )}
 
-      {simple && <MoreSearches onPress={simple.onMoreSearches} />}
+      {simple && who?.members.some((a) => a.webSearch) && <MoreSearches onPress={simple.onMoreSearches} />}
       <VoiceAsk voice={voice} />
       {!simple && app.context && messages.length > 0 && <ContextBar use={app.context} />}
       {adding && (

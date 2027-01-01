@@ -334,7 +334,7 @@ export function ChatView({
         </div>
       )}
 
-      {simple && <MoreSearches onPress={simple.onMoreSearches} />}
+      {simple && who?.members.some((a) => a.webSearch) && <MoreSearches onPress={simple.onMoreSearches} />}
 
       {voice.state === "ask" && (
         // Keeping the box focused stops the page from moving under the finger (see Send).
