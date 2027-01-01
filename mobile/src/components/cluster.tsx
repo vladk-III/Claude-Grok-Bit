@@ -102,7 +102,7 @@ export function WifiCode({ c: { pairCode, net, busy, setCodeShown, showWifiCode 
         <View style={{ alignItems: "center", gap: 8, padding: 12, borderRadius: t.r, backgroundColor: t.panel2 }}>
           <QrCode value={encodeWifiPairing(pairCode)} />
           <Text style={{ color: t.text, textAlign: "center" }}>
-            On each phone, iPhone or iPad on this Wi-Fi: Crewbit → Local AI →{" "}
+            On each phone, iPhone or iPad on this Wi-Fi: Thingkin → Local AI →{" "}
             <Text style={{ fontWeight: "600" }}>Scan the main phone's code</Text>. It adds itself here.
           </Text>
           <Text style={{ color: t.muted, fontSize: 13 }} selectable>
@@ -142,8 +142,8 @@ export function FindHelpers({ c: { busy, found, findOnWifi, addWorker, setStatus
         </View>
       ))}
       <Note>
-        Computers can help too: run the free Crewbit Helper on a Windows PC, Mac or Linux machine on the same Wi-Fi
-        (download it from the Crewbit website, under Get the app). It shows up here.
+        Computers can help too: run the free Thingkin Helper on a Windows PC, Mac or Linux machine on the same Wi-Fi
+        (download it from the Thingkin website, under Get the app). It shows up here.
       </Note>
       <Note>
         Only share on a Wi-Fi you trust, like the one at home: devices don't ask each other for a password, and what

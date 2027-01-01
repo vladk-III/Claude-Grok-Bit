@@ -15,7 +15,7 @@ import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 
 /**
- * Reminds of what is due, also with Crewbit closed: one alarm for the next reminder,
+ * Reminds of what is due, also with Thingkin closed: one alarm for the next reminder,
  * set again whenever something changes. Which one that is comes from the same program
  * the widgets use (shared/src/apps/todo.ts).
  */
@@ -30,7 +30,7 @@ object Reminders {
 
   private fun prefs(context: Context) = context.getSharedPreferences("crewbit-reminders", Context.MODE_PRIVATE)
 
-  /** Whether the phone's owner lets Crewbit remind them. */
+  /** Whether the phone's owner lets Thingkin remind them. */
   fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
   /** Shows what is due by now and sets the alarm for what comes next. */

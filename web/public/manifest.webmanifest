@@ -1,7 +1,7 @@
 {
-  "name": "Crewbit",
-  "short_name": "Crewbit",
-  "description": "AI chat with crews of agents, on-device models and your own data.",
+  "name": "Thingkin",
+  "short_name": "Thingkin",
+  "description": "Little AI helpers that run on your own phone and computer, with your data at home.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

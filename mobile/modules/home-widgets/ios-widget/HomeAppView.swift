@@ -58,8 +58,8 @@ struct HomeAppView: View {
         if screen.opens { Spacer(minLength: 0) } else { still(app) { Color.clear } }
       } else {
         VStack(alignment: .leading, spacing: 8) {
-          Text("Crewbit").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
-          Text(app == nil ? "Ask your agents to build an app. It shows up here." : "Open Crewbit once to show your app here.").font(.footnote).foregroundStyle(Palette.muted)
+          Text("Thingkin").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
+          Text(app == nil ? "Ask your Things to build an app. It shows up here." : "Open Thingkin once to show your app here.").font(.footnote).foregroundStyle(Palette.muted)
           Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)

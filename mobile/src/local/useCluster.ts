@@ -93,7 +93,7 @@ export function useCluster() {
 
   const hostNetwork = () =>
     run("host", async () => {
-      if (!(await ensureNearbyPermission())) throw new Error("Crewbit needs the Nearby devices permission to link phones directly.");
+      if (!(await ensureNearbyPermission())) throw new Error("Thingkin needs the Nearby devices permission to link phones directly.");
       setNet(await llama!.hostPrivateNetwork());
       if (settingsRef.current && !settingsRef.current.enabled) await update({ ...settingsRef.current, enabled: true });
     });
@@ -132,7 +132,7 @@ export function useCluster() {
         share();
         return;
       }
-      if (!(await ensureNearbyPermission())) throw new Error("Crewbit needs the Nearby devices permission to link phones directly.");
+      if (!(await ensureNearbyPermission())) throw new Error("Thingkin needs the Nearby devices permission to link phones directly.");
       if (!worker?.batteryUnrestricted) llama!.requestBatteryUnrestricted();
       llama!.startWorker();
       setStatus("Joining the main phone's network…");

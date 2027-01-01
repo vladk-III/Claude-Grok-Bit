@@ -19,7 +19,7 @@ static bool usable(const std::string & ip) {
     return !ip.empty() && ip.rfind("127.", 0) != 0 && ip.rfind("169.254.", 0) != 0 && ip != "0.0.0.0";
 }
 
-// Home networks first, then the Crewbit private network, then anything else.
+// Home networks first, then the Thingkin private network, then anything else.
 static int rank(const std::string & ip) {
     if (ip.rfind("192.168.49.", 0) == 0) return 1;
     if (ip.rfind("192.168.", 0) == 0 || ip.rfind("10.", 0) == 0) return 0;

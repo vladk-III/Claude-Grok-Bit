@@ -1,5 +1,5 @@
 // The "main computer" side. It listens on 127.0.0.1 only, and only answers the
-// Crewbit website and programs on this computer. Phones can't reach it; they
+// Thingkin website and programs on this computer. Phones can't reach it; they
 // report in on their own port, with the secret from the code they scanned.
 #include "httplib.h"
 // (httplib first: on Windows it has to come before windows.h)
@@ -272,7 +272,7 @@ struct Host {
             char ip[INET_ADDRSTRLEN] = {};
             inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
             Helper h{j.value("name", "Phone").substr(0, 60), ip, j.value("id", "").substr(0, 80), j.value("port", 50052), j.value("ramMb", 0.0)};
-            if (h.name.rfind("Crewbit ", 0) == 0) h.name = h.name.substr(8);
+            h.name = plain_name(h.name);
             if (h.port <= 0 || h.port > 65535) return;
             std::lock_guard<std::mutex> l(m);
             if (j.value("token", "") != token) return;
@@ -729,7 +729,7 @@ static void routes(httplib::Server & http, Host & host) {
         static const std::regex local("https?://(localhost|127\\.0\\.0\\.1)(:[0-9]+)?");
         if ((to != "127.0.0.1:" + port && to != "localhost:" + port) ||
             (!from.empty() && !origins.count(from) && !std::regex_match(from, local))) {
-            answer(res, {{"error", {{"message", "Only Crewbit may use this."}}}}, 403);
+            answer(res, {{"error", {{"message", "Only Thingkin may use this."}}}}, 403);
             return Handled::Handled;
         }
         if (!from.empty()) {
@@ -915,7 +915,7 @@ static void routes(httplib::Server & http, Host & host) {
         return json{{"ok", true}};
     });
 
-    // The same API as OpenAI's, which is what Crewbit's agents speak.
+    // The same API as OpenAI's, which is what Thingkin's agents speak.
     http.Get("/v1/models", [&](const httplib::Request &, httplib::Response & res) {
         json list = json::array();
         for (const auto & x : host.models()) list.push_back({{"id", x["file"]}, {"object", "model"}, {"owned_by", "this-computer"}, {"vision", x["vision"]}});
@@ -1067,7 +1067,7 @@ bool start_host(const HostOptions & o) {
         if (!ready) {
             do std::this_thread::sleep_for(std::chrono::seconds(2));
             while (!open(port));
-            std::printf("  The Crewbit website can find this computer now.\n");
+            std::printf("  The Thingkin website can find this computer now.\n");
             std::fflush(stdout);
         }
         http->listen_after_bind();

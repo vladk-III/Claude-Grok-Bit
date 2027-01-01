@@ -1,4 +1,4 @@
-"""Tasks from texts that really arrive on the emulated phone, also with Crewbit closed, and
+"""Tasks from texts that really arrive on the emulated phone, also with Thingkin closed, and
 birthdays from its contacts. No AI model here, so what is found waits for the user's yes."""
 import datetime
 import sys
@@ -72,13 +72,13 @@ screenshot("messages-today")
 tap(find(text="Add") or fail("no button to add it"))
 wait_for("on the list, with its day", lambda: tasks() == [("Pick up the cake", tomorrow)], 20)
 
-# With Crewbit closed: another text, and the time it looks.
+# With Thingkin closed: another text, and the time it looks.
 close_app()
 text("5550102", "Please call the bank by Friday")
 time.sleep(3)
 print("  next look:", next_start())
 shell(f"date {today:%m%d}1059{today:%Y}.45")
-wait_for("a notification with Crewbit closed", lambda: "in your messages" in notifications() and "Call the bank" in notifications(), 120)
+wait_for("a notification with Thingkin closed", lambda: "in your messages" in notifications() and "Call the bank" in notifications(), 120)
 screenshot("messages-closed")
 
 # Birthdays: from the contacts, and in Today.

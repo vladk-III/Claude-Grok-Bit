@@ -143,7 +143,7 @@ export function CrewWizard({
       case "idea":
         return (
           <>
-            <PickCard wide dashed onPress={() => start(null)} icon="＋" title="Build your own" subtitle="Pick the agents and how they work together" />
+            <PickCard wide dashed onPress={() => start(null)} icon="＋" title="Build your own" subtitle="Pick the Things and how they work together" />
             <Text style={{ color: t.muted, fontSize: 13 }}>Or start from a suggestion. You can change everything in it.</Text>
             {crewSuggestions(app.agents).map((s) => (
               <PickCard key={s.id} wide selected={idea === s.id} onPress={() => start(s.id)} icon={s.icon} title={s.name} subtitle={s.about} />
@@ -169,7 +169,7 @@ export function CrewWizard({
                   />
                 );
               })}
-              <PickCard dashed onPress={onNewAgent} icon="＋" title="New agent" subtitle="Make one first" />
+              <PickCard dashed onPress={onNewAgent} icon="＋" title="New Thing" subtitle="Make one first" />
             </CardGrid>
             <Text style={{ color: t.muted, fontSize: 12 }}>Numbers show the speaking order. Tap again to remove.</Text>
           </>
@@ -226,7 +226,7 @@ export function CrewWizard({
         );
       case "name":
         return (
-          <Field label="Crew name">
+          <Field label="Kin name">
             <Input
               autoFocus
               selectTextOnFocus
@@ -280,7 +280,7 @@ export function CrewWizard({
 
   return (
     <Wizard
-      title="New crew"
+      title="New Kin"
       steps={CREW_STEPS}
       step={step}
       setStep={goTo}

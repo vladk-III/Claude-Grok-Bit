@@ -34,7 +34,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
 
   useKeyboardAwareHeight();
 
-  const title = tab === "chat" ? (app.active?.messages.length ? app.active.title : who?.name ?? "New chat") : tab === "agents" ? "Agent" : tab === "crews" ? "Crew" : ALL_TABS.find((t) => t.id === tab)!.label;
+  const title = tab === "chat" ? (app.active?.messages.length ? app.active.title : who?.name ?? "New chat") : tab === "agents" ? "Thing" : tab === "crews" ? "Kin" : ALL_TABS.find((t) => t.id === tab)!.label;
 
   return (
     <div className={`m-app${typing ? " kb-open" : ""}`}>

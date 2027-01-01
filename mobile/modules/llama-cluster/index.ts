@@ -14,7 +14,7 @@ export interface ClusterPeer {
   model?: string | null;
   id?: string | null;
   version?: string | null;
-  /** "computer" (Crewbit Helper), "ipad" or "iphone"; Android phones leave it unset. */
+  /** "computer" (Thingkin Helper), "ipad" or "iphone"; Android phones leave it unset. */
   kind?: string | null;
 }
 

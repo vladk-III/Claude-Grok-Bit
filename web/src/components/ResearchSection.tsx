@@ -30,12 +30,12 @@ export function ResearchSection() {
     <section className="section" id="research">
       <h3>Web &amp; research</h3>
       <p className="muted small">
-        Agents with <strong>Search the web</strong> turned on can search the internet and read pages; agents with{" "}
+        Things with <strong>Search the web</strong> turned on can search the internet and read pages; Things with{" "}
         <strong><Glyph icon="📚" /> Research papers &amp; Wikipedia</strong> can search 250M+ scholarly papers and Wikipedia. Both work
-        with no setup. Claude agents use Claude's own web search; other agents use the service below.
+        with no setup. Claude Things use Claude's own web search; other Things use the service below.
       </p>
       <label className="field">
-        Search service for non-Claude agents
+        Search service for non-Claude Things
         <select value={cfg.search} onChange={(e) => update({ search: e.target.value as SearchService })}>
           {SEARCH_SERVICES.map((s) => (
             <option key={s.id} value={s.id} disabled={!s.browser}>
@@ -100,7 +100,7 @@ export function ResearchSection() {
       </p>
       <h4>Posts on X</h4>
       <p className="muted small">
-        Ask any agent with <strong>Search the web</strong> on, for example, <em>top 10 posts on X about home batteries</em>. Without a
+        Ask any Thing with <strong>Search the web</strong> on, for example, <em>top 10 posts on X about home batteries</em>. Without a
         token, a web search looks for posts, which can't rank them by likes. With your own X token, posts from the last 7 days are
         ranked by likes, reposts and replies. X charges for this, and browsers may not be able to reach X, so the phone app is the
         place for ranked posts.
@@ -148,7 +148,7 @@ export function ResearchSection() {
         </>
       )}
       <p className="note">
-        Search queries and the links agents open are sent to these services. Agents are told never to put your private
+        Search queries and the links Things open are sent to these services. Things are told never to put your private
         data into a search.
       </p>
     </section>

@@ -5,7 +5,7 @@ import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 
-/** The box where an agent listens and asks, over the home screen. Drawn by mobile/src/Talk.tsx; Crewbit's own screens aren't opened. */
+/** The box where an agent listens and asks, over the home screen. Drawn by mobile/src/Talk.tsx; Thingkin's own screens aren't opened. */
 class TalkActivity : ReactActivity() {
   override fun getMainComponentName() = "talk"
 

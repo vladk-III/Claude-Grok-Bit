@@ -1,4 +1,4 @@
-"""Puts an app built by the agents on the home screen and uses it there while Crewbit is
+"""Puts an app built by the agents on the home screen and uses it there while Thingkin is
 closed: ticks, adds, changes and deletes entries without leaving the home screen. Then
 checks that the app stores all of it, once, and that "today" starts again."""
 import sys

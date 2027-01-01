@@ -55,11 +55,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp mobile/android/app/build/outputs/apk/release/app-release.apk crewbit.apk
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk thingkin.apk
           notes="Android build ${{ github.run_number }} from ${GITHUB_SHA::7}, $(date -u +%F). Install: open the file on your phone and allow installs from your browser when asked."
           if ! gh release view android-latest >/dev/null 2>&1; then
-            gh release create android-latest --title "Crewbit for Android (latest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA"
+            gh release create android-latest --title "Thingkin for Android (latest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA"
           else
-            gh release edit android-latest --notes "$notes"
+            gh release edit android-latest --title "Thingkin for Android (latest build)" --notes "$notes"
           fi
-          gh release upload android-latest crewbit.apk --clobber
+          gh release upload android-latest thingkin.apk --clobber
+          # The file under the app's first name would stay behind, out of date.
+          gh release delete-asset android-latest crewbit.apk --yes 2>/dev/null || true

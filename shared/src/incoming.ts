@@ -363,7 +363,7 @@ export class IncomingTasks {
       seen: [...this.saved.seen, ...done].slice(-1500),
       found: [...found, ...old].slice(0, 100),
       checkedAt: now.getTime(),
-      note: [failed.length && `Couldn't check ${failed.join(" and ")}.`, unread && "Some messages couldn't be read; Crewbit tries again next time."].filter(Boolean).join(" "),
+      note: [failed.length && `Couldn't check ${failed.join(" and ")}.`, unread && "Some messages couldn't be read; Thingkin tries again next time."].filter(Boolean).join(" "),
     });
     return found;
   }

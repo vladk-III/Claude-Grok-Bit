@@ -132,7 +132,7 @@ function AgentEditor({
       className="page form"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave({ ...a, name: a.name.trim() || "Agent" });
+        onSave({ ...a, name: a.name.trim() || "Thing" });
       }}
     >
       <div className="row">
@@ -151,7 +151,7 @@ function AgentEditor({
         <input
           value={a.tagline}
           maxLength={200}
-          placeholder="One line describing this agent"
+          placeholder="One line describing this Thing"
           onChange={(e) => set("tagline", e.target.value)}
         />
       </label>
@@ -161,7 +161,7 @@ function AgentEditor({
           rows={10}
           value={a.systemPrompt}
           onChange={(e) => set("systemPrompt", e.target.value)}
-          placeholder="Who is this agent, how should it talk, what should it focus on?"
+          placeholder="Who is this Thing, how should it talk, what should it focus on?"
         />
       </label>
       <div className="row">
@@ -266,7 +266,7 @@ function AgentEditor({
         </label>
       )}
       <fieldset className="field">
-        <legend>Connectors this agent may use</legend>
+        <legend>Connectors this Thing may use</legend>
         <>
           {isStepwise(provider) && (
             <p className="note">
@@ -299,7 +299,7 @@ function AgentEditor({
           {(a.connectors?.length ?? 0) > 0 && provider?.kind !== "local" && (
             <p className={`note ${provider?.baseUrl.includes("deepseek.com") ? "warn" : ""}`}>
               Data these connectors read (emails, events, texts, file contents) is sent to{" "}
-              <strong>{provider?.name ?? "this agent's provider"}</strong> so the agent can answer. Set them up under
+              <strong>{provider?.name ?? "this Thing's provider"}</strong> so the Thing can answer. Set them up under
               Settings → Connectors.
             </p>
           )}

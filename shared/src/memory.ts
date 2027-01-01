@@ -1,4 +1,4 @@
-// What Crewbit remembers about the user across chats: facts, how they like answers,
+// What Thingkin remembers about the user across chats: facts, how they like answers,
 // and layouts of answers they want again. Nothing is kept without the user: they say
 // "remember…", or say yes when the app suggests something. Suggestions only ever come
 // from the user's own messages, never from web pages, emails or other tool results.

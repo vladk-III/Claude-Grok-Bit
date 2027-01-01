@@ -34,7 +34,7 @@ function Main() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [github.enabled, syncNow]);
 
-  // The Crewbit Helper answers on this computer only, so phones' browsers have nothing to sync with.
+  // The Thingkin Helper answers on this computer only, so phones' browsers have nothing to sync with.
   useEffect(() => (app.loaded && !isPhone ? deviceSync.watch(10) : undefined), [app.loaded, isPhone]);
 
   if (!app.loaded) return app.error ? <p className="empty" role="alert">{app.error}</p> : null;

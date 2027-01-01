@@ -1,7 +1,7 @@
-"""A phone (an Android emulator) that has to share a model with Crewbit Helper on this machine measures
+"""A phone (an Android emulator) that has to share a model with Thingkin Helper on this machine measures
 both devices, picks the fastest split and answers with it.
 
-Usage: split_check.py app.apk model.gguf path/to/crewbit-helper
+Usage: split_check.py app.apk model.gguf path/to/thingkin-helper
 """
 import os
 import re

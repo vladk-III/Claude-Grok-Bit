@@ -179,7 +179,7 @@ async function textsTool(input: { person?: string; query?: string; days?: number
   const msgs = await searchTexts((input.query ?? "").split(/\s+/).filter(Boolean), senders, since, input.max ?? 30);
   if (msgs.length === 0) {
     const unknown = person && senders!.length === 1 && !(await granted("READ_CONTACTS"));
-    return `No matching text messages.${unknown ? " Crewbit can't see contact names yet; the user can allow that in Settings → Connectors." : ""}`;
+    return `No matching text messages.${unknown ? " Thingkin can't see contact names yet; the user can allow that in Settings → Connectors." : ""}`;
   }
   const names = new Map(contacts.map((c) => [ending(c.number), c.name]));
   return JSON.stringify(
@@ -244,7 +244,7 @@ export const oauthDevice: OAuthDevice = {
       Linking.openURL(url).catch(() => cancelSignIn());
     }),
 };
-/** How "Sign in with Google" works here without any setup; undefined until Crewbit has its own client. */
+/** How "Sign in with Google" works here without any setup; undefined until Thingkin has its own client. */
 export const googleVia =
   Platform.OS === "android" && nativeGoogle && GOOGLE_CLIENT.android ? ("android" as const) : Platform.OS === "ios" && GOOGLE_CLIENT.ios ? ("ios" as const) : undefined;
 export const googleSignIn = (via: "android" | "ios" | "web") => signInWithGoogle(via, oauthDevice, nativeGoogle);

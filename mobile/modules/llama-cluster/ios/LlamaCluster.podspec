@@ -1,9 +1,9 @@
 Pod::Spec.new do |s|
   s.name           = 'LlamaCluster'
   s.version        = '1.0.0'
-  s.summary        = 'Lets an iPhone or iPad help a Crewbit phone cluster'
+  s.summary        = 'Lets an iPhone or iPad help a Thingkin phone cluster'
   s.license        = 'MIT'
-  s.author         = 'Crewbit'
+  s.author         = 'Thingkin'
   s.homepage       = 'https://github.com/vladk-III/Claude-Grok-Bit'
   s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'

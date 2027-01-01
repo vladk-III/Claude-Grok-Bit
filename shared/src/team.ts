@@ -130,7 +130,7 @@ export function replacement(old: Agent, agents: Agent[], id: string): { agent: A
     changes: [
       `Keeps ${old.name}'s job, tools and chats`,
       ...(lessons.length ? lessons.map((l) => `Told: “${l.lesson}”`) : ["Starts with a clean record"]),
-      ...(borrows ? [`Runs on ${best.model}, like ${best.name}, your best-rated agent`] : []),
+      ...(borrows ? [`Runs on ${best.model}, like ${best.name}, your best-rated Thing`] : []),
     ],
   };
 }

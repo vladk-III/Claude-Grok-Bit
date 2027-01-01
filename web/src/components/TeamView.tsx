@@ -75,10 +75,10 @@ export function TeamView({ app, nav }: { app: CrewbitState; nav: Nav }) {
         <h1>Team</h1>
         <div className="team-new">
           <button className="btn" onClick={() => nav.go("agents", { kind: "new-agent" })}>
-            New agent
+            New Thing
           </button>
           <button className="btn" onClick={() => nav.go("crews", { kind: "new-crew" })}>
-            New crew
+            New Kin
           </button>
         </div>
       </div>
@@ -100,8 +100,9 @@ export function TeamView({ app, nav }: { app: CrewbitState; nav: Nav }) {
             </div>
           </div>
         ))}
-      {list("Crews", app.people.crews)}
-      {list("Agents", app.people.agents)}
+      {!app.people.crews.length && <p className="muted">A Thing is a helper with one job. A Kin is a few of them working together.</p>}
+      {list("Kins", app.people.crews)}
+      {list("Things", app.people.agents)}
       {app.former.length > 0 && (
         <details className="former">
           <summary>Let go ({app.former.length})</summary>

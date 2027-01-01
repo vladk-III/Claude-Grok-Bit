@@ -1,5 +1,5 @@
 // The page an app runs in: one HTML document with the widgets, shown in a frame
-// that has no internet access and can't reach the rest of Crewbit. Data goes in and
+// that has no internet access and can't reach the rest of Thingkin. Data goes in and
 // out as messages, which the store checks. Saved as a file, the same page keeps its
 // data in the browser instead.
 import { widgetTitle, type MiniApp } from "./spec";
@@ -146,7 +146,7 @@ window.__receive=function(m){
   else if(m.type==="done"&&waiting[m.id]){ var w=waiting[m.id]; delete waiting[m.id]; if(m.error) w.no(new Error(m.error)); else w.ok(m.row||null); }
 };
 if(framed&&!shell) window.addEventListener("message",function(e){ if(e.source===parent&&e.data&&e.data.crewbit) window.__receive(e.data); });
-/* Pop-ups would block the whole of Crewbit, for ever if a page keeps opening them. */
+/* Pop-ups would block the whole of Thingkin, for ever if a page keeps opening them. */
 var tipEl; window.alert=function(t){ if(!tipEl){ tipEl=h("div",{className:"cb-toast",role:"status"}); document.body.appendChild(tipEl); } tipEl.textContent=String(t); tipEl.style.display=""; clearTimeout(tipEl.t); tipEl.t=setTimeout(function(){ tipEl.style.display="none"; },3500); };
 window.confirm=function(){ return true; }; window.prompt=function(q,d){ return d===undefined?"":d; };
 var told={}; function problem(text){ text=String(text).slice(0,300); if(told[text]||!framed) return; told[text]=1; post({crewbit:1,problem:text}); }

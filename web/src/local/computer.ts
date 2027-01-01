@@ -1,4 +1,4 @@
-// Talks to Crewbit Helper on this computer (helper/src/host.cpp), which runs
+// Talks to Thingkin Helper on this computer (helper/src/host.cpp), which runs
 // the model and shares it with phones. Only this computer's browser can reach it.
 import { useCallback, useEffect, useState } from "react";
 import { COMPUTER_URL } from "@crewbit/shared";
@@ -61,7 +61,7 @@ export async function computerCall<T = unknown>(path: string, body: unknown = {}
   try {
     res = await fetch(COMPUTER_URL + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch {
-    throw new Error("Crewbit Helper isn't answering. Is its window still open?");
+    throw new Error("Thingkin Helper isn't answering. Is its window still open?");
   }
   const json = (await res.json()) as T & { error?: { message: string } };
   if (!res.ok) throw new Error(json.error?.message ?? `Error ${res.status}`);
@@ -132,7 +132,7 @@ export const PICTURE_READER: ModelChoice = {
   file: "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
   eyes: "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
   about: 1.55e9,
-  note: "Lets your agents see pictures, on this computer",
+  note: "Lets your Things see pictures, on this computer",
 };
 
 export async function searchModels(query: string): Promise<string[]> {

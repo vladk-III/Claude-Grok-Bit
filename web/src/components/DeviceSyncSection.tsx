@@ -1,4 +1,4 @@
-// Syncing this browser with the user's phone, through Crewbit Helper on this computer.
+// Syncing this browser with the user's phone, through Thingkin Helper on this computer.
 import { useEffect, useState } from "react";
 import { SYNC_PORT, encodeSyncLink, typedSyncLink } from "@crewbit/shared";
 import { useSyncState } from "@crewbit/shared/react";
@@ -8,7 +8,7 @@ import { HelperSteps } from "./GetAppView";
 import { Glyph } from "./Icon";
 import { QrCode } from "./QrCode";
 
-const WHAT = "Your tasks, notes, apps, agents, crews and chats, the same on your phone and this computer. They go over your own Wi-Fi, locked with a key only your devices have. No account, no cloud.";
+const WHAT = "Your tasks, notes, apps, Things, Kins and chats, the same on your phone and this computer. They go over your own Wi-Fi, locked with a key only your devices have. No account, no cloud.";
 
 export function DeviceSyncSection() {
   const sync = useSyncState(deviceSync);
@@ -46,13 +46,13 @@ export function DeviceSyncSection() {
       {on && (
         <>
           <label className="check small">
-            <input type="checkbox" checked={sync.memories} onChange={(e) => void deviceSync.shareMemories(e.target.checked)} /> Share what my agents remember about me
+            <input type="checkbox" checked={sync.memories} onChange={(e) => void deviceSync.shareMemories(e.target.checked)} /> Share what my Things remember about me
             too. Both devices need this on.
           </label>
           <button
             className="btn danger"
             onClick={() => {
-              if (!confirm("Stop syncing? Everything stays on this computer and on your phone. The copy Crewbit Helper keeps for passing on is deleted.")) return;
+              if (!confirm("Stop syncing? Everything stays on this computer and on your phone. The copy Thingkin Helper keeps for passing on is deleted.")) return;
               const place = deviceSync.place;
               setOpen(false);
               void deviceSync.stop().then(() => place && computerCall("/api/sync/forget", place).catch(() => {}));
@@ -88,9 +88,9 @@ function SetUp() {
   if (!status || old) {
     return (
       <div>
-        <h4>1. Open Crewbit Helper on this computer</h4>
+        <h4>1. Open Thingkin Helper on this computer</h4>
         {old ? (
-          <p className="note warn">Your Crewbit Helper is version {status.version}. Syncing needs 1.4: close it, then download and open the new one.</p>
+          <p className="note warn">Your Thingkin Helper is version {status.version}. Syncing needs 1.4: close it, then download and open the new one.</p>
         ) : (
           <p className="muted small">This small free program passes changes between your devices. It can't read them. Already have it? Syncing needs version 1.4.</p>
         )}
@@ -135,9 +135,9 @@ function SetUp() {
             <ol className="small">
               <li>Connect the phone to the same Wi-Fi as this computer.</li>
               <li>
-                In the Crewbit app: <strong>Settings → Sync with your computer → Scan the code</strong>.
+                In the Thingkin app: <strong>Settings → Sync with your computer → Scan the code</strong>.
               </li>
-              <li>Done. Both stay in step by themselves whenever Crewbit is open and Crewbit Helper is running.</li>
+              <li>Done. Both stay in step by themselves whenever Thingkin is open and Thingkin Helper is running.</li>
             </ol>
             <p className="muted small">
               Can't scan? Type this in the app: <code>{typedSyncLink(code)}</code>
@@ -156,7 +156,7 @@ function SetUp() {
             <details className="small">
               <summary>The phone can't reach it?</summary>
               <p>
-                On Windows, the firewall may be blocking it: when it asks about Crewbit Helper, allow <strong>Private networks</strong>. Guest Wi-Fi and
+                On Windows, the firewall may be blocking it: when it asks about Thingkin Helper, allow <strong>Private networks</strong>. Guest Wi-Fi and
                 VPNs often keep devices apart.
               </p>
             </details>

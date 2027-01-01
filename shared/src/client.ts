@@ -1,11 +1,11 @@
-// Talking to an optional Crewbit server, and folding run events into messages.
+// Talking to an optional Thingkin server, and folding run events into messages.
 import { keyInTheOpen } from "./net";
 import type { FetchLike } from "./engine/adapter";
 import { sseData } from "./engine/sse";
 import type { ChatMessage, RunEvent, RunRequest, ServerInfo } from "./types";
 
 export interface ServerSettings {
-  /** Base URL of the Crewbit server, e.g. http://192.168.1.20:8787. */
+  /** Base URL of the Thingkin server, e.g. http://192.168.1.20:8787. */
   url: string;
   token: string;
 }
@@ -28,7 +28,7 @@ export async function fetchServerInfo(fetchImpl: FetchLike, server: ServerSettin
   return (await res.json()) as ServerInfo;
 }
 
-/** Run on a Crewbit server, calling onEvent for every event until the stream ends. */
+/** Run on a Thingkin server, calling onEvent for every event until the stream ends. */
 export async function runOnServer(
   fetchImpl: FetchLike,
   server: ServerSettings,

@@ -1,6 +1,6 @@
-// Open models Crewbit offers for your own devices: who made them, where, how
+// Open models Thingkin offers for your own devices: who made them, where, how
 // much memory each version needs and how fast it should run. Each was run once
-// as Q4_K_M in Crewbit's engine, except Qwen3 14B and Mistral Small 24B, which are
+// as Q4_K_M in Thingkin's engine, except Qwen3 14B and Mistral Small 24B, which are
 // other sizes of ones that were. Sizes are those of the files on Hugging Face.
 
 /** Versions of a model, smallest first. Fewer bits: smaller and faster, but less exact. */

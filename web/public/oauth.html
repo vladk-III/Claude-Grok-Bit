@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <title>Crewbit sign-in</title>
+    <title>Thingkin sign-in</title>
     <style>
       body { font: 17px system-ui, sans-serif; display: grid; place-content: center; min-height: 90vh; margin: 0; padding: 24px; text-align: center; background: #000; color: #fff; }
       a { display: inline-block; margin-top: 12px; padding: 14px 22px; border-radius: 12px; background: #fff; color: #000; text-decoration: none; font-weight: 700; }
@@ -12,12 +12,12 @@
   </head>
   <body>
     <div>
-      <h1>⚡ Crewbit</h1>
+      <h1>⚡ Thingkin</h1>
       <p id="text">Finishing the sign-in…</p>
-      <a id="back" hidden>Back to Crewbit</a>
+      <a id="back" hidden>Back to Thingkin</a>
     </div>
     <script>
-      // Sign-ins return here with a one-time code. It goes to the Crewbit window that
+      // Sign-ins return here with a one-time code. It goes to the Thingkin window that
       // asked for it, or to the phone app, and is useless without a secret only they have.
       var state = new URLSearchParams(location.search || location.hash.slice(1)).get("state") || "";
       var text = document.getElementById("text");
@@ -30,11 +30,11 @@
         location.href = link;
       } else if (state.indexOf("web.") === 0) {
         new BroadcastChannel("crewbit-oauth").postMessage(location.href);
-        text.textContent = "Done. You can close this window and go back to Crewbit.";
+        text.textContent = "Done. You can close this window and go back to Thingkin.";
         history.replaceState(null, "", location.pathname);
         setTimeout(function () { window.close(); }, 300);
       } else {
-        text.textContent = "Nothing to finish here. Start the sign-in from Crewbit's settings.";
+        text.textContent = "Nothing to finish here. Start the sign-in from Thingkin's settings.";
       }
     </script>
   </body>

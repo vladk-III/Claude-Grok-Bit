@@ -1,6 +1,6 @@
 // Clicks through "This computer + phones" on the built website with the real
 // program and two stand-in phones.
-// node web/test/computer_flow.mjs crewbit-helper smol.gguf web/dist [folder for screenshots]
+// node web/test/computer_flow.mjs thingkin-helper smol.gguf web/dist [folder for screenshots]
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -63,7 +63,7 @@ try {
   const token = code.split("-")[1];
   const hello = () => {
     for (const [i, port] of phones.entries()) {
-      const s = net.connect(50053, "127.0.0.1", () => s.write(JSON.stringify({ name: `Crewbit ${["Pixel 8", "iPad"][i]}`, port, ramMb: 3000, id: `p${i}`, token }) + "\n"));
+      const s = net.connect(50053, "127.0.0.1", () => s.write(JSON.stringify({ name: `Thingkin ${["Pixel 8", "iPad"][i]}`, port, ramMb: 3000, id: `p${i}`, token }) + "\n"));
       s.on("error", () => {});
       s.on("data", () => s.end());
     }

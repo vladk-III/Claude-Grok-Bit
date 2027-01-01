@@ -71,7 +71,7 @@ export interface PictureStore {
 /** Pictures per message at most. */
 export const MAX_ATTACHED = 4;
 
-/** "direct": call AI providers from this device. "server": go through a Crewbit server. */
+/** "direct": call AI providers from this device. "server": go through a Thingkin server. */
 export type RunMode = "direct" | "server";
 
 /** Told about each run, so the platform can keep the app alive and show progress. */
@@ -311,7 +311,7 @@ export function useCrewbit(options: {
       } catch {
         // Couldn't be read: saving now would put an empty app over the user's chats.
         if (!stateReadRef.current) {
-          if (!cancelled) setError("Your chats couldn't be opened, so nothing will be saved for now. Close Crewbit completely and open it again.");
+          if (!cancelled) setError("Your chats couldn't be opened, so nothing will be saved for now. Close Thingkin completely and open it again.");
           return;
         }
       }
@@ -795,7 +795,7 @@ export function useCrewbit(options: {
       let conv = s.conversations.find((c) => c.id === s.activeId) ?? null;
       const crew = s.crews.find((c) => c.id === conv?.crewId) ?? activeCrew;
       if (!crew) {
-        setError("Set up a crew first, so someone can answer.");
+        setError("Set up a Kin first, so someone can answer.");
         return;
       }
       if (!conv) {
@@ -1208,7 +1208,7 @@ export function useSplit(app: Pick<CrewbitState, "appStore" | "homeReader" | "ag
       const row = app.appStore.dataOf(task.app).rows[task.table]?.find((r) => r.id === task.row);
       const got = await splitTask(app.appStore, { title: task.title, ...(due && row?.[due] ? { due: String(row[due]) } : {}) }, reader.ask);
       setAdded(got);
-      if (!got.length) onProblem("Your agent found no steps for that one.");
+      if (!got.length) onProblem("Your Thing found no steps for that one.");
     } catch (err) {
       if (!control.signal.aborted) onProblem(`Splitting it up didn't work: ${err instanceof Error ? err.message : String(err)}`);
     } finally {

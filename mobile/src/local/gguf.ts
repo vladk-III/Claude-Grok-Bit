@@ -38,7 +38,7 @@ export const PICTURE_READER: GgufChoice = {
   file: "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
   sizeBytes: 1107409952,
   eyes: { file: "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf", sizeBytes: 445053216, as: "mmproj-Qwen3VL-2B-Instruct-Q4_K_M.gguf" },
-  note: "Lets your agents see pictures, on this phone",
+  note: "Lets your Things see pictures, on this phone",
 };
 
 const modelsDir = () => `${FS.documentDirectory}models/`;
@@ -394,11 +394,11 @@ export function createNativeLocalRuntime(): LocalRuntime {
       }
     },
     async generate({ model, messages, signal, onText, onThinking, onStatus, maxTokens, temperature, grammar }) {
-      if (!llama) throw new Error("On-device models need the Crewbit Android app.");
+      if (!llama) throw new Error("On-device models need the Thingkin Android app.");
       const entry = (await downloadedGguf()).find((m) => m.file === model);
       if (!entry) {
         throw new Error(
-          `${model} isn't downloaded on this phone. Download a model in Settings → On-device models, then pick it for this agent.`,
+          `${model} isn't downloaded on this phone. Download a model in Settings → On-device models, then pick it for this Thing.`,
         );
       }
       return answer(

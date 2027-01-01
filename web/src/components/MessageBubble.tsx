@@ -46,7 +46,7 @@ export function MessageBubble({
         {!!chatId && app.runningIds.includes(chatId) && message.status && <div className="muted small">{message.status}…</div>}
         {message.seen && (
           <details className="thinking">
-            <summary>What your agents were told about the picture</summary>
+            <summary>What your Things were told about the picture</summary>
             <div>{message.seen}</div>
           </details>
         )}
@@ -64,7 +64,7 @@ export function MessageBubble({
       </div>
       <div className="msg-body">
         <div className="msg-name">
-          {message.agentName ?? agent?.name ?? "Agent"}
+          {message.agentName ?? agent?.name ?? "Thing"}
           {message.model && <span className="msg-model">{message.model}</span>}
         </div>
         {((message.searches?.length ?? 0) > 0 || (message.tools?.length ?? 0) > 0) && (

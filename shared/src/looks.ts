@@ -41,7 +41,7 @@ export const LOOKS: Look[] = [
   {
     id: "ink",
     name: "Ink",
-    line: "Black, white and thin lines. Colour is kept for your agents and what needs you.",
+    line: "Black, white and thin lines. Colour is kept for your Things and what needs you.",
     dark: { bg: "#000000", panel: "#0c0c0c", panel2: "#1c1c1c", border: "#383838", text: "#ffffff", muted: "#ababab", accent: "#ffffff", accentFill: "#ffffff", onAccent: "#000000", ok: "#62d995", warn: "#ffc04d", danger: "#ff7272" },
     light: { bg: "#ffffff", panel: "#ffffff", panel2: "#f0f0f0", border: "#cccccc", text: "#000000", muted: "#565656", accent: "#000000", accentFill: "#000000", onAccent: "#ffffff", ok: "#0b6b3a", warn: "#8a4a00", danger: "#c01818" },
     card: 0,
@@ -102,7 +102,7 @@ export const LOOKS: Look[] = [
   {
     id: "pals",
     name: "Pals",
-    line: "Every agent is a busy little tool. The light on its head shows what it's up to.",
+    line: "Every Thing is a busy little tool. The light on its head shows what it's up to.",
     dark: { bg: "#17161f", panel: "#232230", panel2: "#312f40", border: "#434055", text: "#fbf6ee", muted: "#b9b2c4", accent: "#ff9d80", accentFill: "#ff8a68", onAccent: "#2b0d04", ok: "#7fe0b0", warn: "#ffd166", danger: "#ff8589" },
     light: { bg: "#fff9f0", panel: "#ffffff", panel2: "#fbeedd", border: "#eedcc4", text: "#2b2118", muted: "#6b5c4c", accent: "#b03c1b", accentFill: "#ff8462", onAccent: "#2b0d04", ok: "#1a6e45", warn: "#845000", danger: "#bb2323" },
     card: 22,

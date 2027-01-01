@@ -54,7 +54,7 @@ export const APP_SERVICES: AppService[] = [
       steps: [
         "Open Composio, sign up for free and choose the version for yourself (Composio For You).",
         "Open Install, copy your API key (it starts with ck_) and paste it here.",
-        "Then ask an agent, for example, “connect my Gmail”. It gives you a sign-in link.",
+        "Then ask a Thing, for example, “connect my Gmail”. It gives you a sign-in link.",
       ],
       looksLike: /^ck_/,
     },
@@ -87,7 +87,7 @@ export const APP_SERVICES: AppService[] = [
       header: "Authorization",
       prefix: "Bearer ",
       keyUrl: "https://github.com/settings/personal-access-tokens/new",
-      steps: ["Create a token with access to the repositories you want agents to use.", "Copy it and paste it here."],
+      steps: ["Create a token with access to the repositories you want Things to use.", "Copy it and paste it here."],
     },
   },
 ];
@@ -160,7 +160,7 @@ async function session<T>(fetchImpl: FetchLike, url: string, auth: Record<string
       clearTimeout(timer);
     }
   };
-  await post("initialize", { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: "Crewbit", version: "1.0" } });
+  await post("initialize", { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: "Thingkin", version: "1.0" } });
   await post("notifications/initialized", undefined, true);
   return work((method, params) => post(method, params ?? {}));
 }
@@ -221,7 +221,7 @@ async function discover(device: OAuthDevice, url: string, metadataUrl?: string):
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      client_name: "Crewbit",
+      client_name: "Thingkin",
       redirect_uris: [device.redirect],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],

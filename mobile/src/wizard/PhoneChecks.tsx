@@ -1,4 +1,4 @@
-// What Android needs to be told so Crewbit can work with the phone locked.
+// What Android needs to be told so Thingkin can work with the phone locked.
 import { useEffect, useState } from "react";
 import { llama } from "../../modules/llama-cluster";
 import { askForNotifications, notificationsAllowed } from "../background";
@@ -29,7 +29,7 @@ export function PhoneChecks({ charging }: { charging?: boolean }) {
         <CheckRow
           ok={s.battery}
           title="Unrestricted battery use"
-          help="Or Android slows Crewbit down when the screen is off."
+          help="Or Android slows Thingkin down when the screen is off."
           action="Allow"
           onPress={() => llama!.requestBatteryUnrestricted()}
         />

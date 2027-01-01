@@ -1,6 +1,6 @@
 """Two equal phones, one behind slow Wi-Fi, and a model this computer can't hold alone.
 
-python3 fastest_split.py crewbit-helper model.gguf [more options for the main computer]
+python3 fastest_split.py thingkin-helper model.gguf [more options for the main computer]
 """
 import queue, random, socket, time
 

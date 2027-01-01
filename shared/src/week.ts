@@ -45,7 +45,7 @@ export function weekOf(lists: Lists, now = new Date()): Week {
         for (const r of all) {
           const due = String(r[todo.due.name] ?? "").slice(0, 10);
           if (r[todo.tick.name]) {
-            // Ticked off before Crewbit kept the time: its day is the best guess.
+            // Ticked off before Thingkin kept the time: its day is the best guess.
             const on = typeof r.doneAt === "number" ? localDate(new Date(r.doneAt)) : due;
             const d = days.find((x) => x.day === on);
             if (d) d.done++, out.done++;

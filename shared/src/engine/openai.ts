@@ -59,11 +59,11 @@ async function request(fetchImpl: FetchLike, provider: Provider, url: string, in
   } catch (err) {
     if (init?.signal?.aborted) throw err;
     if (provider.id === COMPUTER_PROVIDER.id) {
-      throw new ProviderError("Crewbit Helper isn't answering on this computer. Open it, then send your message again.");
+      throw new ProviderError("Thingkin Helper isn't answering on this computer. Open it, then send your message again.");
     }
     throw new ProviderError(
       `Couldn't reach ${provider.name}. Check the URL and your connection. In the web app, some ` +
-        "providers block requests from browsers - if so, use the mobile app or a Crewbit server.",
+        "providers block requests from browsers - if so, use the mobile app or a Thingkin server.",
     );
   }
   if (!res.ok) {

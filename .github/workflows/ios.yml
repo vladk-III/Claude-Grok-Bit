@@ -53,13 +53,13 @@ jobs:
         working-directory: mobile
         run: |
           npx expo prebuild --platform ios --no-install
-          for plist in Crewbit CrewbitWidget; do /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" ios/$plist/Info.plist; done
+          for plist in Thingkin CrewbitWidget; do /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" ios/$plist/Info.plist; done
           cd ios && pod install
       - name: Build the app
         working-directory: mobile/ios
         run: |
           sdk=${{ matrix.target == 'device' && 'iphoneos' || 'iphonesimulator' }}
-          xcodebuild -workspace Crewbit.xcworkspace -scheme Crewbit -configuration Release \
+          xcodebuild -workspace Thingkin.xcworkspace -scheme Thingkin -configuration Release \
             -sdk "$sdk" -destination "generic/platform=iOS${{ matrix.target == 'simulator' && ' Simulator' || '' }}" \
             -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
@@ -71,23 +71,23 @@ jobs:
         working-directory: mobile/ios
         run: |
           mkdir -p ipa/Payload
-          cp -R build/Build/Products/Release-iphoneos/Crewbit.app ipa/Payload/
-          app=ipa/Payload/Crewbit.app
+          cp -R build/Build/Products/Release-iphoneos/Thingkin.app ipa/Payload/
+          app=ipa/Payload/Thingkin.app
           # Not a real signature: it tells AltStore and the others which rights to ask
           # for, here the folder the app shares with its home-screen widget.
           for part in "$app"/Frameworks/*; do [ ! -e "$part" ] || codesign -f -s - "$part"; done
           codesign -f -s - --entitlements CrewbitWidget/CrewbitWidget.entitlements "$app/PlugIns/CrewbitWidget.appex"
-          codesign -f -s - --entitlements Crewbit/Crewbit.entitlements "$app"
+          codesign -f -s - --entitlements Thingkin/Thingkin.entitlements "$app"
           for part in "$app" "$app/PlugIns/CrewbitWidget.appex"; do codesign -d --entitlements - "$part" 2>&1 | grep "group.com.crewbit.app"; done
-          (cd ipa && zip -qry ../crewbit.ipa Payload)
-          ls -lh crewbit.ipa
-          /usr/libexec/PlistBuddy -c Print ipa/Payload/Crewbit.app/Info.plist | grep -E "BundleIdentifier|MinimumOS|BundleVersion|privatelm|LocalNetwork"
-          lipo -info ipa/Payload/Crewbit.app/Crewbit
+          (cd ipa && zip -qry ../thingkin.ipa Payload)
+          ls -lh thingkin.ipa
+          /usr/libexec/PlistBuddy -c Print ipa/Payload/Thingkin.app/Info.plist | grep -E "BundleIdentifier|MinimumOS|BundleVersion|privatelm|LocalNetwork"
+          lipo -info ipa/Payload/Thingkin.app/Thingkin
       - uses: actions/upload-artifact@v4
         if: matrix.target == 'device'
         with:
-          name: crewbit-ipa
-          path: mobile/ios/crewbit.ipa
+          name: thingkin-ipa
+          path: mobile/ios/thingkin.ipa
 
       - name: Draw the home-screen widget
         if: matrix.target == 'simulator'
@@ -108,7 +108,7 @@ jobs:
           ipad=$(xcrun simctl list devices available | grep -m1 "iPad" | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot "$ipad"
           xcrun simctl bootstatus "$ipad" -b > /dev/null
-          xcrun simctl install "$ipad" mobile/ios/build/Build/Products/Release-iphonesimulator/Crewbit.app
+          xcrun simctl install "$ipad" mobile/ios/build/Build/Products/Release-iphonesimulator/Thingkin.app
           xcrun simctl spawn "$ipad" pluginkit -m -p com.apple.widgetkit-extension | grep com.crewbit.app.widget || echo "The widget is not registered (yet)"
           python3 helper/test/fake_main_phone.py testtoken1 &
           phone=$!
@@ -144,15 +144,17 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: crewbit-ipa
+          name: thingkin-ipa
       - name: Publish to the ios-latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           notes="iPhone and iPad build ${{ github.run_number }} from ${GITHUB_SHA::7}, $(date -u +%F). Install it with AltStore, SideStore or Sideloadly and a free Apple ID; see the Get the app page for the steps."
           if ! gh release view ios-latest >/dev/null 2>&1; then
-            gh release create ios-latest --title "Crewbit for iPhone and iPad (latest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA"
+            gh release create ios-latest --title "Thingkin for iPhone and iPad (latest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA"
           else
-            gh release edit ios-latest --notes "$notes"
+            gh release edit ios-latest --title "Thingkin for iPhone and iPad (latest build)" --notes "$notes"
           fi
-          gh release upload ios-latest crewbit.ipa --clobber
+          gh release upload ios-latest thingkin.ipa --clobber
+          # The file under the app's first name would stay behind, out of date.
+          gh release delete-asset ios-latest crewbit.ipa --yes 2>/dev/null || true

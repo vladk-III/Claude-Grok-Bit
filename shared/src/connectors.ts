@@ -45,7 +45,7 @@ export const CONNECTORS: ConnectorInfo[] = [
     id: "calendar",
     name: "Calendar",
     icon: "📅",
-    description: "Read your events: the phone's calendars in the app, Google Calendar in the web app. On the phone, agents can add events too, after your OK.",
+    description: "Read your events: the phone's calendars in the app, Google Calendar in the web app. On the phone, Things can add events too, after your OK.",
     platforms: ["web", "android", "ios"],
   },
   {
@@ -92,7 +92,7 @@ export const CONNECTORS: ConnectorInfo[] = [
     name: "Data in apps you build",
     toggleLabel: "Can read and change the data in your own apps",
     icon: "🧱",
-    description: "What you store in the apps your agents build for you. Agents on your own devices can always use it.",
+    description: "What you store in the apps your Things build for you. Things on your own devices can always use it.",
     platforms: ["web", "android", "ios"],
   },
 ];
@@ -543,5 +543,5 @@ export function webSearchHint(p: { kind: string; supportsTools?: boolean } | und
   return "Uses the service in Settings → Web & research";
 }
 
-export const SCOUT_LABEL = "🔭 Crew scout";
-export const SCOUT_HINT = "In a crew, answers first, always looks things up, and shares numbered sources so the others don't have to search.";
+export const SCOUT_LABEL = "🔭 Kin scout";
+export const SCOUT_HINT = "In a Kin, answers first, always looks things up, and shares numbered sources so the others don't have to search.";

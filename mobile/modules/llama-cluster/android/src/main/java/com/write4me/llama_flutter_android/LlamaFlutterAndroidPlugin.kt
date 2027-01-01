@@ -41,7 +41,7 @@ object LlamaFlutterAndroidPlugin {
 
     /** Returns null on success, otherwise why the vision file didn't load. */
     external fun nativeLoadMmproj(path: String, nThreads: Long): String?
-    /** Crewbit patch: GBNF grammar for following generations (null clears it). */
+    /** Thingkin patch: GBNF grammar for following generations (null clears it). */
     external fun nativeSetGrammar(grammar: String?)
     external fun nativeStop()
     external fun nativeFreeModel()

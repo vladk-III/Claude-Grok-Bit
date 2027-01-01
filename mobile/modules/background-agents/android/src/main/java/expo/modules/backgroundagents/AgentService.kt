@@ -38,7 +38,7 @@ class AgentService : HeadlessJsTaskService() {
       true
     } catch (e: IllegalStateException) {
       // Android doesn't allow starting it right now (app in the background without an exact alarm).
-      Log.w("Crewbit", "Couldn't start the background service", e)
+      Log.w("Thingkin", "Couldn't start the background service", e)
       false
     }
 
@@ -55,9 +55,9 @@ class AgentService : HeadlessJsTaskService() {
     running = this
     val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
     try {
-      ServiceCompat.startForeground(this, NOTIFICATION_ID, notification("Crewbit", "Starting…"), type)
+      ServiceCompat.startForeground(this, NOTIFICATION_ID, notification("Thingkin", "Starting…"), type)
     } catch (e: IllegalStateException) {
-      Log.w("Crewbit", "Not allowed to run in the background now", e)
+      Log.w("Thingkin", "Not allowed to run in the background now", e)
       stopSelf()
       return START_NOT_STICKY
     }

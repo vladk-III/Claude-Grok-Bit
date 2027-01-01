@@ -1,4 +1,4 @@
-"""Talks to an agent from a home-screen widget while Crewbit is closed: a task is added,
+"""Talks to an agent from a home-screen widget while Thingkin is closed: a task is added,
 what's missing is asked for, a button's task adds more, and the app is never opened.
 A stand-in AI service on this computer answers."""
 import json
@@ -102,7 +102,7 @@ launch()
 tap(wait_for("the Today tab", lambda: find(text="Today"), 60))
 tap(wait_for("the app in the list", lambda: find(text="Open Chores"), 30))
 tap(wait_for("Edit", lambda: find(text="Edit"), 30))
-wait_for("the setup", lambda: find(text="Agents in this app"), 20)
+wait_for("the setup", lambda: find(text="Things in this app"), 20)
 screenshot("setup")
 tap(find(text="Change the button Plan a job"))
 wait_for("the button's own page", lambda: find(text="Save button"), 20)
@@ -111,11 +111,11 @@ tap(wait_for("Cancel", lambda: find(text="Cancel"), 20))
 tap(wait_for("Close", lambda: find(text="Close"), 20))
 pin()
 shell("input keyevent KEYCODE_HOME")
-wait_for("the widget with its microphone", lambda: find(text="Talk to your agent"), 30)
+wait_for("the widget with its microphone", lambda: find(text="Talk to your Thing"), 30)
 screenshot("widget")
 
 close_app()
-tap(find(text="Talk to your agent"))
+tap(find(text="Talk to your Thing"))
 wait_for("the box, with the agent", lambda: find(text="With Tester"), 60)
 time.sleep(3)
 quiet()
@@ -132,7 +132,7 @@ tomorrow = shell(f"date -d @{int(shell('date +%s')) + 86400} +%Y-%m-%d").strip()
 assert tasks() == [("Call the dentist", tomorrow)], tasks()
 assert not requests, "this needed no AI"
 tap(wait_for("Done", lambda: find(text="Done"), 10))
-wait_for("the task in the widget", lambda: find(text="Call the dentist") and find(text="Talk to your agent"), 30)
+wait_for("the task in the widget", lambda: find(text="Call the dentist") and find(text="Talk to your Thing"), 30)
 screenshot("after")
 
 tap(wait_for("the button", lambda: find(text="Plan a job"), 20))
@@ -158,7 +158,7 @@ wait_for("the work ends", lambda: len(requests) == 2, 30)
 time.sleep(4)
 assert len(tasks()) == 4, "the same steps were added twice"
 
-# Crewbit itself still opens, with everything in it.
+# Thingkin itself still opens, with everything in it.
 launch()
 tap(wait_for("the Work tab", lambda: find(text="Work"), 60))
 bursts("on the board")

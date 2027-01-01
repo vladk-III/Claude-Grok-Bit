@@ -54,7 +54,7 @@ const SERVICES: { domains: RegExp; service: MailService }[] = [
       imapHost: "imap.gmail.com",
       smtpHost: "smtp.gmail.com",
       passwordUrl: "https://myaccount.google.com/apppasswords",
-      steps: ["Sign in, type Crewbit as the app name and tap Create.", "Copy the 16 letters Google shows and paste them here."],
+      steps: ["Sign in, type Thingkin as the app name and tap Create.", "Copy the 16 letters Google shows and paste them here."],
     },
   },
   {
@@ -64,7 +64,7 @@ const SERVICES: { domains: RegExp; service: MailService }[] = [
       imapHost: "imap.mail.yahoo.com",
       smtpHost: "smtp.mail.yahoo.com",
       passwordUrl: "https://login.yahoo.com/account/security",
-      steps: ["Under Security, choose Generate app password and name it Crewbit.", "Copy the password and paste it here."],
+      steps: ["Under Security, choose Generate app password and name it Thingkin.", "Copy the password and paste it here."],
     },
   },
   {
@@ -74,7 +74,7 @@ const SERVICES: { domains: RegExp; service: MailService }[] = [
       imapHost: "imap.mail.me.com",
       smtpHost: "",
       passwordUrl: "https://account.apple.com/account/manage",
-      steps: ["Under Sign-In and Security, choose App-Specific Passwords and add one named Crewbit.", "Copy the password and paste it here."],
+      steps: ["Under Sign-In and Security, choose App-Specific Passwords and add one named Thingkin.", "Copy the password and paste it here."],
     },
   },
   {
@@ -84,7 +84,7 @@ const SERVICES: { domains: RegExp; service: MailService }[] = [
       imapHost: "imap.fastmail.com",
       smtpHost: "smtp.fastmail.com",
       passwordUrl: "https://app.fastmail.com/settings/security",
-      steps: ["Under App passwords, add one named Crewbit with Mail access.", "Copy the password and paste it here."],
+      steps: ["Under App passwords, add one named Thingkin with Mail access.", "Copy the password and paste it here."],
     },
   },
 ];

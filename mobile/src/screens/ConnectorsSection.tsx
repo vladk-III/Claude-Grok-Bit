@@ -54,8 +54,8 @@ export function ConnectorsSection(props: Props) {
   return (
     <Section title="Connectors">
       <Note>
-        Connect something, then pick which agents may use it. Agents can read by themselves; sending or changing anything
-        always asks you first. What they read goes to that agent's AI provider, or stays on the phone with an on-device
+        Connect something, then pick which Things may use it. Things can read by themselves; sending or changing anything
+        always asks you first. What they read goes to that Thing's AI provider, or stays on the phone with an on-device
         model.
       </Note>
       <Texts {...props} />
@@ -102,9 +102,9 @@ function WhoMayUse({ app, ids }: { app: CrewbitState; ids: ConnectorId[] }) {
   const all = agents.length > 0 && agents.every(uses);
   return (
     <View style={{ gap: 6 }}>
-      <Note color={none ? t.accent : undefined}>{none ? "No agent may use this yet. Tap who may:" : "Agents that may use it:"}</Note>
+      <Note color={none ? t.accent : undefined}>{none ? "No Thing may use this yet. Tap who may:" : "Things that may use it:"}</Note>
       <Row>
-        <Chip label="All agents" selected={all} onPress={() => agents.forEach((a) => set(a, !all))} />
+        <Chip label="All Things" selected={all} onPress={() => agents.forEach((a) => set(a, !all))} />
         {agents.map((a) => (
           <Chip key={a.id} label={`${a.emoji} ${a.name}`} selected={uses(a)} onPress={() => set(a, !uses(a))} />
         ))}
@@ -126,7 +126,7 @@ function Preview({ connectors, tool }: { connectors: ConnectorsHandle; tool: str
       setText(message(err));
     }
   };
-  if (text === null) return <Button title="Show the latest agents would see" onPress={() => void show()} />;
+  if (text === null) return <Button title="Show the latest Things would see" onPress={() => void show()} />;
   return (
     <Pressable onPress={() => setText(null)}>
       <Note>{text}</Note>
@@ -141,7 +141,7 @@ function Texts({ app, connectors }: Props) {
   const { texts, contacts } = connectors.state;
   const ask = async () => {
     const ok = await requestTexts();
-    setStatus(ok ? "" : "Text messages weren't allowed. You can change that in the phone's Settings → Apps → Crewbit → Permissions.");
+    setStatus(ok ? "" : "Text messages weren't allowed. You can change that in the phone's Settings → Apps → Thingkin → Permissions.");
     await connectors.refresh();
   };
   if (FOR_PLAY) return null; // Google Play keeps texts for messaging apps.
@@ -151,7 +151,7 @@ function Texts({ app, connectors }: Props) {
         <Note>{Platform.OS === "ios" ? "iPhones don't let any app read texts." : "Available in the Android app."}</Note>
       ) : !texts ? (
         <>
-          <Note>Android asks for two things: your texts, and your contacts so agents can find “Mom” instead of a number.</Note>
+          <Note>Android asks twice: for your texts, and for your contacts, so Things can find “Mom” instead of a number.</Note>
           <Button title="Connect text messages" kind="primary" onPress={() => void ask()} />
         </>
       ) : (
@@ -191,7 +191,7 @@ function Chats({ app, connectors }: Props) {
       ) : (
         <>
           <Note>
-            Works for WhatsApp, Messenger, Signal, Telegram, Instagram, Google Messages chats and others. Crewbit reads
+            Works for WhatsApp, Messenger, Signal, Telegram, Instagram, Google Messages chats and others. Thingkin reads
             them from their notifications, so only messages that arrive from now on, and not the ones you send. One-time
             codes are skipped.
           </Note>
@@ -206,7 +206,7 @@ function Chats({ app, connectors }: Props) {
           />
           {started && (
             <>
-              <Step n={1}>Switch on “Allow notification access” for Crewbit, then come back.</Step>
+              <Step n={1}>Switch on “Allow notification access” for Thingkin, then come back.</Step>
               <Step n={2}>
                 If it's greyed out or says “Restricted setting”: open App info below, tap ⋮ at the top right, then “Allow
                 restricted settings”, and try step 1 again. Android does this for apps that didn't come from a store.
@@ -239,7 +239,7 @@ function Email({ app, connectors }: Props) {
     return (
       <Block title="✉️ Email">
         <Note ok>✓ {mail.address}</Note>
-        {!mail.smtpHost && <Note>Agents can read this account, but not send from it.</Note>}
+        {!mail.smtpHost && <Note>Things can read this account, but not send from it.</Note>}
         <WhoMayUse app={app} ids={["gmail"]} />
         <Preview connectors={connectors} tool="email_search" />
         <Button title="Disconnect" kind="danger" onPress={() => void accounts.setMail(null)} />
@@ -283,7 +283,7 @@ function Email({ app, connectors }: Props) {
       ) : complete ? (
         <>
           <Note>
-            {known?.name ?? "Your email service"} lets you make a separate password just for Crewbit. Your normal one stays private, and
+            {known?.name ?? "Your email service"} lets you make a separate password just for Thingkin. Your normal one stays private, and
             you can cancel this one at any time.
           </Note>
           {known ? (
@@ -334,7 +334,7 @@ function PhoneCalendar({ app, connectors }: Props) {
           title="Connect phone calendar"
           kind="primary"
           onPress={async () => {
-            if (!(await requestCalendar())) setStatus("The calendar wasn't allowed. You can change that in the phone's Settings → Apps → Crewbit → Permissions.");
+            if (!(await requestCalendar())) setStatus("The calendar wasn't allowed. You can change that in the phone's Settings → Apps → Thingkin → Permissions.");
             await connectors.refresh();
           }}
         />
@@ -396,7 +396,7 @@ function Google({ app }: Props) {
   const client = parseGoogleClient(pasted);
   const ids: ConnectorId[] = (["gmail", "calendar", "drive"] as const).filter((what) => googleCan(google, what));
 
-  /** `account`: the user's own client; without it Crewbit's. */
+  /** `account`: the user's own client; without it Thingkin's. */
   const connect = async (account?: GoogleAccount) => {
     const via = account ? account.via : googleVia;
     setStatus(via === "android" ? "" : "Finish signing in in the browser, then come back.");
@@ -420,16 +420,16 @@ function Google({ app }: Props) {
                 ? "No access was allowed. Sign in again and tick the boxes Google shows."
                 : `✓ ${ids.map((id) => ({ gmail: "Gmail", calendar: "Calendar", drive: "Drive" })[id as "gmail"]).join(", ")}${googleCan(google, "docs") ? ", writing in Docs" : ""}`}
           </Note>
-          {ids.length > 0 && !googleCan(google, "docs") ? <Note>Sign in again to let agents write in your Google Docs too (they always ask first).</Note> : null}
+          {ids.length > 0 && !googleCan(google, "docs") ? <Note>Sign in again to let Things write in your Google Docs too (they always ask first).</Note> : null}
           {ids.length > 0 && <WhoMayUse app={app} ids={ids} />}
           {(google.expired || ids.length < 3 || !googleCan(google, "docs")) && <Button title="Sign in again" kind="primary" onPress={() => void connect(google)} />}
           <Button title="Disconnect" kind="danger" onPress={() => void accounts.setGoogle(null)} />
         </>
       ) : googleVia && !setup ? (
         <>
-          <Note>Agents can then read your email, calendar and files, and send emails and write in Google Docs after your OK.</Note>
+          <Note>Things can then read your email, calendar and files, and send emails and write in Google Docs after your OK.</Note>
           <Button title="Sign in with Google" kind="primary" onPress={() => void connect()} />
-          <Note>Google shows a warning that it hasn't checked this app. That's because Crewbit is a small private project: tap Advanced, then Go to Crewbit, and tick every box.</Note>
+          <Note>Google shows a warning that it hasn't checked this app. That's because Thingkin is a small private project: tap Advanced, then Go to Thingkin, and tick every box.</Note>
           <Button title="Use my own Google key instead" onPress={() => setSetup(true)} />
         </>
       ) : !setup ? (
@@ -565,7 +565,7 @@ function ConnectService({ service, onDone }: { service?: AppService; onDone(): v
         </Field>
       )}
       {wrongKey ? <Note color={t.accent}>That doesn't look like the right key. Check step 2.</Note> : null}
-      <Note>What agents ask for goes through {service?.name ?? "this service"}.</Note>
+      <Note>What Things ask for goes through {service?.name ?? "this service"}.</Note>
       <Button
         title={auth?.kind === "oauth" ? `Sign in to ${service!.name}` : "Connect"}
         kind="primary"

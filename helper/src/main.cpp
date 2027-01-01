@@ -1,8 +1,8 @@
-// Crewbit Helper: joins this computer to a Crewbit cluster, either way round.
+// Thingkin Helper: joins this computer to a Thingkin cluster, either way round.
 // As a helper it lends its memory, and a Mac's GPU: the main phone runs the
 // model and sends some of its layers here over Wi-Fi (llama.cpp's RPC protocol).
 // As the main device it runs the model itself, with phones holding part of it,
-// for the Crewbit website open in this computer's browser (host.cpp).
+// for the Thingkin website open in this computer's browser (host.cpp).
 #include "ggml-backend.h"
 #include "ggml-rpc.h"
 #include "ggml.h"
@@ -28,7 +28,7 @@
 #endif
 
 static const char * kVersion = "1.7";
-static const int kDefaultPort = 50052;  // the same port Crewbit's phone helpers use
+static const int kDefaultPort = 50052;  // the same port Thingkin's phone helpers use
 
 struct Options {
     std::string host = "0.0.0.0";
@@ -49,8 +49,8 @@ struct Options {
 
 static void usage() {
     std::printf(
-        "Crewbit Helper %s: use this computer with your phones, as a helper or as the main device.\n\n"
-        "Usage: crewbit-helper [options]\n"
+        "Thingkin Helper %s: use this computer with your phones, as a helper or as the main device.\n\n"
+        "Usage: thingkin-helper [options]\n"
         "  --port N        port to listen on (default %d)\n"
         "  --name TEXT     name shown on the phones (default: this computer's name)\n"
         "  --threads N     CPU threads to use (default: all but one)\n"
@@ -61,9 +61,9 @@ static void usage() {
         "  --host ADDR     address to listen on (default 0.0.0.0, every network)\n"
         "  --models DIR    where models for this computer are kept\n"
         "  --memory MB     most memory a model may use on this computer; phones hold the rest\n"
-        "  --main-port N   port the Crewbit website finds this program on (default 50054)\n"
+        "  --main-port N   port the Thingkin website finds this program on (default 50054)\n"
         "  --sync-port N   port phones sync with this computer on (default 50055)\n"
-        "  --origin URL    another website that may use it, for your own copy of Crewbit\n"
+        "  --origin URL    another website that may use it, for your own copy of Thingkin\n"
         "  --no-main       only lend this computer; don't let the website run models on it\n",
         kVersion, kDefaultPort);
 }
@@ -93,7 +93,7 @@ static bool parse(int argc, char ** argv, Options & o) {
         else if (a == "--origin") o.origins.push_back(next("--origin"));
         else if (a == "--no-main") o.main = false;
         else if (a == "--version" || a == "-v") {
-            std::printf("crewbit-helper %s (llama.cpp RPC protocol %d.%d.%d)\n", kVersion, RPC_PROTO_MAJOR_VERSION,
+            std::printf("thingkin-helper %s (llama.cpp RPC protocol %d.%d.%d)\n", kVersion, RPC_PROTO_MAJOR_VERSION,
                         RPC_PROTO_MINOR_VERSION, RPC_PROTO_PATCH_VERSION);
             std::exit(0);
         } else if (a == "--help" || a == "-h") {
@@ -124,7 +124,7 @@ static std::filesystem::path cache_dir() {
     const char * xdg = std::getenv("XDG_CACHE_HOME");
     const char * home = std::getenv("HOME");
     std::filesystem::path p = xdg ? std::filesystem::path(xdg) : std::filesystem::path(home ? home : ".") / ".cache";
-    return p / "crewbit-helper";
+    return p / "crewbit-helper";  // the name it had first, so nothing is fetched again
 #endif
 }
 
@@ -181,7 +181,7 @@ int main(int argc, char ** argv) {
     Options o;
     if (!parse(argc, argv, o)) return 2;
     if (o.threads <= 0) o.threads = (int) std::max(1u, std::thread::hardware_concurrency() - 1);
-    if (o.name.empty()) o.name = "Crewbit " + host_name();
+    if (o.name.empty()) o.name = "Thingkin " + host_name();
 
     // Pick what holds the layers: every GPU (a Mac's GPU shares its memory),
     // otherwise the CPU.
@@ -200,7 +200,7 @@ int main(int argc, char ** argv) {
     }
 
     size_t free_total = 0;
-    std::printf("\n  Crewbit Helper %s\n\n  Lending:\n", kVersion);
+    std::printf("\n  Thingkin Helper %s\n\n  Lending:\n", kVersion);
     for (auto * dev : devices) {
         size_t free = 0, total = 0;
         ggml_backend_dev_memory(dev, &free, &total);
@@ -218,7 +218,7 @@ int main(int argc, char ** argv) {
         h.memory_mb = o.memory_mb;
         h.cpu_only = o.cpu_only;
         h.version = kVersion;
-        h.name = o.name.rfind("Crewbit ", 0) == 0 ? o.name.substr(8) : o.name;
+        h.name = plain_name(o.name);
         h.id = helper_id(cache);
         h.models = o.models.empty() ? models_dir() : std::filesystem::path(o.models);
         h.dir = h.models.parent_path();
@@ -227,7 +227,7 @@ int main(int argc, char ** argv) {
         std::printf("\n  To run a model on THIS computer, with phones helping, open in Chrome or Edge:\n"
                     "    %s/Claude-Grok-Bit/#computer\n", o.origins[0].c_str());
         if (!ready) {
-            std::printf("  Not possible yet: port %d is in use. If Crewbit Helper is already open, close this\n"
+            std::printf("  Not possible yet: port %d is in use. If Thingkin Helper is already open, close this\n"
                         "  window. Otherwise wait a moment; it keeps trying.\n", o.main_port);
         }
     }
@@ -236,7 +236,7 @@ int main(int argc, char ** argv) {
     std::printf("\n  To help a phone instead: on that phone, Local AI > Set up this phone > Find.\n");
     if (!addrs.empty()) {
         std::printf("  Or add it by address:\n");
-        for (const auto & a : addrs) std::printf("    %s:%d%s\n", a.c_str(), o.port, a.rfind("192.168.49.", 0) == 0 ? "   (Crewbit private network)" : "");
+        for (const auto & a : addrs) std::printf("    %s:%d%s\n", a.c_str(), o.port, a.rfind("192.168.49.", 0) == 0 ? "   (Thingkin private network)" : "");
     } else {
         std::printf("  This computer has no network address yet: connect it to the same Wi-Fi as the phones.\n");
     }
@@ -250,7 +250,7 @@ int main(int argc, char ** argv) {
         std::string error;
         const std::vector<std::pair<std::string, std::string>> txt = {
             {"ram", std::to_string(free_total >> 20)},
-            {"model", o.name.rfind("Crewbit ", 0) == 0 ? o.name.substr(8) : o.name},
+            {"model", plain_name(o.name)},
             {"v", "rpc" + std::to_string(RPC_PROTO_MAJOR_VERSION)},
             {"id", helper_id(cache)},
             {"kind", "computer"},
@@ -273,7 +273,7 @@ int main(int argc, char ** argv) {
 
     std::printf(
         "\n  Keep this window open while you use it; close it to stop.\n"
-        "  Only run it on networks you trust (home Wi-Fi or the Crewbit private network):\n"
+        "  Only run it on networks you trust (home Wi-Fi or the Thingkin private network):\n"
         "  anyone on the network could send it work.\n\n");
     std::fflush(stdout);
 

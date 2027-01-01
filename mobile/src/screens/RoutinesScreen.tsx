@@ -33,11 +33,11 @@ export function RoutinesScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
     <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
       <Title>Routines</Title>
       <Text style={{ color: t.muted }}>
-        Your agents plan your day or look things up on their own, and have one report ready at the time you pick.
+        Your Things plan your day or look things up on their own, and have one report ready at the time you pick.
       </Text>
       <CreateCard title="New routine" subtitle="Like a plan for your day, or a morning report on the news" onPress={() => setCreating(true)} />
       {!runsInBackground && app.routines.length > 0 && (
-        <Text style={{ color: t.muted, fontSize: 13 }}>This device can't start apps by itself, so routines run when you open Crewbit.</Text>
+        <Text style={{ color: t.muted, fontSize: 13 }}>This device can't start apps by itself, so routines run when you open Thingkin.</Text>
       )}
       {runsInBackground && battery === false && app.routines.length > 0 && (
         <Pressable onPress={() => llama!.requestBatteryUnrestricted()} style={{ padding: 12, borderRadius: t.rb, backgroundColor: t.warnSoft }}>
@@ -145,7 +145,7 @@ function RoutineEditor({ app, initial, onDone }: { app: CrewbitState; initial: R
       <Text style={{ color: t.muted, fontSize: 13, marginBottom: 14 }}>
         {runsInBackground
           ? "It starts early enough to be done in time, also with the phone locked. Keep the phone on Wi-Fi, and charging if a downloaded model does the work."
-          : "This device can't start apps by itself, so the report is made when you open Crewbit after this time."}
+          : "This device can't start apps by itself, so the report is made when you open Thingkin after this time."}
       </Text>
       <View style={{ gap: 10 }}>
         <Button title="Save" kind="primary" onPress={save} />

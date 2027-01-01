@@ -39,14 +39,14 @@ test("web_search uses keyless Tavily by default and formats results", async () =
   const calls: Call[] = [];
   const run = tools(
     fakeFetch(calls, () => ({
-      json: { results: [{ title: "Crewbit", url: "https://example.com/a", content: "A crew of agents." }] },
+      json: { results: [{ title: "Thingkin", url: "https://example.com/a", content: "A crew of agents." }] },
     })),
   );
   const out = await run("web_search", { query: "crewbit", recent_days: 3 });
   assert.equal(calls[0].url, "https://api.tavily.com/search");
   assert.equal(calls[0].headers!["X-Tavily-Access-Mode"], "keyless");
   assert.deepEqual(JSON.parse(calls[0].body!), { query: "crewbit", max_results: 6, search_depth: "basic", time_range: "week" });
-  assert.match(out, /1\. Crewbit\n {3}https:\/\/example\.com\/a/);
+  assert.match(out, /1\. Thingkin\n {3}https:\/\/example\.com\/a/);
 });
 
 test("web_search: Tavily with a key, Serper, and Brave only outside the browser", async () => {

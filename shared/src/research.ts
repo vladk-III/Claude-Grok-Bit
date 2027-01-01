@@ -107,7 +107,7 @@ export const RESEARCH_TOOL_NAMES = [
 ] as const;
 
 const PAGE = 20_000;
-const UA = "Crewbit/1.0 (https://github.com/vladk-III/Claude-Grok-Bit)";
+const UA = "Thingkin/1.0 (https://github.com/vladk-III/Claude-Grok-Bit)";
 
 export type ResearchRunner = (name: string, input: unknown, context?: ToolContext) => Promise<string>;
 

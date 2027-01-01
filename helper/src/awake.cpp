@@ -16,7 +16,7 @@ bool keep_awake(std::string & error) {
 bool keep_awake(std::string & error) {
     IOPMAssertionID id;
     if (IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleSystemSleep, kIOPMAssertionLevelOn,
-                                    CFSTR("Crewbit Helper is lending this Mac to your phone"), &id) == kIOReturnSuccess) {
+                                    CFSTR("Thingkin Helper is lending this Mac to your phone"), &id) == kIOReturnSuccess) {
         return true;
     }
     error = "macOS refused";
@@ -47,7 +47,7 @@ bool keep_awake(std::string & error) {
         prctl(PR_SET_PDEATHSIG, SIGTERM);
 #endif
         if (!std::freopen("/dev/null", "w", stderr)) _exit(127);
-        execlp("systemd-inhibit", "systemd-inhibit", "--what=sleep:idle", "--who=Crewbit Helper",
+        execlp("systemd-inhibit", "systemd-inhibit", "--what=sleep:idle", "--who=Thingkin Helper",
                "--why=Lending this computer to a phone", "--mode=block", "tail", "-f", "/dev/null",
                ("--pid=" + pid_text).c_str(), (char *) nullptr);
         _exit(127);

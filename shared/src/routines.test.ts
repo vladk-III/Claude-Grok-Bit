@@ -134,7 +134,7 @@ test("Stop ends a routine without a report, and a missing crew says so", async (
   const { fetch, runOptions } = setup(() => true);
   const stopped = new AbortController();
   await assert.rejects(runRoutine(weekdays, data, { fetch, runOptions, signal: stopped.signal, onStatus: () => stopped.abort() }), /Stopped/);
-  await assert.rejects(runRoutine({ ...weekdays, crewId: "gone" }, data, { fetch, signal: new AbortController().signal }), /crew no longer exists/);
+  await assert.rejects(runRoutine({ ...weekdays, crewId: "gone" }, data, { fetch, signal: new AbortController().signal }), /Kin no longer exists/);
 });
 
 test("the inbox and run records survive changes made at the same time", async () => {

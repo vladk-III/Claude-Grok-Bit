@@ -1,7 +1,7 @@
 # How a small model finishes a big job
 
-Why models get stuck or run out of room on long jobs, what research suggests doing about it, and how Crewbit's
-on-device **research reviews**, **helper chains** and **director crews** put it to use.
+Why models get stuck or run out of room on long jobs, what research suggests doing about it, and how Thingkin's
+on-device **research reviews**, **helper chains** and **director Kins** put it to use.
 
 ## The problem
 
@@ -20,8 +20,8 @@ build on its own mistake.
 
 | Approach | Idea | Evidence |
 |---|---|---|
-| **Drop old results** | Once a page has been used, hide it and keep only a line about it | [JetBrains Research](https://arxiv.org/abs/2508.21433) found this about halved the cost of coding agents and did as well as having a model write summaries |
-| **Compact** | Summarize the conversation when it gets long and go on from the summary | [ReSum](https://arxiv.org/abs/2509.13313) reports 4.5% better results on average for web research agents |
+| **Drop old results** | Once a page has been used, hide it and keep only a line about it | [JetBrains Research](https://arxiv.org/abs/2508.21433) found this about halved the cost of coding Things and did as well as having a model write summaries |
+| **Compact** | Summarize the conversation when it gets long and go on from the summary | [ReSum](https://arxiv.org/abs/2509.13313) reports 4.5% better results on average for web research Things |
 | **Fixed-size memory** | Read piece by piece, rewriting one short memory each time | [MemAgent](https://arxiv.org/abs/2507.02259) answered questions about texts of up to 3.5 million tokens with an 8K window |
 | **Notes outside the context** | Save findings to a file and load only what the next step needs | Recommended in [Anthropic's guide to context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) |
 | **Separate helpers** | Each helper starts with an empty context and hands back a short summary | Same guide |
@@ -39,7 +39,7 @@ build on its own mistake.
 - **Good sources can matter more than size.** [OpenScholar](https://arxiv.org/abs/2411.14199), an 8B open model with search
   and self-feedback, was 5% more correct than GPT-4o on its authors' benchmark of literature questions.
 
-## How Crewbit writes a research review
+## How Thingkin writes a research review
 
 The app runs the job, and the model does one small thing at a time. No step sees the whole job.
 
@@ -63,7 +63,7 @@ step: if the app is closed or you tap Stop, say **continue** in the same chat wi
 
 ## Helper chains
 
-A crew whose teamwork is **Helper chain** gives each step to an agent of its own:
+A Kin whose teamwork is **Helper chain** gives each step to a Thing of its own:
 
 1. **Asks what's unclear, then plans** (the first member). At most one round of questions, and only when the request could mean
    very different things. "Go ahead" skips it. Scheduled reports never ask.
@@ -74,15 +74,15 @@ A crew whose teamwork is **Helper chain** gives each step to an agent of its own
 5. **Checks it.** The one who looked for gaps compares the draft with the notes, the writer corrects it, and the app removes links
    that aren't in the notes.
 
-The chat shows one short line per step. The notes are under *thinking*, and aren't sent along with later messages. One agent can also
-play every part. If a member uses a small on-device model, the whole crew follows the fixed steps above, with the checks done by
+The chat shows one short line per step. The notes are under *thinking*, and aren't sent along with later messages. One Thing can also
+play every part. If a member uses a small on-device model, the whole Kin follows the fixed steps above, with the checks done by
 the app.
 
 ### Thorough or quick
 
 The chain takes on any request, however it is worded. Only small talk, a change to an earlier reply, creative writing, and messages about your own
-calendar, email and the like stay with the first agent. It then says that it answered alone; say **research it** to pass the request on after all.
-If everyone in the crew can search, the last member checks instead, so nobody checks only their own work.
+calendar, email and the like stay with the first Thing. It then says that it answered alone; say **research it** to pass the request on after all.
+If everyone in the Kin can search, the last member checks instead, so nobody checks only their own work.
 
 A chain is **thorough** unless you choose **Quick** (Teamwork → How detailed?).
 
@@ -116,26 +116,26 @@ With small models the app goes through the list itself, by looking for words and
 the list is done, the model may add one question of its own. Larger models get the list as instructions. The chat shows each question with
 what was missing.
 
-We found no study showing that such a checklist by itself makes research agents more thorough. What has been tested is going back to the
+We found no study showing that such a checklist by itself makes research Things more thorough. What has been tested is going back to the
 plan with what was found, as in [WebWeaver](https://arxiv.org/abs/2509.13312), and the rounds here do that.
 
 Why the app passes the work on, and why there are checks in between: in
-[one comparison of 180 setups](https://arxiv.org/html/2512.08296v2), agents working independently amplified errors about 17 times,
-against about 4 times with a coordinator. [Another study](https://arxiv.org/abs/2604.02460) found that a single agent often
+[one comparison of 180 setups](https://arxiv.org/html/2512.08296v2), Things working independently amplified errors about 17 times,
+against about 4 times with a coordinator. [Another study](https://arxiv.org/abs/2604.02460) found that a single Thing often
 does as well for the same amount of thinking. A chain is for questions with several parts, not for quick ones.
 
-## Director crews
+## Director Kins
 
-Reviews and chains follow a fixed route. A crew whose teamwork is **Director** (Crews → New crew → **Project crew**) is for any other big job: you
+Reviews and chains follow a fixed route. A Kin whose teamwork is **Director** (Kins → New Kin → **Project Kin**) is for any other big job: you
 say what you want and how long it may take, and it works until the job is done or the time is up.
 
 | Who | Does |
 |---|---|
 | **Director** (first member) | Decides which parts the result needs, makes up a helper for each piece of work, and decides what happens when work is sent back |
-| **Helpers** (the other members) | Each does one task, with an empty context. The name and the instructions are made up for the task; the model, the tools and what it may access are those of your agent |
+| **Helpers** (the other members) | Each does one task, with an empty context. The name and the instructions are made up for the task; the model, the tools and what it may access are those of your Thing |
 | **Checker** (the one you choose, or a member who doesn't search) | Looks at each result before it is used |
 
-One agent can play all of them. They work **one after another**, never at the same time, so a phone only has to run one model at a time. Members
+One Thing can play all of them. They work **one after another**, never at the same time, so a phone only has to run one model at a time. Members
 that use the same model save it from being loaded again.
 
 ### The loop
@@ -163,9 +163,9 @@ that use the same model save it from being loaded again.
 
 ### How long
 
-Choose the longest working time when you make the crew (30 minutes to 7 hours, 2 hours to begin with), or say it in the message: *work on this for 3 hours*, *until 7 am*, *overnight*. It
+Choose the longest working time when you make the Kin (30 minutes to 7 hours, 2 hours to begin with), or say it in the message: *work on this for 3 hours*, *until 7 am*, *overnight*. It
 stops earlier when nothing is left to improve. Seven hours is the limit because Android lets an app work for eight hours at a time, and the end needs some room. On an iPhone or iPad, keep the
-app open. The website has to stay open too. Online models cost money per request, so such a crew stops after 250 steps until you say *continue*. A routine can use a director crew: it then starts early enough to have its full time.
+app open. The website has to stay open too. Online models cost money per request, so such a Kin stops after 250 steps until you say *continue*. A routine can use a director Kin: it then starts early enough to have its full time.
 
 Before it starts, the director may ask you one or two things. Say "go ahead" to skip that. In a routine it never asks.
 
@@ -188,14 +188,14 @@ An hours-long run and a real phone haven't been tried yet. A larger model, on a 
 
 ### Why it is built like this
 
-- [Magentic-One](https://arxiv.org/abs/2411.04468) works in a similar way: one lead agent plans, hands out work, tracks progress and changes the plan when it stalls.
+- [Magentic-One](https://arxiv.org/abs/2411.04468) works in a similar way: one lead Thing plans, hands out work, tracks progress and changes the plan when it stalls.
   There the lead model writes that record itself. A small model can't be relied on for that, so here the app does it.
-- A [study of why such teams fail](https://arxiv.org/abs/2503.13657) found 14 kinds of failure in three groups: unclear tasks, agents working at cross purposes, and
+- A [study of why such teams fail](https://arxiv.org/abs/2503.13657) found 14 kinds of failure in three groups: unclear tasks, Things working at cross purposes, and
   poor checking, including stopping too early. Hence one task per helper, one place where decisions are made, and a check on every result.
 - Models are [poor at correcting themselves without outside feedback](https://arxiv.org/abs/2310.01798). So what can be checked without a model is checked by the app. The
   checker is a weaker safeguard, especially when it is the same small model: it can pass bad work or send back good work, which is why tries are limited.
 
-## Agents that call tools
+## Things that call tools
 
 Claude and other online models decide for themselves what to look up, and every result used to be sent again with each further
 step. Once the results add up (30,000 characters, or 25,000 tokens of input with Claude), older ones are now
@@ -206,7 +206,7 @@ cleared:
   not Claude's built-in web search.
 - With **other providers**, by the app. The start of each old result stays, with a note on how to see the rest.
 
-If the agent asks for a cleared result again, the app hands it over without a second lookup.
+If the Thing asks for a cleared result again, the app hands it over without a second lookup.
 
 ## What it can't do
 

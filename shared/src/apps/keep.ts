@@ -1,4 +1,4 @@
-// Notes and focus time: two ready-made apps Crewbit fills by itself. Being ordinary apps,
+// Notes and focus time: two ready-made apps Thingkin fills by itself. Being ordinary apps,
 // they show on the Apps screen, as widgets and in the backup, and agents can work with them.
 import { APP_IDEAS, readyApp } from "./build";
 import type { DayEvent, DayLine } from "./today";

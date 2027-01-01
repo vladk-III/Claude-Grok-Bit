@@ -1,4 +1,4 @@
-"""A screenshot shared to Crewbit while it is closed: its text is read on the phone, an agent
+"""A screenshot shared to Thingkin while it is closed: its text is read on the phone, an agent
 says what matters, and the task is on the list with Undo. An online agent gets the text only
 after a yes; one on the user's own network (here a stand-in on this computer) right away."""
 import json

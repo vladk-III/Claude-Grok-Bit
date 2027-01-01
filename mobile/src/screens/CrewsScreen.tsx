@@ -83,7 +83,7 @@ function CrewEditor({
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
       <Text style={{ color: t.text, fontSize: 22, fontWeight: "600", marginBottom: 16 }}>
-        {isNew ? "New crew" : `Edit ${initial.name}`}
+        {isNew ? "New Kin" : `Edit ${initial.name}`}
       </Text>
       <Field label="Name">
         <Input value={c.name} onChangeText={(v) => setC({ ...c, name: v })} />
@@ -157,8 +157,8 @@ function CrewEditor({
           title="Save"
           kind="primary"
           onPress={() => {
-            if (c.agentIds.length === 0) return Alert.alert("Pick at least one agent.");
-            app.saveCrew({ ...c, name: c.name.trim() || "Crew" });
+            if (c.agentIds.length === 0) return Alert.alert("Pick at least one Thing.");
+            app.saveCrew({ ...c, name: c.name.trim() || "Kin" });
             onDone();
           }}
         />

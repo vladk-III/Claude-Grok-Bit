@@ -38,7 +38,7 @@ export function Today({ app, nav, onOpen, planning }: { app: CrewbitState; nav: 
   useEffect(() => {
     look();
     const sub = AppState.addEventListener("change", (s) => s === "active" && look());
-    // Also while Crewbit is open: Android tells when the calendar changes.
+    // Also while Thingkin is open: Android tells when the calendar changes.
     const changed = homeWidgets?.onTap(look);
     return () => {
       sub.remove();
@@ -108,11 +108,11 @@ export function Today({ app, nav, onOpen, planning }: { app: CrewbitState; nav: 
   };
   const connect = async () => {
     if (await requestCalendar()) return look();
-    Alert.alert("The calendar wasn't allowed", "You can change that in the phone's Settings → Apps → Crewbit → Permissions.");
+    Alert.alert("The calendar wasn't allowed", "You can change that in the phone's Settings → Apps → Thingkin → Permissions.");
   };
   const pin = () => {
     if (Platform.OS !== "ios" && homeWidgets!.pin(TODAY)) return;
-    Alert.alert("Put Today on your home screen", Platform.OS === "ios" ? "Hold an empty spot on the home screen, tap Edit, then Add Widget, and search for Crewbit. Hold the new widget and tap Edit Widget to choose Today." : "Hold an empty spot on the home screen, tap Widgets, and pick Crewbit. Choose Today when it asks which app to show.");
+    Alert.alert("Put Today on your home screen", Platform.OS === "ios" ? "Hold an empty spot on the home screen, tap Edit, then Add Widget, and search for Thingkin. Hold the new widget and tap Edit Widget to choose Today." : "Hold an empty spot on the home screen, tap Widgets, and pick Thingkin. Choose Today when it asks which app to show.");
   };
 
   // Which list it is on only matters when there are several.
@@ -240,7 +240,7 @@ export function AddedRows({ store, added, onOpen }: { store: MiniAppStore; added
           <View style={{ flex: 1 }}>
             <Press onPress={() => onOpen(entry.app)} label={`Open ${title}`} style={{ minHeight: 44, justifyContent: "center" }}>
               <Text numberOfLines={2} style={{ color: t.text, fontSize: 16, fontWeight: "600" }}>{title}</Text>
-              <Text numberOfLines={2} style={{ color: t.muted, fontSize: 13 }}>{["Added by the agent", detail].filter(Boolean).join(" · ")}</Text>
+              <Text numberOfLines={2} style={{ color: t.muted, fontSize: 13 }}>{["Added by the Thing", detail].filter(Boolean).join(" · ")}</Text>
             </Press>
           </View>
           <Button title="Undo" onPress={() => void store.handle(entry.app, { op: "remove", table: entry.table, row: entry.row })} />

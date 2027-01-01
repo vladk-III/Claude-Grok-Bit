@@ -124,7 +124,7 @@ export const chatWatcher: RunWatcher = {
       status: task.status,
       finish({ reply, stopped }) {
         if (AppState.currentState !== "active" && !stopped) {
-          backgroundAgents?.notifyAt(0, title, reply ? excerpt(reply) : "This one didn't finish. Open Crewbit to see why.", conversationId);
+          backgroundAgents?.notifyAt(0, title, reply ? excerpt(reply) : "This one didn't finish. Open Thingkin to see why.", conversationId);
         }
         task.end();
       },

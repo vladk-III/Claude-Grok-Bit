@@ -87,17 +87,17 @@ export function MemorySection({ app }: { app: CrewbitState }) {
   return (
     <Section title="Memory">
       <Note>
-        Say “remember that…” in a chat, or say yes when Crewbit asks. Memories stay on this phone: they are never synced to GitHub. Don't put passwords here.
+        Say “remember that…” in a chat, or say yes when Thingkin asks. Memories stay on this phone: they are never synced to GitHub. Don't put passwords here.
       </Note>
       <Text style={{ color: t.text }}>Who can use them:</Text>
       <Row>
         <Chip label="Only my own devices" selected={!app.memoryOnline} onPress={() => app.setMemoryOnline(false)} />
-        <Chip label="Online agents too" selected={app.memoryOnline} onPress={() => app.setMemoryOnline(true)} />
+        <Chip label="Online Things too" selected={app.memoryOnline} onPress={() => app.setMemoryOnline(true)} />
       </Row>
       <Note color={app.memoryOnline ? t.danger : undefined}>
         {app.memoryOnline
-          ? "Memories are also sent to the online AI provider of whichever agent you talk to."
-          : "Only agents running on your own devices use them: on-device models, your phone cluster, or a computer on your own network. A crew with an online agent (like Claude) isn't told."}
+          ? "Memories are also sent to the online AI provider of whichever Thing you talk to."
+          : "Only Things running on your own devices use them: on-device models, your phone cluster, or a computer on your own network. A Kin with an online Thing (like Claude) isn't told."}
       </Note>
       <Text style={{ color: t.text }}>Ask me whether to remember things:</Text>
       <Row>
@@ -138,7 +138,7 @@ export function MemorySection({ app }: { app: CrewbitState }) {
           title="Forget everything"
           kind="danger"
           onPress={() =>
-            Alert.alert("Forget everything?", "All agents lose what you had them remember. This can't be undone.", [
+            Alert.alert("Forget everything?", "All Things lose what you had them remember. This can't be undone.", [
               { text: "Cancel", style: "cancel" },
               { text: "Forget", style: "destructive", onPress: app.clearMemories },
             ])

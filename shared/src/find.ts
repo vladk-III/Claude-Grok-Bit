@@ -1,4 +1,4 @@
-// Finds things in everything Crewbit keeps on this device: tasks, notes, app entries, chats
+// Finds things in everything Thingkin keeps on this device: tasks, notes, app entries, chats
 // and memories. Plain word matching, so it works at once, offline and without a model.
 // Agents on the user's own devices get the best matches when a question asks for them.
 import { keywords } from "./engine/compact";
@@ -58,7 +58,7 @@ function docs({ store, chats = [], memories = [], except }: FindIn): Doc[] {
       }
     }
   for (const c of chats)
-    if (!except?.includes(c.id)) for (const m of c.messages) if (m.text.trim()) out.push({ kind: "chat", title: c.title, body: `${m.role === "user" ? "You" : (m.agentName ?? "Agent")}: ${m.text}`, where: "Chat", at: m.createdAt, chat: c.id });
+    if (!except?.includes(c.id)) for (const m of c.messages) if (m.text.trim()) out.push({ kind: "chat", title: c.title, body: `${m.role === "user" ? "You" : (m.agentName ?? "Thing")}: ${m.text}`, where: "Chat", at: m.createdAt, chat: c.id });
   for (const m of memories) out.push({ kind: "memory", title: m.text, body: m.outline ?? "", where: `Memory, ${MEMORY_LABEL[m.kind].name.toLowerCase()}`, at: m.updatedAt });
   return out;
 }

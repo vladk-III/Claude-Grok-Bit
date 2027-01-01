@@ -1,5 +1,5 @@
 """What's on the user's mind, from anywhere on the phone: the box opens over another app from
-the quick-settings tile's intent and Crewbit's shortcut, sorts what is typed without any AI
+the quick-settings tile's intent and Thingkin's shortcut, sorts what is typed without any AI
 model, and the app finds it again, times the work and counts it in the week."""
 import sys
 import time
@@ -16,11 +16,11 @@ install(sys.argv[1])
 clean_home()
 save({"crewbit:apps": []})
 launch()
-wait_for("Crewbit", lambda: find(text="Today"), 60)
-assert "Brain dump" in shell("dumpsys shortcut"), "no shortcut on Crewbit's icon"
+wait_for("Thingkin", lambda: find(text="Today"), 60)
+assert "Brain dump" in shell("dumpsys shortcut"), "no shortcut on Thingkin's icon"
 close_app()
 
-# The real tile: added, then tapped with Crewbit closed.
+# The real tile: added, then tapped with Thingkin closed.
 tap_tile()
 box = wait_for("the box", lambda: find(text="What's on your mind?"), 60)
 time.sleep(2)

@@ -33,7 +33,7 @@ T = T_local + N · RTT + D / Rate
 where `N` is the number of round trips, `RTT` the round-trip time (about 1.5 ms on good Wi-Fi), `D`
 the data moved and `Rate` the link speed. Their four-layer design follows from that:
 
-| WiCi layer | Idea | Crewbit equivalent |
+| WiCi layer | Idea | Thingkin equivalent |
 |---|---|---|
 | Compatibility | Apps keep using normal APIs | llama.cpp sees helpers as ordinary `ggml` RPC devices |
 | Semantic transport | Cache stable facts, deduplicate payloads, batch/pipeline calls | Helpers cache tensors over 10 MB by hash (`cluster_cache/`), so reloading a model mostly skips the upload (▶ 1:29) |
@@ -118,7 +118,7 @@ available as *Home Wi-Fi* in the setup, and is the one to use overnight (below).
 
 ### Computers as helpers
 
-`helper/` builds **Crewbit Helper**, a desktop llama.cpp RPC worker (`ggml_backend_rpc_start_server`)
+`helper/` builds **Thingkin Helper**, a desktop llama.cpp RPC worker (`ggml_backend_rpc_start_server`)
 from the same pinned llama.cpp that `fetch-engine.sh` puts in the Android app, so the protocol
 (currently RPC 7.0.0) always matches. It:
 
@@ -167,7 +167,7 @@ tried on a real iPhone or iPad.
 
 For a routine that runs at night on a model shared across devices. Setup is step by step on both
 sides: on the main phone *Set up this phone to run the model*, on the helper *Let this phone help
-another one* → **Overnight**. Use home Wi-Fi: a private network ends when Crewbit closes.
+another one* → **Overnight**. Use home Wi-Fi: a private network ends when Thingkin closes.
 
 **Android helper** (`ClusterWorkerService`): a foreground service in its own process with a wake lock.
 
@@ -190,7 +190,7 @@ another one* → **Overnight**. Use home Wi-Fi: a private network ends when Crew
 high-performance lock is treated the same. A radio that has just sent something stays awake though,
 so both sides send a byte every 20 ms while working.
 
-**Computers**: Crewbit Helper keeps the computer awake while its window is open (Windows
+**Computers**: Thingkin Helper keeps the computer awake while its window is open (Windows
 `SetThreadExecutionState`, macOS power assertion, Linux `systemd-inhibit`); the screen may lock and
 turn off. A laptop sleeps when its lid is closed. `--allow-sleep` turns this off.
 
@@ -200,7 +200,7 @@ An emulator has no real Wi-Fi radio, so speed with the screen locked still has t
 
 ### A computer as the main device
 
-Crewbit Helper (1.2 and later) can also run the model itself, for the Crewbit website open on that
+Thingkin Helper (1.2 and later) can also run the model itself, for the Thingkin website open on that
 computer, with phones as helpers. `helper/src/host.cpp` serves it on `127.0.0.1:50054`:
 
 * `/v1/chat/completions` and `/v1/models`: OpenAI's API, so agents use it like any provider
@@ -208,7 +208,7 @@ computer, with phones as helpers. `helper/src/host.cpp` serves it on `127.0.0.1:
 * `/api/…`: status, phones, downloads (with `curl`, resumable) and loading, for the setup screens
   (`web/src/components/ComputerView.tsx`).
 
-Only that computer can connect, and only from the Crewbit website: it checks `Origin`, the `Host`
+Only that computer can connect, and only from the Thingkin website: it checks `Origin`, the `Host`
 name (against sites that point their own name at 127.0.0.1) and the content type. Your own copy of the
 website needs `--origin https://…`. Browsers may ask before a website reaches the computer; Safari
 doesn't allow it at all.
@@ -232,7 +232,7 @@ Writing one word takes each device's work on its layers, plus one wait for every
 time per word = Σ layersᵢ · cᵢ + Σ waitᵢ (helpers with layers only)
 ```
 
-`cluster/placement.h`, used by the Android app and Crewbit Helper, does this before loading:
+`cluster/placement.h`, used by the Android app and Thingkin Helper, does this before loading:
 
 * **Measure** each device: it multiplies 45 MB of made-up 4-bit weights, created on the device itself, with
   one word's numbers, once and sixteen times. The difference is the work, which gives `cᵢ`; the rest is the
@@ -256,12 +256,12 @@ been measured on real phones yet, and gains little when devices are alike or the
 ### Several replies at once
 
 A second reply on the same device gains nothing: both would share the memory speed that limits one. So
-Crewbit gives each device at most one reply, and each device with room for the whole model a copy.
+Thingkin gives each device at most one reply, and each device with room for the whole model a copy.
 
 * **Phone as the main device** (Android): `shared/src/lanes.ts` plans the *lanes*, the phone itself and each helper that can hold
   the whole model, or all of them together when none can. A reply takes the free lane that has the
   model loaded, then the fastest. The engine keeps one model per lane (`patches/two-at-once.patch`, up to 6).
-* **Computer as the main device** (Crewbit Helper 1.6): `Host::sit` in `helper/src/host.cpp` does the same.
+* **Computer as the main device** (Thingkin Helper 1.6): `Host::sit` in `helper/src/host.cpp` does the same.
 * **How it's held on a helper**: with the same RPC protocol, by putting all layers there. The main device keeps
   the word tables and picks the words, so one round trip is added per word.
 * **A helper gets its copy over Wi-Fi**, from the main device, when it's first needed. After that it's cached there.
@@ -274,7 +274,7 @@ leave in the middle. `mobile/test/together_check.py` runs two jobs at once in an
 ### When helpers leave
 
 Phones walk out of range, run out of battery or get closed. A main phone and a main computer
-(Crewbit Helper 1.5 and later) treat that the same way:
+(Thingkin Helper 1.5 and later) treat that the same way:
 
 * **Mid-reply**, the reply goes on at the same word. The model is loaded again with the devices still
   there, reads the chat and the words it had already written, and continues. That costs the time of a

@@ -55,7 +55,7 @@ export function LocalScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
         <Title>Local AI</Title>
         <Text style={{ color: t.muted }}>
-          On-device models and the phone cluster need the Crewbit Android app on a 64-bit phone (see Get the app on the
+          On-device models and the phone cluster need the Thingkin Android app on a 64-bit phone (see Get the app on the
           website). {llama?.nativeError() ? `Engine error: ${llama.nativeError()}` : ""}
         </Text>
       </ScrollView>
@@ -127,7 +127,7 @@ function Models({ app }: { app: CrewbitState }) {
     try {
       await downloadGguf(choice, (p) => setBusy({ file: choice.file, progress: p }));
       ensureLocalProvider(app);
-      setStatus(choice.eyes ? "✓ Your agents can see pictures now. Tap + next to the message box to add one." : `✓ ${choice.file} downloaded. Tap "New agent" to chat with it.`);
+      setStatus(choice.eyes ? "✓ Your Things can see pictures now. Tap + next to the message box to add one." : `✓ ${choice.file} downloaded. Tap "New Thing" to chat with it.`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setStatus(/cancel/i.test(msg) ? "Download cancelled." : msg);
@@ -139,7 +139,7 @@ function Models({ app }: { app: CrewbitState }) {
 
   const usedBy = (file: string) => {
     const names = app.agents.filter((a) => a.provider === LOCAL_PROVIDER_ID && a.model === file).map((a) => a.name);
-    return names.length ? `\n\nUsed by: ${names.join(", ")}. Those agents will need another model.` : "";
+    return names.length ? `\n\nUsed by: ${names.join(", ")}. Those Things will need another model.` : "";
   };
 
   const confirmDelete = (m: GgufModel) =>
@@ -157,7 +157,7 @@ function Models({ app }: { app: CrewbitState }) {
     ]);
 
   const confirmDeleteAll = () =>
-    Alert.alert("Delete all models?", `Frees ${gb(used)}, including unfinished downloads. Agents that use them will need another model.`, [
+    Alert.alert("Delete all models?", `Frees ${gb(used)}, including unfinished downloads. Things that use them will need another model.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete all",
@@ -172,7 +172,7 @@ function Models({ app }: { app: CrewbitState }) {
 
   const newAgent = (m: GgufModel) => {
     const { name } = addLocalAgent(app, m.file);
-    setStatus(`Added agent "${name}". Put it in a crew under Crews, or edit an existing agent to use it.`);
+    setStatus(`Added Thing "${name}". Put it in a Kin under Kins, or edit an existing Thing to use it.`);
   };
 
   const loadNow = async (m: GgufModel) => {
@@ -183,7 +183,7 @@ function Models({ app }: { app: CrewbitState }) {
       const { ready, shared } = await warmUp(m.file, { onProgress: (p) => setLoading({ file: m.file, progress: p }), onStatus: setStatus });
       const skipped = skippedHelpers();
       setStatus(
-        (shared ? `✓ Loaded across the cluster: ${shared}` : ready.length > 1 ? `✓ ${ready.join(", ")} each have their own copy, so ${ready.length} agents can work at the same time.` : `✓ ${m.file} is loaded and ready.`) +
+        (shared ? `✓ Loaded across the cluster: ${shared}` : ready.length > 1 ? `✓ ${ready.join(", ")} each have their own copy, so ${ready.length} Things can work at the same time.` : `✓ ${m.file} is loaded and ready.`) +
           (skipped.length ? ` (${skipped.join(", ")} didn't answer, so this load skipped them.)` : ""),
       );
     } catch (err) {
@@ -242,7 +242,7 @@ function Models({ app }: { app: CrewbitState }) {
           </Text>
           {loading?.file === m.file && <ProgressBar value={loading.progress} />}
           <Row>
-            <Chip label="New agent" onPress={() => newAgent(m)} />
+            <Chip label="New Thing" onPress={() => newAgent(m)} />
             <Chip label={loading?.file === m.file ? "Loading…" : "Load now"} onPress={() => void loadNow(m)} />
             <Chip label="🗑 Delete" onPress={() => confirmDelete(m)} />
           </Row>
@@ -302,7 +302,7 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
 
   return (
     <Section title="Phone cluster">
-      <Note>Link phones and computers, so several agents work at the same time, or to run a model too big for one.</Note>
+      <Note>Link phones and computers, so several Things work at the same time, or to run a model too big for one.</Note>
       {!helperOnly && (
         <>
           <PickCard wide icon="📱" title="Set up this phone to run the model" subtitle="Step by step: link helpers, pick a model, let it work overnight" onPress={() => onSetup("main")} />
@@ -361,8 +361,8 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
               </Row>
               <Note>
                 {settings.sharing === "together"
-                  ? "Every reply uses all devices. Leaves each one more free memory, but one agent answers at a time."
-                  : "Several agents answer at the same time, each at full speed, and long jobs are divided. Models too big for one device are still shared."}
+                  ? "Every reply uses all devices. Leaves each one more free memory, but one Thing answers at a time."
+                  : "Several Things answer at the same time, each at full speed, and long jobs are divided. Models too big for one device are still shared."}
               </Note>
               <Row>
                 <Chip label="Re-check speed" onPress={() => void measure()} />
@@ -404,7 +404,7 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
                   <Text style={{ color: t.text }}>
                     1. Open Settings → Wi-Fi and tap <Text style={{ fontWeight: "600" }}>{net.networkName}</Text>.{"\n"}
                     2. Paste the password (it's already copied).{"\n"}
-                    3. Come back to Crewbit. It links by itself.
+                    3. Come back to Thingkin. It links by itself.
                   </Text>
                   <Button title="Open Settings" kind="primary" onPress={() => void Linking.openSettings()} />
                 </>
@@ -413,7 +413,7 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
               {net?.role !== "helper" && <Note>Address for the main phone: {ip ? `${ip}:${worker?.port}` : "connect to Wi-Fi"}</Note>}
               {helperOnly ? (
                 <Note>
-                  Keep Crewbit on screen and don't lock this {thisDevice}: iOS pauses helping then, which stops the model on
+                  Keep Thingkin on screen and don't lock this {thisDevice}: iOS pauses helping then, which stops the model on
                   the main phone. For helping overnight, use an Android phone or a computer. Lending up to {((worker?.ramMb ?? 0) / 1024).toFixed(1)} GB.
                 </Note>
               ) : (
@@ -424,13 +424,13 @@ function Cluster({ onSetup }: { onSetup: (role: ClusterRole) => void }) {
                   </View>
                   <Note>
                     {worker?.overnight
-                      ? "Helps whenever this phone is charging, also after a restart. You can lock it and close Crewbit."
-                      : "Keep Crewbit open on this phone for full speed. It keeps a cached copy, so the next load is quicker."}
+                      ? "Helps whenever this phone is charging, also after a restart. You can lock it and close Thingkin."
+                      : "Keep Thingkin open on this phone for full speed. It keeps a cached copy, so the next load is quicker."}
                   </Note>
                 </>
               )}
               {worker?.throttled && <Note color={t.accent}>
-                  {helperOnly ? `This ${thisDevice} is hot, so it's running slower.` : "Android is slowing this phone down. Allow unrestricted battery for Crewbit."}
+                  {helperOnly ? `This ${thisDevice} is hot, so it's running slower.` : "Android is slowing this phone down. Allow unrestricted battery for Thingkin."}
                 </Note>}
               <Button title="Stop helping" kind="danger" disabled={!!busy} onPress={() => void stopHelping()} />
             </View>

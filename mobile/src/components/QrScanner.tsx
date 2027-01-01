@@ -1,4 +1,4 @@
-// Full-screen camera that reads a Crewbit pairing QR code.
+// Full-screen camera that reads a Thingkin pairing QR code.
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useRef } from "react";
 import { Modal, Pressable, View } from "react-native";
@@ -27,7 +27,7 @@ export function QrScanner<T>({ visible, onClose, read, onRead, where }: { visibl
         ) : (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 16 }}>
             <Text style={{ color: "#fff", textAlign: "center", fontSize: 16 }}>
-              Crewbit needs the camera to scan the code shown on {where}. Nothing is recorded.
+              Thingkin needs the camera to scan the code shown on {where}. Nothing is recorded.
             </Text>
             <Button title="Allow camera" kind="primary" onPress={() => void requestPermission()} />
           </View>

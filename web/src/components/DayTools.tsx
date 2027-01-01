@@ -257,7 +257,7 @@ export function WeekCard({ store, onAsk }: { store: MiniAppStore; onAsk: () => v
       {w.late.length > 5 && <p className="muted small">and {w.late.length - 5} more</p>}
       <div className="row">
         <button className="btn" onClick={onAsk}>
-          Ask an agent about it
+          Ask a Thing about it
         </button>
       </div>
     </div>

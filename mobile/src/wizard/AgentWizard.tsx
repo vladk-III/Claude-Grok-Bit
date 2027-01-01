@@ -285,7 +285,7 @@ export function AgentWizard({
 
   return (
     <Wizard
-      title="New agent"
+      title="New Thing"
       steps={AGENT_STEPS}
       step={step}
       setStep={setStep}
@@ -293,7 +293,7 @@ export function AgentWizard({
       onCancel={onCancel}
       finish={
         <Button
-          title={`✓ Create ${a.name.trim() || "agent"}`}
+          title={`✓ Create ${a.name.trim() || "Thing"}`}
           kind="primary"
           onPress={() => {
             const done = { ...a, name: a.name.trim(), tagline: a.tagline.trim(), systemPrompt: a.systemPrompt.trim() };
@@ -328,8 +328,8 @@ export function AgentCreated({
       <Text style={{ color: t.muted }}>What next?</Text>
       <View style={{ alignSelf: "stretch", gap: 10 }}>
         <Button title={`Chat with ${agent.name}`} kind="primary" onPress={onChat} />
-        <Button title={`Put ${agent.name} in a crew`} onPress={onCrew} />
-        <Button title="Back to agents" onPress={onDone} />
+        <Button title={`Put ${agent.name} in a Kin`} onPress={onCrew} />
+        <Button title="Back to Things" onPress={onDone} />
       </View>
     </View>
   );

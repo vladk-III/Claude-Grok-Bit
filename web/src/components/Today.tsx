@@ -123,7 +123,7 @@ function Line({ line: { group, day, time, task }, many, store, onOpen }: { line:
 }
 
 /** Under a message: what the agent put in the user's apps by itself, each with Undo. */
-export function AddedRows({ store, added, onOpen, by = "Added by the agent" }: { store: MiniAppStore; added: Added[]; onOpen?: (app: string) => void; by?: string }) {
+export function AddedRows({ store, added, onOpen, by = "Added by the Thing" }: { store: MiniAppStore; added: Added[]; onOpen?: (app: string) => void; by?: string }) {
   const rows = useAdded(store, added);
   if (rows.length === 0) return null;
   return (

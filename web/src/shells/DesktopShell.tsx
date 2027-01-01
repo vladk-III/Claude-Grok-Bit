@@ -21,7 +21,7 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
     <div className="layout">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark"><Icon name="bolt" size={18} fill /></span> Crewbit
+          <span className="brand-mark"><Icon name="bolt" size={18} fill /></span> Thingkin
         </div>
         <button
           className="btn primary wide new-chat"

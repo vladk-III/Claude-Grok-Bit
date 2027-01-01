@@ -13,7 +13,7 @@ import android.content.pm.PackageManager
 import android.provider.CalendarContract
 
 /**
- * Has Android wake Crewbit as soon as something in the calendar changes, also with the app
+ * Has Android wake Thingkin as soon as something in the calendar changes, also with the app
  * closed, so the widget and the notices before events are never behind. Told in two ways,
  * as a phone may hold back either: the calendar's own broadcast, and a job waiting for a change.
  */
@@ -36,7 +36,7 @@ object CalendarWatch {
 
   fun changed(context: Context) {
     HomeWidget.updateAll(context)
-    // Crewbit's own screens, if they are open.
+    // Thingkin's own screens, if they are open.
     HomeWidget.onTap?.invoke()
   }
 }
@@ -51,7 +51,7 @@ class CalendarJob : JobService() {
   override fun onStopJob(params: JobParameters) = false
 }
 
-/** Open to the calendar, which is another app; all it can do is have Crewbit look again. */
+/** Open to the calendar, which is another app; all it can do is have Thingkin look again. */
 class CalendarReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     if (intent.action == Intent.ACTION_PROVIDER_CHANGED) CalendarWatch.changed(context)

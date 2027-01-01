@@ -85,21 +85,21 @@ export function MemorySection({ app }: { app: CrewbitState }) {
     <section className="section" id="memory">
       <h3>Memory</h3>
       <p className="muted small">
-        Say “remember that…” in a chat, or say yes when Crewbit asks. Memories stay on this device: they are never synced to GitHub. Don't put passwords here.
+        Say “remember that…” in a chat, or say yes when Thingkin asks. Memories stay on this device: they are never synced to GitHub. Don't put passwords here.
       </p>
       <div>
         <p className="small">Who can use them:</p>
         <div className="who">
           {[false, true].map((online) => (
             <button key={String(online)} className={`chip toggle ${app.memoryOnline === online ? "on" : ""}`} aria-pressed={app.memoryOnline === online} onClick={() => app.setMemoryOnline(online)}>
-              {online ? "Online agents too" : "Only my own devices"}
+              {online ? "Online Things too" : "Only my own devices"}
             </button>
           ))}
         </div>
         <p className={app.memoryOnline ? "note warn" : "muted small"}>
           {app.memoryOnline
-            ? "Memories are also sent to the online AI provider of whichever agent you talk to."
-            : "Only agents running on your own devices use them: on-device models, your phone cluster, or a computer on your own network. A crew with an online agent (like Claude) isn't told."}
+            ? "Memories are also sent to the online AI provider of whichever Thing you talk to."
+            : "Only Things running on your own devices use them: on-device models, your phone cluster, or a computer on your own network. A Kin with an online Thing (like Claude) isn't told."}
         </p>
       </div>
       <div>

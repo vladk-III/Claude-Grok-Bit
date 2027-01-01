@@ -166,7 +166,7 @@ export function ChatView({
                   <button className="quick-card primary" onClick={() => nav.go("crews", { kind: "new-crew", draft })}>
                     <span className="quick-icon"><Icon name="crews" /></span>
                     <span>
-                      <strong>Set up your first crew</strong>
+                      <strong>Set up your first Kin</strong>
                       <span className="small muted">From a suggestion, or your own</span>
                     </span>
                   </button>
@@ -219,7 +219,7 @@ export function ChatView({
 
       {googleExpired && (
         <div className="banner warn">
-          Google ended your sign-in, so agents can't read your Gmail, calendar or Drive.{" "}
+          Google ended your sign-in, so Things can't read your Gmail, calendar or Drive.{" "}
           <button className="btn small-btn" onClick={() => nav?.go("settings", { kind: "connect" })}>
             Sign in again
           </button>
@@ -315,7 +315,7 @@ export function ChatView({
       {voice.state === "ask" && (
         // Keeping the box focused stops the page from moving under the finger (see Send).
         <div className="banner warn voice-ask" onMouseDown={(e) => e.preventDefault()}>
-          To turn speech into text, your browser sends the sound to an online service, usually its maker's. Crewbit itself keeps no recording.
+          To turn speech into text, your browser sends the sound to an online service, usually its maker's. Thingkin itself keeps no recording.
           <div>
           {voice.canInstall && (
             <button className="btn small-btn" onClick={() => void voice.install()}>
@@ -373,7 +373,7 @@ export function ChatView({
           ref={inputRef}
           value={draft}
           rows={1}
-          placeholder={crew?.mode === "director" ? `Give ${crew.name} a job…` : `Message ${who?.name ?? "Crewbit"}…`}
+          placeholder={crew?.mode === "director" ? `Give ${crew.name} a job…` : `Message ${who?.name ?? "Thingkin"}…`}
           onChange={(e) => {
             // Typing takes over from speaking.
             voice.drop();

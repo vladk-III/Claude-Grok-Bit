@@ -1,4 +1,4 @@
-# Builds Crewbit Helper (joins a computer to a phone cluster, as helper or main device) for Windows,
+# Builds Thingkin Helper (joins a computer to a phone cluster, as helper or main device) for Windows,
 # macOS and Linux, and publishes it as the "helper-latest" release, which the
 # web app's "Get the app" page links to.
 name: Build computer helper
@@ -27,15 +27,15 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            asset: crewbit-helper-windows-x64.exe
-            exe: helper/build/Release/crewbit-helper.exe
+            asset: thingkin-helper-windows-x64.exe
+            exe: helper/build/Release/thingkin-helper.exe
           - os: macos-latest
-            asset: crewbit-helper-macos-arm64
-            exe: helper/build/crewbit-helper
+            asset: thingkin-helper-macos-arm64
+            exe: helper/build/thingkin-helper
           # 22.04 so the program runs on older Linux systems too.
           - os: ubuntu-22.04
-            asset: crewbit-helper-linux-x64
-            exe: helper/build/crewbit-helper
+            asset: thingkin-helper-linux-x64
+            exe: helper/build/thingkin-helper
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -65,7 +65,7 @@ jobs:
           sudo systemd-run --quiet --pipe --uid=0 bash -c '
             "$0" --no-advertise --no-cache --port 50099 > awake.log & sleep 4
             systemd-inhibit --list --no-pager | tee held.log; kill -9 $!; sleep 3
-            grep -q "Crewbit Helper" held.log && ! systemd-inhibit --list --no-pager | grep -q "Crewbit Helper"
+            grep -q "Thingkin Helper" held.log && ! systemd-inhibit --list --no-pager | grep -q "Thingkin Helper"
           ' "$PWD/${{ matrix.exe }}"
           echo "PASS: keeps the computer awake while it runs"
           ./check/placement-check
@@ -95,9 +95,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="Crewbit Helper build ${{ github.run_number }} from ${GITHUB_SHA::7}, $(date -u +%F). Runs a model on a Windows PC, Mac or Linux computer with phones helping, or lends the computer to a phone. See the Get the app page for how to run it."
+          notes="Thingkin Helper build ${{ github.run_number }} from ${GITHUB_SHA::7}, $(date -u +%F). Runs a model on a Windows PC, Mac or Linux computer with phones helping, or lends the computer to a phone. See the Get the app page for how to run it."
           if ! gh release view helper-latest >/dev/null 2>&1; then
-            gh release create helper-latest --title "Crewbit Helper for computers (latest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA" || true
+            gh release create helper-latest --title "Thingkin Helper for computers (latest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA" || true
           fi
-          gh release edit helper-latest --notes "$notes" || true
+          gh release edit helper-latest --title "Thingkin Helper for computers (latest build)" --notes "$notes" || true
           gh release upload helper-latest "dist/${{ matrix.asset }}" --clobber
+          # The file under the app's first name would stay behind, out of date.
+          old="${{ matrix.asset }}"; gh release delete-asset helper-latest "crewbit${old#thingkin}" --yes 2>/dev/null || true

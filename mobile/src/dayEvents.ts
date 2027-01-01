@@ -14,7 +14,7 @@ export async function eventsIn(from: Date, to: Date) {
   return { calendars, events: await Calendar.listEvents(calendars, from, to) };
 }
 
-/** Whether Crewbit may look in the calendar. Android asks for reading and writing as one, but older installs only have reading. */
+/** Whether Thingkin may look in the calendar. Android asks for reading and writing as one, but older installs only have reading. */
 export async function calendarGranted(): Promise<boolean> {
   try {
     if (Platform.OS === "android") return await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_CALENDAR);
@@ -28,7 +28,7 @@ export async function calendarGranted(): Promise<boolean> {
 export async function addEvent(i: { title: string; start: string; end?: string; place?: string; notes?: string }): Promise<string> {
   if (Platform.OS === "android") {
     const { WRITE_CALENDAR } = PermissionsAndroid.PERMISSIONS;
-    if ((await PermissionsAndroid.request(WRITE_CALENDAR)) !== PermissionsAndroid.RESULTS.GRANTED) throw new Error("The phone doesn't let Crewbit add to the calendar. The user can allow it in the phone's Settings → Apps → Crewbit → Permissions.");
+    if ((await PermissionsAndroid.request(WRITE_CALENDAR)) !== PermissionsAndroid.RESULTS.GRANTED) throw new Error("The phone doesn't let Thingkin add to the calendar. The user can allow it in the phone's Settings → Apps → Thingkin → Permissions.");
   }
   const allDay = i.start.length <= 10;
   const day = (s: string, on = 0) => {
@@ -59,7 +59,7 @@ async function homeCalendar() {
   return all.find((c) => c.isPrimary && c.isVisible !== false) ?? all.find((c) => c.isPrimary) ?? all[0];
 }
 
-/** Today and the days after; undefined when Crewbit may not look. */
+/** Today and the days after; undefined when Thingkin may not look. */
 export async function dayEvents(days = 7): Promise<DayEvent[] | undefined> {
   if (!(await calendarGranted())) return undefined;
   const now = new Date();

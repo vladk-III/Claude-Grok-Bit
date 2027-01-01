@@ -1,14 +1,14 @@
 """Checks in an Android emulator that a phone cluster works overnight, screens locked.
 
 Usage: overnight_check.py helper app.apk model.gguf path/to/cluster-check
-       overnight_check.py main   app.apk model.gguf path/to/crewbit-helper
+       overnight_check.py main   app.apk model.gguf path/to/thingkin-helper
 
 helper: the emulator is the locked phone that helps. It's set up step by step,
   put in deep sleep with the app closed, and has to run a model for this
   computer. It must come back after Android ends it or the phone restarts, pause
   when unplugged and idle, and carry on when it's charging again.
 main: the emulator is the locked phone with the routine, and this computer runs
-  Crewbit Helper. The app is closed; the report has to be made with the helper,
+  Thingkin Helper. The app is closed; the report has to be made with the helper,
   which only starts sharing after the routine has started, and which leaves in
   the middle of a reply.
 """
@@ -22,7 +22,7 @@ from phone import *
 
 role, apk, model, tool = sys.argv[1:]
 FILES = f"/data/data/{PKG}/files"
-SERVICE_LOCK = "Crewbit:ClusterWorker"
+SERVICE_LOCK = "Thingkin:ClusterWorker"
 
 
 def swipe_to(text, tries=12):

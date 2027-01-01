@@ -8,7 +8,7 @@ import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 
-/** The box that opens when a screenshot, text or a PDF is shared to Crewbit, over the app it came from. Drawn by mobile/src/Screen.tsx. */
+/** The box that opens when a screenshot, text or a PDF is shared to Thingkin, over the app it came from. Drawn by mobile/src/Screen.tsx. */
 class ScreenActivity : ReactActivity() {
   override fun getMainComponentName() = "screen"
 
@@ -25,7 +25,7 @@ class ScreenActivity : ReactActivity() {
       }
     }
 
-  /** Only what another app hands over, not a path into Crewbit's own files. */
+  /** Only what another app hands over, not a path into Thingkin's own files. */
   private fun shared(intent: Intent): Uri? {
     val uri = intent.data ?: if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
     else @Suppress("DEPRECATION") (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)

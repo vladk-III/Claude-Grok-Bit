@@ -1,6 +1,6 @@
 // Another of the user's devices, for the sync checks: joins with a code and works with the tasks there.
-//   npx tsx sync_device.mts serve            a stand-in for Crewbit Helper, on port 50055, that also joins
-//   npx tsx sync_device.mts join "<code>"    joins at a real Crewbit Helper
+//   npx tsx sync_device.mts serve            a stand-in for Thingkin Helper, on port 50055, that also joins
+//   npx tsx sync_device.mts join "<code>"    joins at a real Thingkin Helper
 // Reads commands from stdin (add <title> / tick <title> / show) and answers in lines of JSON.
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";

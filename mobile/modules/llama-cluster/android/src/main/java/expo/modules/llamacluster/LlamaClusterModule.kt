@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Crewbit's on-device GGUF models and phone cluster, on PrivateLM's llama.cpp
+ * Thingkin's on-device GGUF models and phone cluster, on PrivateLM's llama.cpp
  * engine. Runs a model on this phone (optionally spreading its layers over
  * worker phones on the same Wi-Fi), or serves this phone as a worker.
  *
@@ -81,7 +81,7 @@ class LlamaClusterModule : Module() {
 
     private val slots = List(SLOTS) { Slot(it) }
     private val loading = Any()
-    private val wifi by lazy { WifiAwake(context, "Crewbit:ClusterMaster") }
+    private val wifi by lazy { WifiAwake(context, "Thingkin:ClusterMaster") }
     private val privateNet by lazy { PrivateNetwork(context) }
 
     /** Binding the worker with BIND_IMPORTANT gives it this app's priority (full speed while on screen). */
@@ -204,7 +204,7 @@ class LlamaClusterModule : Module() {
                     copy.use {
                         val chat = messages.map { TemplateChatMessage(it["role"] ?: "user", it["content"] ?: "") }
                         val prompt = ownFormat(path, chat) ?: ChatTemplateManager.formatMessages(chat, null, path)
-                        // Each request is a fresh conversation (Crewbit resends history).
+                        // Each request is a fresh conversation (Thingkin resends history).
                         Native.nativeClearContext()
                         // Optional GBNF grammar: forces the reply into an exact format.
                         Native.nativeSetGrammar(grammar)
@@ -243,7 +243,7 @@ class LlamaClusterModule : Module() {
 
         // ── Cluster: master ───────────────────────────────────────────────
 
-        /** Discovers worker phones (Crewbit or PrivateLM) advertising on the local network. */
+        /** Discovers worker phones (Thingkin or PrivateLM) advertising on the local network. */
         AsyncFunction("discover") { timeoutMs: Int, promise: Promise ->
             Thread({
                 try {
@@ -327,7 +327,7 @@ class LlamaClusterModule : Module() {
         AsyncFunction("joinPrivateNetwork") { name: String, passphrase: String, hostIp: String?, promise: Promise ->
             Thread({
                 try {
-                    promise.resolve(privateNet.join(name, passphrase, hostIp, "Crewbit ${Build.MODEL}", ClusterWorkerService.workerId(context)))
+                    promise.resolve(privateNet.join(name, passphrase, hostIp, "Thingkin ${Build.MODEL}", ClusterWorkerService.workerId(context)))
                 } catch (t: Throwable) {
                     Log.e(TAG, "Join failed", t)
                     promise.reject("PRIVATE_NET", t.message ?: "Couldn't join the private network", t)
@@ -349,7 +349,7 @@ class LlamaClusterModule : Module() {
         AsyncFunction("joinWifi") { host: String, token: String, promise: Promise ->
             Thread({
                 try {
-                    promise.resolve(privateNet.joinWifi(host, token, "Crewbit ${Build.MODEL}", ClusterWorkerService.workerId(context)))
+                    promise.resolve(privateNet.joinWifi(host, token, "Thingkin ${Build.MODEL}", ClusterWorkerService.workerId(context)))
                 } catch (t: Throwable) {
                     promise.reject("PAIRING", t.message ?: "Couldn't join", t)
                 }
@@ -419,7 +419,7 @@ class LlamaClusterModule : Module() {
                 @Suppress("BatteryLife")
                 val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                     .setData(Uri.parse("package:${context.packageName}"))
-                // The version for Google Play may not ask itself: it opens the list, where the user picks Crewbit.
+                // The version for Google Play may not ask itself: it opens the list, where the user picks Thingkin.
                 val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 val may = context.checkSelfPermission(android.Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
                 runCatching { context.startActivity((if (may) ask else list).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -507,7 +507,7 @@ class LlamaClusterModule : Module() {
         }
         // Without this lock Android ignores the answers while the screen is off.
         val multicast = (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
-            .createMulticastLock("Crewbit:Discover").apply { acquire() }
+            .createMulticastLock("Thingkin:Discover").apply { acquire() }
         nsd.discoverServices(ClusterWorkerService.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         try {
             Thread.sleep(timeoutMs)

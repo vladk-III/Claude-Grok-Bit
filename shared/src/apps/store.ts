@@ -73,7 +73,7 @@ export class MiniAppStore {
   private broken = new Set<string>();
   /** Puts an app on the phone's home screen, and says what happens next. Only set in the phone app. */
   homeScreen?: (app: MiniApp) => string;
-  /** What the phone's calendar has today and in the next days, a week unless told; undefined when Crewbit may not look. Only set in the phone app. */
+  /** What the phone's calendar has today and in the next days, a week unless told; undefined when Thingkin may not look. Only set in the phone app. */
   events?: (days?: number) => Promise<DayEvent[] | undefined>;
   /** Chats and memories on this device, to search in. Only set while the app is open. */
   kept?: () => { chats: Conversation[]; memories: Memory[]; except?: string[] };

@@ -97,7 +97,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - run: pip install pillow
       # A slow start can bring up "System UI isn't responding" over the app; a crash of
-      # Crewbit still fails the checks, as they no longer find it.
+      # Thingkin still fails the checks, as they no longer find it.
       - name: Tap the message box and type
         uses: reactivecircus/android-emulator-runner@v2
         with:

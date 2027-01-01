@@ -1,6 +1,6 @@
 """Runs this computer as the main device, with stand-in phones holding part of the model.
 
-python3 main_computer.py crewbit-helper model.gguf [more options for the main computer]
+python3 main_computer.py thingkin-helper model.gguf [more options for the main computer]
 """
 import json, shutil, socket, sys, threading, time, urllib.error, urllib.request
 
@@ -17,7 +17,7 @@ for s in taken:
 wait("the website's address answers", lambda: call("/api/status")[0] == 200)
 
 code, _, h = call("/api/status")
-check(h["Access-Control-Allow-Origin"] == SITE, "Crewbit's website may use it")
+check(h["Access-Control-Allow-Origin"] == SITE, "Thingkin's website may use it")
 check(call("/api/status", headers={"Origin": "https://evil.example"})[0] == 403, "other websites may not")
 check(call("/api/status", headers={"Host": "evil.example"})[0] == 403, "nor under another name")
 check(call("/api/unload", {}, {"Content-Type": "text/plain"})[0] == 415, "nor without the browser's check")

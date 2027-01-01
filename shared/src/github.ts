@@ -259,12 +259,12 @@ export async function push(store: GitHubStore, local: SyncData): Promise<number>
   let changes = 0;
   for (const [path, content] of Object.entries(files)) {
     if (store.shas[path] === gitBlobSha(content)) continue;
-    await store.write(path, content, `Crewbit: update ${path}`);
+    await store.write(path, content, `Thingkin: update ${path}`);
     changes++;
   }
   for (const path of Object.keys(store.shas)) {
     if ((path === OLD_MEMORY_FILE || path.startsWith(`${CONV_DIR}/`)) && !(path in files)) {
-      await store.remove(path, `Crewbit: delete ${path}`);
+      await store.remove(path, `Thingkin: delete ${path}`);
       changes++;
     }
   }

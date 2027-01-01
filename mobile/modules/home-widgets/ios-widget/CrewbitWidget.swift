@@ -9,8 +9,8 @@ struct CrewbitWidget: Widget {
     AppIntentConfiguration(kind: "CrewbitApp", intent: PickApp.self, provider: Provider()) { entry in
       EntryView(entry: entry)
     }
-    .configurationDisplayName("Crewbit app")
-    .description("An app your agents built, to use right here.")
+    .configurationDisplayName("Thingkin app")
+    .description("An app your Things built, to use right here.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     .contentMarginsDisabled()
   }

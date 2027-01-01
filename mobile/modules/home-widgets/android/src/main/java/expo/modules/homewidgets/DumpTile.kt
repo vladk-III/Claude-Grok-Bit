@@ -11,7 +11,7 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
-/** Opens the box for whatever is on the user's mind, from the quick settings or by holding Crewbit's icon. */
+/** Opens the box for whatever is on the user's mind, from the quick settings or by holding Thingkin's icon. */
 class DumpTile : TileService() {
   override fun onStartListening() {
     // A button, not a switch.

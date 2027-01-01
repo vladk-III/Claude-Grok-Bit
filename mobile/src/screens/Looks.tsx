@@ -1,4 +1,4 @@
-// Choosing how Crewbit looks.
+// Choosing how Thingkin looks.
 import { ScrollView, View } from "react-native";
 import { Text } from "../text";
 import { LOOKS, type Look } from "@crewbit/shared";

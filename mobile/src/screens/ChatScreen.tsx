@@ -181,7 +181,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
               {who ? who.agent?.tagline || who.members.map((m) => m.name).join(", ") : "First pick who answers you. It takes a few taps."}
             </Text>
             <View style={{ alignSelf: "stretch", gap: 10 }}>
-              {!crew && <QuickCard t={t} primary icon="crews" title="Set up your first crew" subtitle="From a suggestion, or your own" onPress={() => nav.go("crews", { kind: "new-crew", draft })} />}
+              {!crew && <QuickCard t={t} primary icon="crews" title="Set up your first Kin" subtitle="From a suggestion, or your own" onPress={() => nav.go("crews", { kind: "new-crew", draft })} />}
               <QuickCard
                 t={t}
                 icon="research"
@@ -346,7 +346,7 @@ export function ChatScreen({ app, nav, connectors, onOpenSettings }: { app: Crew
             }}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            placeholder={app.activeCrew?.mode === "director" ? `Give ${app.activeCrew.name} a job…` : `Message ${who?.name ?? "Crewbit"}…`}
+            placeholder={app.activeCrew?.mode === "director" ? `Give ${app.activeCrew.name} a job…` : `Message ${who?.name ?? "Thingkin"}…`}
             placeholderTextColor={t.muted}
             multiline
             style={{
@@ -489,7 +489,7 @@ function Bubble({
         {message.seen ? (
           <Pressable onPress={() => setShowThinking((s) => !s)} hitSlop={6} style={{ maxWidth: "85%" }}>
             <Text style={{ color: t.muted, fontSize: 13, textAlign: "right" }}>
-              {showThinking ? "▾" : "▸"} What your agents were told about the picture
+              {showThinking ? "▾" : "▸"} What your Things were told about the picture
             </Text>
             {showThinking && (
               <Text selectable style={{ color: t.muted, fontSize: 13, borderLeftWidth: 2, borderColor: t.border, paddingLeft: 8, marginTop: 4 }}>
@@ -509,7 +509,7 @@ function Bubble({
       <Avatar emoji={agent?.emoji ?? "🤖"} color={color} size={30} mood={streaming && !message.text && !message.error ? "think" : undefined} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={{ color: t.text, fontWeight: "600", lineHeight: 28 }}>
-          {message.agentName ?? agent?.name ?? "Agent"}
+          {message.agentName ?? agent?.name ?? "Thing"}
           {message.model ? <Text style={{ color: t.muted, fontWeight: "400", fontSize: 11 }}>  {message.model}</Text> : null}
         </Text>
         {message.searches?.map((q, i) => (

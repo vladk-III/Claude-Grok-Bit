@@ -137,7 +137,7 @@ function AgentEditor({
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
       <Text style={{ color: t.text, fontSize: 22, fontWeight: "600", marginBottom: 16 }}>
-        {isNew ? "New agent" : `Edit ${initial.name}`}
+        {isNew ? "New Thing" : `Edit ${initial.name}`}
       </Text>
       <Field label="Name">
         <Input value={a.name} onChangeText={(v) => set("name", v)} maxLength={60} />
@@ -162,7 +162,7 @@ function AgentEditor({
         </Row>
       </Field>
       <Field label="Tagline">
-        <Input value={a.tagline} onChangeText={(v) => set("tagline", v)} placeholder="One line about this agent" />
+        <Input value={a.tagline} onChangeText={(v) => set("tagline", v)} placeholder="One line about this Thing" />
       </Field>
       <Field label="System prompt">
         <Input value={a.systemPrompt} onChangeText={(v) => set("systemPrompt", v)} multiline />
@@ -258,7 +258,7 @@ function AgentEditor({
           <Switch value={!!a.scout} onValueChange={(v) => set("scout", v)} />
         </View>
       )}
-      <Field label="Connectors this agent may use">
+      <Field label="Connectors this Thing may use">
         {isStepwise(provider) && (
           <Text style={{ color: t.muted, fontSize: 12 }}>
             The app looks things up for this model step by step: your own data first, then the web.
@@ -284,7 +284,7 @@ function AgentEditor({
         </Row>
         {(a.connectors?.length ?? 0) > 0 && provider?.kind !== "local" && (
           <Text style={{ color: provider?.baseUrl.includes("deepseek.com") ? t.accent : t.muted, fontSize: 12 }}>
-            What these connectors read is sent to {provider?.name ?? "this agent's provider"}. Set them up in Settings →
+            What these connectors read is sent to {provider?.name ?? "this Thing's provider"}. Set them up in Settings →
             Connectors.
           </Text>
         )}
@@ -294,8 +294,8 @@ function AgentEditor({
           title="Save"
           kind="primary"
           onPress={() => {
-            if (!a.model.trim()) return Alert.alert("Pick a model for this agent.");
-            onSave({ ...a, name: a.name.trim() || "Agent", model: a.model.trim() });
+            if (!a.model.trim()) return Alert.alert("Pick a model for this Thing.");
+            onSave({ ...a, name: a.name.trim() || "Thing", model: a.model.trim() });
           }}
         />
         <Button title="Cancel" onPress={onCancel} />

@@ -70,11 +70,11 @@ export function WhoPicker({ app, title = "Who should do it?", onPick, onClose, o
             <Icon name="close" />
           </button>
         </header>
-        {group("Crews", app.people.crews)}
-        {group("Agents", app.people.agents)}
+        {group("Kins", app.people.crews)}
+        {group("Things", app.people.agents)}
         {(["agent", "crew"] as const).map((kind) => (
           <button key={kind} className="person new" onClick={() => onNew(kind)}>
-            <Icon name="plus" /> New {kind}
+            <Icon name="plus" /> New {kind === "agent" ? "Thing" : "Kin"}
           </button>
         ))}
       </div>

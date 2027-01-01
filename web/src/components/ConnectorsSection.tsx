@@ -29,7 +29,7 @@ export function ConnectorsSection({ app }: { app: CrewbitState }) {
     <section className="section" id="connectors">
       <h3>Connectors</h3>
       <p className="muted small">
-        Let agents use your own data and apps. Connect something, then pick which agents may use it. Agents can read by
+        Let Things use your own data and apps. Connect something, then pick which Things may use it. Things can read by
         themselves; sending or changing anything always asks you first.
       </p>
       <FilesConnector app={app} />
@@ -62,11 +62,11 @@ function WhoMayUse({ app, ids }: { app: CrewbitState; ids: ConnectorId[] }) {
   return (
     <div>
       <p className={`small ${none ? "key-missing" : "muted"}`}>
-        {none ? "No agent may use this yet. Pick who may:" : "Agents that may use it:"}
+        {none ? "No Thing may use this yet. Pick who may:" : "Things that may use it:"}
       </p>
       <div className="who">
         <button className={`chip toggle ${agents.every(uses) ? "on" : ""}`} onClick={() => agents.forEach((a) => set(a, !agents.every(uses)))}>
-          All agents
+          All Things
         </button>
         {agents.map((a) => (
           <button key={a.id} className={`chip toggle ${uses(a) ? "on" : ""}`} aria-pressed={uses(a)} onClick={() => set(a, !uses(a))}>
@@ -153,7 +153,7 @@ function GoogleConnector({ app }: { app: CrewbitState }) {
   const client = parseGoogleClient(pasted);
 
   const [own, setOwn] = useState(!GOOGLE_CLIENT.web);
-  /** `account`: the user's own client; without it Crewbit's. */
+  /** `account`: the user's own client; without it Thingkin's. */
   const connect = async (account?: GoogleAccount) => {
     const { device, done } = signInWindow();
     setStatus("Finish signing in in the Google window…");
@@ -191,7 +191,7 @@ function GoogleConnector({ app }: { app: CrewbitState }) {
             </span>
           </p>
           {ids.length > 0 && !googleCan(google, "docs") && (
-            <p className="note">Sign in again to let agents write in your Google Docs too (they always ask first).</p>
+            <p className="note">Sign in again to let Things write in your Google Docs too (they always ask first).</p>
           )}
           {ids.length > 0 && <WhoMayUse app={app} ids={ids} />}
           <div className="actions">
@@ -208,7 +208,7 @@ function GoogleConnector({ app }: { app: CrewbitState }) {
       ) : !own ? (
         <>
           <p className="muted small">
-            Agents can then read your email, calendar and files, and send emails and write in Google Docs after your OK.
+            Things can then read your email, calendar and files, and send emails and write in Google Docs after your OK.
           </p>
           <div className="actions">
             <button className="btn primary" onClick={() => void connect()}>
@@ -218,7 +218,7 @@ function GoogleConnector({ app }: { app: CrewbitState }) {
               Use my own Google key instead
             </button>
           </div>
-          <p className="muted small">Google shows a warning that it hasn't checked this app. That's because Crewbit is a small private project: click Advanced, then Go to Crewbit, and tick every box. In a browser Google ends each sign-in after an hour; your own key, or the phone app, stays signed in.
+          <p className="muted small">Google shows a warning that it hasn't checked this app. That's because Thingkin is a small private project: click Advanced, then Go to Thingkin, and tick every box. In a browser Google ends each sign-in after an hour; your own key, or the phone app, stays signed in.
           </p>
         </>
       ) : (
@@ -404,7 +404,7 @@ function ConnectService({ service, onDone }: { service?: AppService; onDone(): v
       )}
       {wrongKey && <p className="note warn">That doesn't look like the right key. Check step 2.</p>}
       <p className="muted small">
-        What agents ask for goes through {service?.name ?? "this service"}. {auth?.kind === "oauth" ? "" : "The key stays in this browser."}
+        What Things ask for goes through {service?.name ?? "this service"}. {auth?.kind === "oauth" ? "" : "The key stays in this browser."}
       </p>
       <div className="actions">
         <button className="btn primary" disabled={busy || !/^https:\/\//.test(url) || (auth?.kind === "key" && !key.trim())} onClick={() => void connect()}>

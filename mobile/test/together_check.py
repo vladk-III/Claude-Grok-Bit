@@ -1,7 +1,7 @@
 """Two jobs at the same time in an Android emulator: one on the phone's own copy of a model, one on a
-copy that Crewbit Helper on this machine holds. Both must be answered, and overlap in time.
+copy that Thingkin Helper on this machine holds. Both must be answered, and overlap in time.
 
-Usage: together_check.py app.apk model.gguf path/to/crewbit-helper
+Usage: together_check.py app.apk model.gguf path/to/thingkin-helper
 """
 import os
 import re

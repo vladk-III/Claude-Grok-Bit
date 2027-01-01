@@ -72,7 +72,7 @@ enum WidgetEngine {
     context.exception = nil
     let result = context.objectForKeyedSubscript(function)?.call(withArguments: arguments)
     if let problem = context.exception {
-      NSLog("Crewbit widget: %@ failed: %@", function, problem.toString() ?? "")
+      NSLog("Thingkin widget: %@ failed: %@", function, problem.toString() ?? "")
       return nil
     }
     guard let text = result?.toString() else { return nil }

@@ -126,7 +126,7 @@ test("cluster wizard: each step waits for the devices", () => {
 
 test("computer wizard: program, phones and model unlock in order", () => {
   const p = { connected: false, online: 0, model: null as string | null, loaded: false };
-  assert.match(computerStepIssue("program", p)!, /Open Crewbit Helper/);
+  assert.match(computerStepIssue("program", p)!, /Open Thingkin Helper/);
   p.connected = true;
   assert.equal(computerStepIssue("program", p), null);
   assert.match(computerStepIssue("phones", p)!, /phone/);

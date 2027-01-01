@@ -21,7 +21,7 @@ const android = Platform.OS === "android";
 /** Google's recognizer that works without the internet, part of Android 13 and later. */
 const OFFLINE_SERVICE = "com.google.android.as";
 const PROBLEMS: Record<string, string> = {
-  "not-allowed": "Crewbit may not use the microphone. Allow it in your phone's settings, under Apps → Crewbit.",
+  "not-allowed": "Thingkin may not use the microphone. Allow it in your phone's settings, under Apps → Thingkin.",
   "audio-capture": "The microphone can't be used right now. Is another app recording?",
   network: "Speech recognition couldn't be reached. Are you online?",
   busy: "The phone's speech recognition is busy. Try again in a moment.",

@@ -297,7 +297,7 @@ export const APP_TOOLS: ToolSpec[] = [
   }),
   spec({
     name: "look_back",
-    description: "Search everything the user has kept in Crewbit: notes, tasks, app entries and, for agents on their own devices, earlier chats and memories. Use it when they ask what they noted, said, decided or did, and before saying you don't know something about them.",
+    description: "Search everything the user has kept in Thingkin: notes, tasks, app entries and, for agents on their own devices, earlier chats and memories. Use it when they ask what they noted, said, decided or did, and before saying you don't know something about them.",
     schema: z.object({ query: z.string().min(2).max(200).describe("A few words that would be in it") }),
     label: (i: { query: string }) => `Looked back: ${i.query}`,
   }),
@@ -403,7 +403,7 @@ export function appToolsFor(access: AppAccess, mayRead: boolean): { tools: ToolS
     (mayRead && apps.some((a) => a.tables.length > 0) ? " When they mention something they did or need that belongs in one of their apps (a workout, a habit, money spent, groceries to buy), write it down with app_add by yourself and say so in half a sentence; it can be undone." : "") +
     (access.store.homeScreen ? " Every app can also be a home-screen widget the user works right there: list, add, tick, timer, calculator." : "") +
     (apps.length > 0 ? `\nThe user's apps:\n${apps.slice(0, 30).map((a) => `- ${a.name} (id ${a.id})${a.tables.length ? `: ${a.tables.map(describeTable).join(" | ")}` : ""}`).join("\n")}` : "") +
-    (!mayRead && access.store.list().length > 0 ? "\nWhat's stored in the user's apps is off for you; they can switch it on in your agent settings." : "");
+    (!mayRead && access.store.list().length > 0 ? "\nWhat's stored in the user's apps is off for you; they can switch it on in your settings under Team." : "");
   return { tools, prompt };
 }
 
@@ -427,7 +427,7 @@ export async function runAppTool(name: string, input: unknown, access: AppAccess
   if (name === "look_back") {
     const kept = store.kept?.();
     const hits = findAll((input as { query: string }).query, { store, ...(access.home && kept) }, { max: 12, room: 600 });
-    return hitText(hits, 6000) || "Nothing in Crewbit matches. Try other words, or say it isn't there.";
+    return hitText(hits, 6000) || "Nothing in Thingkin matches. Try other words, or say it isn't there.";
   }
   if (name === "my_numbers") {
     const answer = askData(String((input as { question: string }).question), store, { events: await store.events?.(AHEAD).catch(() => undefined) });
@@ -773,7 +773,7 @@ export async function performApp(ask: AppAsk, deps: BuildDeps): Promise<string |
   }
 
   if (ask.do === "home") {
-    if (!store.homeScreen) return `Only the phone app can put **${app.name}** on the home screen. Open Crewbit there and ask again.`;
+    if (!store.homeScreen) return `Only the phone app can put **${app.name}** on the home screen. Open Thingkin there and ask again.`;
     deps.onApp(app.id);
     return store.homeScreen(app);
   }
@@ -1108,7 +1108,7 @@ async function designCalc(request: string, short: Short, base?: MiniApp): Promis
 async function designPage(request: string, deps: BuildDeps, now?: string): Promise<MiniApp | string | null> {
   // The old code and the new both have to fit next to each other.
   const room = Math.floor(deps.contextTokens * 0.8) - 350 - (now ? Math.ceil(now.length / 3) : 0);
-  if (now && room < now.length / 3) return "This page is too long for this model to rewrite. Pick an agent with a larger model for the change; the app and its data stay as they are.";
+  if (now && room < now.length / 3) return "This page is too long for this model to rewrite. Pick a Thing with a larger model for the change; the app and its data stay as they are.";
   deps.onStatus?.(now ? "Rewriting the page" : "Writing the page");
   const html = plain(
     await deps.generate({
@@ -1119,7 +1119,7 @@ async function designPage(request: string, deps: BuildDeps, now?: string): Promi
     }),
   );
   if ((html.match(/<script\b/gi)?.length ?? 0) > (html.match(/<\/script>/gi)?.length ?? 0) || !/<\w+[\s>]/.test(html)) {
-    return "This page got longer than this model can write in one go. Ask for something simpler, or pick an agent with a larger model.";
+    return "This page got longer than this model can write in one go. Ask for something simpler, or pick a Thing with a larger model.";
   }
   const name = html.match(/<title>([^<]{2,40})<\/title>/i)?.[1] ?? html.match(/<h1[^>]*>([^<]{2,40})</i)?.[1] ?? "My page";
   const { app } = makeApp({ name, widgets: [{ kind: "page", html }] });

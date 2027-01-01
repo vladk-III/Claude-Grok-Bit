@@ -61,7 +61,7 @@ export function chainSteps(crew: Pick<Crew, "agentIds" | "synthesizerId">, agent
 export function chainIssue(crew: Pick<Crew, "agentIds" | "synthesizerId">, agents: Agent[]): string | null {
   const r = chainRoles(crew, agents);
   if (!r || r.readers.some(canSearch)) return null;
-  return "Nobody in this crew can look things up. Add an agent that searches, such as Researcher.";
+  return "Nobody in this Kin can look things up. Add a Thing that searches, such as Researcher.";
 }
 
 // ---- what the user wants -------------------------------------------------------------
@@ -97,7 +97,7 @@ const FACTUAL = /\b(report|guide|plan|overview|article|essay|analysis|comparison
 /** About the reply before, such as "make it shorter" or "add a table". */
 const BACK = /\b(it|this|that|these|those|them|above|your (answer|reply|report|text)|the (answer|reply|report|text|list|table)|shorter|longer|simpler|again|another|more)\b/i;
 const LEAD_IN =
-  /^\W*((please|can you|could you|would you|i want( you)? to|i'd like( you)? to|i need( you to)?|help me( to)?|let'?s|now)\s+)*((do|have|get|use|ask|let) [^.?!]{0,30}\b(crew|team|chain|helpers)\b (to |and )?)?((do (some )?research (on|into|about)|research|find out( about)?|look (into|up|at)|investigate|(tell|teach) me( more| something)? about|learn( more)? about|explain|summari[sz]e|analy[sz]e|(give|write|make|create|get|prepare|draft|compose|put together)( me| us)? (an? |the )?([\w-]+ )?(report|overview|summary|article|essay|analysis|briefing|paper) (on|of|about)|(give|write|make|create|get|prepare|draft|compose|build|put together)( me| us)?( an?| the)?|an?)\s+)?/i;
+  /^\W*((please|can you|could you|would you|i want( you)? to|i'd like( you)? to|i need( you to)?|help me( to)?|let'?s|now)\s+)*((do|have|get|use|ask|let) [^.?!]{0,30}\b(crew|kins?|things|team|chain|helpers)\b (to |and )?)?((do (some )?research (on|into|about)|research|find out( about)?|look (into|up|at)|investigate|(tell|teach) me( more| something)? about|learn( more)? about|explain|summari[sz]e|analy[sz]e|(give|write|make|create|get|prepare|draft|compose|put together)( me| us)? (an? |the )?([\w-]+ )?(report|overview|summary|article|essay|analysis|briefing|paper) (on|of|about)|(give|write|make|create|get|prepare|draft|compose|build|put together)( me| us)?( an?| the)?|an?)\s+)?/i;
 
 /**
  * What a small-model chain should research, "" when that's unclear, or null for a message that needs no research.
@@ -129,7 +129,7 @@ function topicIn(request: string): string {
 }
 
 /** Said under a reply the lead gave alone, so it's clear why nobody else did anything. */
-export const ALONE_NOTE = '*I answered this on my own. To have the whole crew work on it, say "research it".*';
+export const ALONE_NOTE = '*I answered this on my own. To have the whole Kin work on it, say "research it".*';
 /** The note is for the user: a small model would copy it. */
 export const withoutNote = (text: string) => text.replace(ALONE_NOTE, "").trimEnd();
 /** Whether to say it: not under small talk or the user's own messages and appointments. */

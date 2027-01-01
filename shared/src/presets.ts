@@ -101,7 +101,7 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
       "Uses a model running in the PrivateLM app, optionally spread across several phones (its cluster mode). " +
       "In PrivateLM: load a GGUF model (add cluster workers if you like), open Server, turn on the server and " +
       '"Allow network", and set an API key. Then enter that phone\'s Wi-Fi address here and paste the key. ' +
-      "From another device this needs the Crewbit Android app (browsers block plain-http addresses from the " +
+      "From another device this needs the Thingkin Android app (browsers block plain-http addresses from the " +
       "website); on the same phone the web app can use http://127.0.0.1:8080/v1.",
   },
   {
@@ -116,7 +116,7 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   { id: "custom", name: "Other (OpenAI-compatible)", kind: "openai-compatible", baseUrl: "" },
 ];
 
-/** Models that Crewbit Helper runs on this computer, with phones helping (see helper/src/host.cpp). */
+/** Models that Thingkin Helper runs on this computer, with phones helping (see helper/src/host.cpp). */
 export const COMPUTER_URL = "http://127.0.0.1:50054";
 export const COMPUTER_PROVIDER: Provider = {
   id: "this-computer",
@@ -304,7 +304,7 @@ export function dropBuiltInCrews<R extends { crewId: string }>(
 export function blankAgent(id: string): Agent {
   return {
     id,
-    name: "New agent",
+    name: "New Thing",
     emoji: "🤖",
     color: "#64748b",
     tagline: "",

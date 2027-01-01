@@ -128,7 +128,7 @@ export function RoutineWizard({ app, onDone }: { app: CrewbitState; onDone: () =
         return (
           <>
             {crew && !members.some((a) => a.webSearch) && (
-              <Text style={{ color: t.accent, fontSize: 13 }}>{crew.name} can't search the web, so the report won't have today's facts. Turn on web search for its agent, or pick another.</Text>
+              <Text style={{ color: t.accent, fontSize: 13 }}>{crew.name} can't search the web, so the report won't have today's facts. Turn on web search for its Thing, or pick another.</Text>
             )}
             {missing.length > 0 && (
               <Text style={{ color: t.accent, fontSize: 13 }}>Needs your API key for {missing.map((p) => p.name).join(", ")}: add it in Settings before the first report.</Text>
@@ -144,7 +144,7 @@ export function RoutineWizard({ app, onDone }: { app: CrewbitState; onDone: () =
                 subtitle={app.agents.filter((a) => c.agentIds.includes(a.id)).map((a) => a.name).join(", ")}
               />
             ))}
-            {app.crews.length > 0 && agents.length > 0 && <Text style={{ color: t.muted, fontSize: 13 }}>Or one agent on its own:</Text>}
+            {app.crews.length > 0 && agents.length > 0 && <Text style={{ color: t.muted, fontSize: 13 }}>Or one Thing on its own:</Text>}
             {agents.map((a) => (
               <PickCard
                 key={a.id}
@@ -172,7 +172,7 @@ export function RoutineWizard({ app, onDone }: { app: CrewbitState; onDone: () =
             </Text>
           </>
         ) : (
-          <Text style={{ color: t.muted }}>This device can't start apps by itself, so the report is made when you open Crewbit after {clockTime(r.minutes)}.</Text>
+          <Text style={{ color: t.muted }}>This device can't start apps by itself, so the report is made when you open Thingkin after {clockTime(r.minutes)}.</Text>
         );
       default:
         return (

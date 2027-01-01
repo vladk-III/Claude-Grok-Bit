@@ -63,7 +63,7 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
         </div>
       )}
       <div className="page-head">
-        <p className="muted">Describe an app and your agents build it, with a place to store its data. Both stay on this device.</p>
+        <p className="muted">Describe an app and your Things build it, with a place to store its data. Both stay on this device.</p>
       </div>
       <form
         className="app-idea"
@@ -77,7 +77,7 @@ export function AppsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
           Build
         </button>
       </form>
-      <p className="muted">Or add a ready-made one. You and your agents can change it afterwards.</p>
+      <p className="muted">Or add a ready-made one. You and your Things can change it afterwards.</p>
       <div className="app-ideas">
         {APP_IDEAS.map((x) => (
           <button key={x.name} className="chip toggle" onClick={() => addReady(x)}>
@@ -213,7 +213,7 @@ function OpenApp({ mini, store, nav, onBack }: { mini: MiniApp; store: MiniAppSt
   );
 }
 
-/** Runs the app's page shut off from the rest of Crewbit: no shared origin, no internet, only messages. */
+/** Runs the app's page shut off from the rest of Thingkin: no shared origin, no internet, only messages. */
 function AppFrame({ mini, store, onProblem }: { mini: MiniApp; store: MiniAppStore; onProblem: (text: string) => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const dark = useDark();

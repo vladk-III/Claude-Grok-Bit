@@ -1,4 +1,4 @@
-# Crewbit Helper: lends a computer's memory (and a Mac's GPU) to a Crewbit
+# Thingkin Helper: lends a computer's memory (and a Mac's GPU) to a Thingkin
 # phone cluster. It is a llama.cpp RPC server built from exactly the same
 # llama.cpp source as the Android app, so the two always speak the same protocol.
 #
@@ -71,23 +71,23 @@ add_library(mtmd STATIC ${MTMD_SRC} "${HASH}/hash.cpp" "${HASH}/xxhash/xxhash.c"
 target_include_directories(mtmd PUBLIC "${CREWBIT_ENGINE}/tools/mtmd" PRIVATE "${CREWBIT_ENGINE}/vendor" "${HASH}")
 target_link_libraries(mtmd PUBLIC llama ggml)
 
-# The web server the Crewbit website talks to: one header (MIT), pinned.
+# The web server the Thingkin website talks to: one header (MIT), pinned.
 set(HTTPLIB "${CMAKE_CURRENT_BINARY_DIR}/gen/httplib.h")
 file(DOWNLOAD https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.27.0/httplib.h "${HTTPLIB}"
      EXPECTED_HASH SHA256=046e77d1e11f9ddaed5e2caf09445534e9437cb4b42ae016558137460685246d TLS_VERIFY ON)
 
 find_package(Threads REQUIRED)
-add_executable(crewbit-helper src/main.cpp src/advertise.cpp src/awake.cpp src/engine.cpp src/finder.cpp src/host.cpp
+add_executable(thingkin-helper src/main.cpp src/advertise.cpp src/awake.cpp src/engine.cpp src/finder.cpp src/host.cpp
                               src/net.cpp src/process.cpp src/sync.cpp)
-target_include_directories(crewbit-helper PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../mobile/modules/llama-cluster/cluster"
+target_include_directories(thingkin-helper PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../mobile/modules/llama-cluster/cluster"
                                                   "${CREWBIT_ENGINE}/ggml/include" "${CREWBIT_ENGINE}/vendor")
-target_link_libraries(crewbit-helper PRIVATE mtmd llama ggml ggml-rpc Threads::Threads)
+target_link_libraries(thingkin-helper PRIVATE mtmd llama ggml ggml-rpc Threads::Threads)
 if (WIN32)
-  target_link_libraries(crewbit-helper PRIVATE ws2_32 iphlpapi dnsapi)
-  target_compile_definitions(crewbit-helper PRIVATE _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_link_libraries(thingkin-helper PRIVATE ws2_32 iphlpapi dnsapi)
+  target_compile_definitions(thingkin-helper PRIVATE _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)
 elseif (APPLE)
   # dns_sd (Bonjour) is part of libSystem.
-  target_link_libraries(crewbit-helper PRIVATE "-framework IOKit" "-framework CoreFoundation")
+  target_link_libraries(thingkin-helper PRIVATE "-framework IOKit" "-framework CoreFoundation")
 else()
-  target_link_options(crewbit-helper PRIVATE -static-libstdc++ -static-libgcc)
+  target_link_options(thingkin-helper PRIVATE -static-libstdc++ -static-libgcc)
 endif()

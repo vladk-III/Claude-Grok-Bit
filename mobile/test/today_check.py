@@ -1,5 +1,5 @@
 """The day over all lists, with the phone's calendar: in the app, and on the home screen with
-Crewbit closed. A task typed in one go, one ticked in the widget, and an event from the
+Thingkin closed. A task typed in one go, one ticked in the widget, and an event from the
 calendar that is there without the app running. No AI model is involved."""
 import datetime
 import sys
@@ -110,7 +110,7 @@ wait_for("it is ticked off", lambda: not find(text=f"Tick {ticked}"), 20)
 still_home()
 screenshot("today-ticked")
 
-# Events added now, with Crewbit closed: in the widget at once, and one that begins in five
+# Events added now, with Thingkin closed: in the widget at once, and one that begins in five
 # minutes is announced although its ten minutes are partly gone.
 assert not shell(f"pidof {PKG}").strip() or not find(text="Dentist")
 for title, ahead in (("Dentist", 6 * 3600), ("Standup", 300)):
@@ -126,7 +126,7 @@ print("  waiting for changes:", "CalendarJob" in shell("dumpsys jobscheduler " +
 launch()
 wait_for("it is ticked off in its list too", lambda: (ticked, str(today), True) in tasks(), 60)
 
-# In the evening, with Crewbit closed: what is left, and one tap moves it to tomorrow.
+# In the evening, with Thingkin closed: what is left, and one tap moves it to tomorrow.
 close_app()
 shell(f"date {today:%m%d}1959{today:%Y}.40")
 wait_for("the evening notification", lambda: "left today" in shell("dumpsys notification --noredact"), 90)

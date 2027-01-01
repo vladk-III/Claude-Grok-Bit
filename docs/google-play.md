@@ -1,4 +1,4 @@
-# Crewbit on Google Play
+# Thingkin on Google Play
 
 The **Build for Google Play** action makes the app bundle that Google Play takes, checks it, and starts it on an
 emulator. It never uploads anything: you do that in Play Console.
@@ -9,9 +9,9 @@ Google only allows some permissions for apps whose main purpose needs them. This
 
 | Left out | What you notice |
 | --- | --- |
-| Reading texts (SMS), contacts and other apps' notifications | Agents don't see texts or chat messages, and birthdays aren't filled in from contacts. Share a message to Crewbit, or a screenshot of it. |
+| Reading texts (SMS), contacts and other apps' notifications | Agents don't see texts or chat messages, and birthdays aren't filled in from contacts. Share a message to Thingkin, or a screenshot of it. |
 | Exact alarms without asking | Reminders can be a few minutes late until you allow "Alarms & reminders". |
-| Asking to be left out of battery saving | A button opens Android's list, where you pick Crewbit. |
+| Asking to be left out of battery saving | A button opens Android's list, where you pick Thingkin. |
 
 Every answer has a flag to report it, which Google requires for apps with AI chat. It shows what will be sent before
 anything is.

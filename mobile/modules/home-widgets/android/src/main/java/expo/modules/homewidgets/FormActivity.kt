@@ -39,7 +39,7 @@ import java.util.Locale
 
 /**
  * A form over the home screen with all fields of an entry, or of the filter, at once: Android
- * has no text boxes inside a widget. Crewbit itself isn't opened. What is on it is worked out by
+ * has no text boxes inside a widget. Thingkin itself isn't opened. What is on it is worked out by
  * the widget's program (FormView in shared/src/apps/widget.ts), which also stores the answer.
  */
 class FormActivity : Activity() {

@@ -1,6 +1,6 @@
 // The box that takes in a screenshot, a PDF or a text: its text is read on the phone, an agent says what
 // belongs where, and what was added shows with Undo. Opens over the app it was
-// shared from on Android (ScreenActivity.kt), and over Crewbit's own screens otherwise.
+// shared from on Android (ScreenActivity.kt), and over Thingkin's own screens otherwise.
 import * as DocumentPicker from "expo-document-picker";
 import * as Picker from "expo-image-picker";
 import { StatusBar } from "expo-status-bar";
@@ -59,7 +59,7 @@ async function pickPaper() {
   if (uri) set({ uri, pdf: true });
 }
 
-/** The window Android opens for something shared to Crewbit. */
+/** The window Android opens for something shared to Thingkin. */
 export function ScreenWindow(shared: Shared) {
   return (
     <SafeAreaProvider>
@@ -129,7 +129,7 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
       setAdded([...found.added, ...(found.note ? [found.note] : [])]);
       setEvents(found.events);
       setSuggest(found.suggest);
-      if (own) return setNote([found.already.length > 0 && `Already there: ${found.already.join(", ")}.`, !agent && found.note && text.length > 700 && "With an agent on this phone, what's to do in it is found as well."].filter(Boolean).join(" "));
+      if (own) return setNote([found.already.length > 0 && `Already there: ${found.already.join(", ")}.`, !agent && found.note && text.length > 700 && "With a Thing on this phone, what's to do in it is found as well."].filter(Boolean).join(" "));
       const nothing = !found.added.length && !found.events.length;
       setNote([found.already.length > 0 && `Already there: ${found.already.join(", ")}.`, shared.pdf && found.note && "The whole text is in your notes, so you can find it or ask about it.", nothing && !found.already.length && (agent ? "Nothing in it needs adding, as far as I can tell." : found.suggest.length ? "Tap what you want on your list." : "")].filter(Boolean).join(" "));
       if (!agent && !found.suggest.length && !shared.pdf) setNote("Type what you want on your list.");
@@ -153,7 +153,7 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
       // Brings the widgets and reminders along with what is added here.
       await syncHomeWidgets();
       if (own) return;
-      if (shared.uri && !readPicture) throw new Error("This version of Crewbit can't read pictures.");
+      if (shared.uri && !readPicture) throw new Error("This version of Thingkin can't read pictures.");
       const seen = shared.uri
         ? await (shared.pdf ? readPicture!.readPdf(shared.uri) : readPicture!.read(shared.uri)).catch((err) => {
             if (shared.pdf) throw err;
@@ -259,7 +259,7 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
         <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 18, gap: 8 }} keyboardShouldPersistTaps="handled">
           {ask ? (
             <>
-              <Text style={{ color: t.text, lineHeight: 21 }}>None of your agents runs on this phone. Which one may read this? The text of the {what} is sent to its service.</Text>
+              <Text style={{ color: t.text, lineHeight: 21 }}>None of your Things runs on this phone. Which one may read this? The text of the {what} is sent to its service.</Text>
               <Row>
                 {ask.agents.map((a) => <Chip key={a.id} label={a.name} onPress={() => void work(ask.text, ask.data, a)} />)}
                 <Chip label="None of them" onPress={() => void work(ask.text, null, null)} />
@@ -270,7 +270,7 @@ function ScreenBox({ shared, onClose }: { shared: Shared; onClose: () => void })
             <View key={entry.row} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52 }}>
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={2} style={{ color: t.text, fontSize: 16, fontWeight: "600" }}>{title}</Text>
-                <Text numberOfLines={2} style={quiet}>{[`Added to ${appStore.get(entry.app)?.name ?? "Crewbit"}`, detail].filter(Boolean).join(" · ")}</Text>
+                <Text numberOfLines={2} style={quiet}>{[`Added to ${appStore.get(entry.app)?.name ?? "Thingkin"}`, detail].filter(Boolean).join(" · ")}</Text>
               </View>
               <Button title="Undo" onPress={() => void appStore.handle(entry.app, { op: "remove", table: entry.table, row: entry.row })} />
             </View>

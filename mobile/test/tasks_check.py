@@ -1,5 +1,5 @@
 """The ready-made task tracker: added with one tap, put on the home screen, and used there
-with Crewbit closed: entries on a form with all fields, filters, and a change to the widget
+with Thingkin closed: entries on a form with all fields, filters, and a change to the widget
 itself by asking for it. No AI model is involved."""
 import re
 import sys
@@ -136,7 +136,7 @@ wait_for("the list again", lambda: find(text="Water plants") and not find(text="
 still_home()
 
 # The widget itself is changed from its own box.
-tap(find(text="Talk to your agent"))
+tap(find(text="Talk to your Thing"))
 wait_for("the box", lambda: find(text="With Tester"), 60)
 time.sleep(3)
 for no in ("Not now", "Don’t allow", "Don't allow"):
@@ -168,7 +168,7 @@ bigger()
 shell("input keyevent KEYCODE_BACK")
 wait_for("the widget once more", lambda: not find(text="Cancel") and find(text="Dentist"), 20)
 
-# Reminded with Crewbit closed, and ticked off on the reminder: as it repeats, it comes back.
+# Reminded with Thingkin closed, and ticked off on the reminder: as it repeats, it comes back.
 shell("settings put global auto_time 0; date $(date +%m%d)1757")
 press("Dentist")
 form_open("Change Dentist")

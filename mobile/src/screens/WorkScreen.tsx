@@ -81,7 +81,7 @@ export function WorkScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
         {quiet && (
           <View style={{ paddingVertical: 20, gap: 6 }}>
             <Title size={21}>{who ? `What should ${who.name} do?` : "What needs doing?"}</Title>
-            <Text style={{ color: t.muted, lineHeight: 21, marginBottom: 6 }}>Jobs you give show up here: what needs you, what's being worked on and what's done. Chats stay with the agent they're with.</Text>
+            <Text style={{ color: t.muted, lineHeight: 21, marginBottom: 6 }}>Jobs you give show up here: what needs you, what's being worked on and what's done. Chats stay with the Thing they're with.</Text>
             {STARTERS.map((s) => (
               <Press key={s} onPress={() => setText(s)} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 }}>
                 <Icon name="plus" color={t.accent} size={18} />

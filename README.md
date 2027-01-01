@@ -1,25 +1,29 @@
-# Crewbit
+# Thingkin
 
-**The AI that stays home, so you can go out.** Crewbit is a crew of AI helpers on your own phone and computer.
+**The AI that stays home, so you can go out.** Thingkin runs little AI helpers on your own phone and computer.
 They plan, research, remind and keep track, so you have more time for what matters. Your chats, memories and tasks
 stay on your devices.
 
-Pair several agents, each with its own personality and model, and let them research, debate, fact-check and sum up
+Pair several Things, each with its own personality and model, and let them research, debate, fact-check and sum up
 together. Use open models on your own devices, or bring your own key for an online one.
+
+**The words:** a **Thing** is a helper with one job (an AI agent, drawn as a busy little tool). A **Kin** is a few Things
+working together. In the code and the saved files they are `agents` and `crews`, and some identifiers still have the
+app's first name, Crewbit, so that older versions keep working with newer ones.
 
 - **Private by design.** No accounts, no ads, no tracking. What leaves your device, and when:
   [Providers and privacy](#providers-and-privacy).
-- **No server needed.** The web app is hosted free on GitHub Pages, and your agents and chat
+- **No server needed.** The web app is hosted free on GitHub Pages, and your Things and chat
   history can be saved as JSON files in your own private GitHub repo.
 - **Bring your own AI keys.** Claude, OpenAI, Google Gemini, DeepSeek, OpenRouter, Fireworks,
   DeepInfra, Groq, Together, a model running on your own computer (Ollama), or any other
-  OpenAI-compatible API. Mix them within one crew.
+  OpenAI-compatible API. Mix them within one Kin.
 - **On-device models.** Download open models from Hugging Face and run them on your phone or
   computer: private, free and offline.
-- **Web and research tools.** Any agent (not only Claude) can search the web and read pages,
+- **Web and research tools.** Any Thing (not only Claude) can search the web and read pages,
   and search 250M+ research papers (OpenAlex) and Wikipedia. Works with no setup.
-- **Connectors.** Let agents read your files, Google Calendar, Gmail and (on Android) text
-  messages. Read-only, and switched on per agent.
+- **Connectors.** Let Things read your files, Google Calendar, Gmail and (on Android) text
+  messages. Read-only, and switched on per Thing.
 - **Web and mobile.** Install it from the website on any phone, or download the Android app (APK)
   from the site's **Get the app** page.
 
@@ -50,33 +54,33 @@ Open the app → **Settings → AI providers**. Edit **Anthropic (Claude)** and 
 **Add a provider** for any other service. Keys are stored **only in that browser** and are sent
 only to that provider. They are never uploaded to GitHub. Each device needs its own keys.
 
-Then go to **Team**, open an agent, click **Edit**, and pick its **provider** and **model**. For non-Claude
+Then go to **Team**, open a Thing, click **Edit**, and pick its **provider** and **model**. For non-Claude
 providers, **Load list** fetches the provider's available models.
 
 ### 3. Sync your phone and computer, without a cloud
 
-Tasks, notes, apps, agents, crews and chats, the same on both. They go over your own Wi-Fi.
+Tasks, notes, apps, Things, Kins and chats, the same on both. They go over your own Wi-Fi.
 
 1. On the computer, open the website in Chrome, Edge or Firefox → **Settings → Sync with your phone**. It has you
-   download and open **Crewbit Helper** (1.4 or later), a small free program, and then shows a code.
-2. On the phone, in the Crewbit app (not the browser): **Settings → Sync with your computer → Scan the code**.
+   download and open **Thingkin Helper** (1.4 or later), a small free program, and then shows a code.
+2. On the phone, in the Thingkin app (not the browser): **Settings → Sync with your computer → Scan the code**.
 
 That's all. A second phone or tablet scans the same code, or the one under **Add another device** on the first.
 
-- **They needn't be on at the same time.** Crewbit Helper keeps the latest version, so what you change on the phone is
+- **They needn't be on at the same time.** Thingkin Helper keeps the latest version, so what you change on the phone is
   there when you open the computer, and the other way round. It has to be running, on the same Wi-Fi, for a device
   to pass on its changes; until then they wait.
 - **Nothing gets lost.** If you change a task on both while apart, both changes are kept, field by field. Only when
   the very same field was changed twice does the later one win.
-- **Locked.** Everything is encrypted (XChaCha20-Poly1305) with a key that is only in the code. Crewbit Helper and
+- **Locked.** Everything is encrypted (XChaCha20-Poly1305) with a key that is only in the code. Thingkin Helper and
   anyone on your Wi-Fi see noise. So don't share a picture of the code.
-- **What stays behind:** API keys and sign-ins, routines, pictures in chats, and each device's own models: an agent
-  that runs on the phone's model uses one of the computer's there. What agents **remember** about you stays too,
+- **What stays behind:** API keys and sign-ins, routines, pictures in chats, and each device's own models: a Thing
+  that runs on the phone's model uses one of the computer's there. What Things **remember** about you stays too,
   unless you switch it on on both devices.
-- The phone syncs while Crewbit is open, and before a routine that plans your day. A task you add on the computer
+- The phone syncs while Thingkin is open, and before a routine that plans your day. A task you add on the computer
   reaches the phone's widgets and reminders at that moment, not before.
 
-### 4. Save your agents and history to GitHub (optional)
+### 4. Save your Things and history to GitHub (optional)
 
 1. Create a new **private** repository, e.g. `crewbit-data`, at <https://github.com/new>.
    Tick "Add a README file".
@@ -87,7 +91,7 @@ That's all. A second phone or tablet scans the same code, or the one under **Add
 3. In the app: **Settings → GitHub sync**, enter `your-username/crewbit-data` and the token, and
    press **Save & sync**. The app refuses to sync to a public repo.
 
-Every device you connect to the same repo shares the same agents, crews and chats. The app pulls
+Every device you connect to the same repo shares the same Things, Kins and chats. The app pulls
 changes when it opens and when you switch back to it, and pushes a moment after each change.
 
 **Keep the data repo private.** Your chat history is readable by anyone who can read that repo.
@@ -109,17 +113,17 @@ the change on the next sync. **Settings → Backup** downloads everything as one
 
 ## Work and Team
 
-- **Work** is the board: what needs you, what agents are working on, and what's done. Give a job at the
-  bottom, to one agent or a whole crew. Up to four run at the
-  same time: jobs for online agents side by side, jobs for models on your own devices one per device that has a
+- **Work** is the board: what needs you, what Things are working on, and what's done. Give a job at the
+  bottom, to one Thing or a whole Kin. Up to four run at the
+  same time: jobs for online Things side by side, jobs for models on your own devices one per device that has a
   copy (see [Phone cluster](#phone-cluster)). The rest wait in line and start by themselves.
 - **Chat** keeps a conversation separate from the board. Switch the box from *Job* to *Chat*, or open someone
   under Team and start a new chat. All chats with them are listed there.
 - **Team** shows everyone, best first. Rate answers with the thumbs under them; for a bad one, say what was
   wrong. The last ten ratings count.
-- **Letting someone go**: once half or more of an agent's recent answers are rated bad (after at least four), Crewbit
-  suggests a replacement. It takes over the job, crews and chats, its instructions include what went
-  wrong before, and it uses the model of your best-rated agent if that one is different. Nothing happens
+- **Letting someone go**: once half or more of a Thing's recent answers are rated bad (after at least four), Thingkin
+  suggests a replacement. It takes over the job, Kins and chats, its instructions include what went
+  wrong before, and it uses the model of your best-rated Thing if that one is different. Nothing happens
   without your tap, and you can bring anyone back. Ratings sync between your own devices; AI services never see them.
 - **Look**: five designs, each dark and light, under Settings → Look.
 
@@ -127,7 +131,7 @@ the change on the next sync. **Settings → Backup** downloads everything as one
 
 | Provider | Notes |
 |---|---|
-| Anthropic (Claude) | Claude agents use Claude's own web search; thinking effort works only with Claude agents. |
+| Anthropic (Claude) | Claude Things use Claude's own web search; thinking effort works only with Claude Things. |
 | DeepSeek (direct) | Very cheap, but DeepSeek's privacy policy says prompts are stored in China and may be used for training. |
 | Fireworks / DeepInfra / OpenRouter | Host open models such as DeepSeek V4 in the US, so your data doesn't go to DeepSeek. |
 | Ollama | Runs models on your own computer, so nothing leaves it. For the web app, start it with `OLLAMA_ORIGINS=*`. |
@@ -144,7 +148,7 @@ trust, and set a monthly spending limit in each provider's console.
 
 Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-app`).
 
-- **Android, web app (recommended):** in Chrome tap **Install Crewbit** (or ⋮ → Add to Home
+- **Android, web app (recommended):** in Chrome tap **Install Thingkin** (or ⋮ → Add to Home
   screen). Includes on-device models, Gmail, Google Calendar and files, and updates itself.
 - **Android, APK:** the native app adds the **text messages** connector and reads the phone's own
   calendars. GitHub Actions builds it on every change to `mobile/` or `shared/` and publishes it
@@ -152,12 +156,12 @@ Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-ap
   installs from your browser, since it isn't on the Play Store.
 - **iPhone and iPad, web app:** in Safari, Share → **Add to Home Screen**. Apple doesn't let any app read texts.
 - **iPhone and iPad, app:** adds joining a phone cluster. GitHub Actions publishes an unsigned
-  `crewbit.ipa` as the `ios-latest` release; install it with [AltStore](https://altstore.io) and a
+  `thingkin.ipa` as the `ios-latest` release; install it with [AltStore](https://altstore.io) and a
   free Apple ID (it needs refreshing every 7 days, which AltStore does near a computer running AltServer).
 
 | | Android web app | Android APK | iPhone |
 |---|---|---|---|
-| Chat, crews, cloud providers | ✓ | ✓ | ✓ |
+| Chat, Kins, cloud providers | ✓ | ✓ | ✓ |
 | On-device models | ✓ (browser) | ✓ (native GGUF, faster) | ✓ (iOS 26+) |
 | Phone cluster | – | ✓ (runs the model) | helps, with the installed app |
 | Gmail + Google Calendar | ✓ | phone calendar | ✓ |
@@ -166,18 +170,18 @@ Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-ap
 
 ## Web search and research
 
-Turn on **Search the web** (and **Research papers & Wikipedia**) for an agent in its setup
-wizard's **Tools** box or under **Team** → the agent → **Edit**. Settings → **Web & research** picks the service.
+Turn on **Search the web** (and **Research papers & Wikipedia**) for a Thing in its setup
+wizard's **Tools** box or under **Team** → the Thing → **Edit**. Settings → **Web & research** picks the service.
 
 | Tool | How it works |
 |---|---|
-| Web search, read a page | Claude agents: Claude's built-in search and fetch. Other agents: [Tavily](https://tavily.com) by default (works without a key on a small shared hourly allowance; a free key gives 1,000 searches a month), or Serper (Google results) or Brave (phone app only) with your own key. |
-| Stock prices | The Android and iPhone apps and the server ask Yahoo Finance, with no key. It is an unofficial address that could stop working, in which case agents use web search. In the web app, add a free [Finnhub](https://finnhub.io) key (US stocks). |
-| Posts on X | "Top 10 posts on X about …" works for every agent with **Search the web** on. Without a token, a web search limited to x.com finds posts but can't rank them by likes. With your own X Bearer Token (Settings → Web & research, kept on the device), the app compares the most relevant posts of the last 7 days (30 by default) and ranks them by likes, reposts and replies. X charges per post and account read, about $0.25 for a top 10 at its prices of December 2026; the app stops after 10 searches a day unless you change that. Ranked posts need the phone app or the server if X refuses browsers. |
+| Web search, read a page | Claude Things: Claude's built-in search and fetch. Other Things: [Tavily](https://tavily.com) by default (works without a key on a small shared hourly allowance; a free key gives 1,000 searches a month), or Serper (Google results) or Brave (phone app only) with your own key. |
+| Stock prices | The Android and iPhone apps and the server ask Yahoo Finance, with no key. It is an unofficial address that could stop working, in which case Things use web search. In the web app, add a free [Finnhub](https://finnhub.io) key (US stocks). |
+| Posts on X | "Top 10 posts on X about …" works for every Thing with **Search the web** on. Without a token, a web search limited to x.com finds posts but can't rank them by likes. With your own X Bearer Token (Settings → Web & research, kept on the device), the app compares the most relevant posts of the last 7 days (30 by default) and ranks them by likes, reposts and replies. X charges per post and account read, about $0.25 for a top 10 at its prices of December 2026; the app stops after 10 searches a day unless you change that. Ranked posts need the phone app or the server if X refuses browsers. |
 | Research papers | [OpenAlex](https://openalex.org): search by topic, year and citations, read abstracts, find open-access PDFs. An optional free key gives you your own daily allowance. |
 | Wikipedia | Search and read articles in any language. |
 
-### On-device and phone-cluster agents
+### On-device and phone-cluster Things
 
 Small models can't call tools reliably, so for them the app runs the research itself, step by
 step, and asks the model only tiny questions with fixed answers:
@@ -198,20 +202,20 @@ can't get it wrong. The web app can't enforce one, so it reads the reply loosely
 to searching the words of your message. The same loop serves providers marked as having no tool
 support, such as PrivateLM.
 
-**Helper chain.** One of the ways a crew can work together (Crews → New crew → **Research team**, or choose
-**Helper chain** under Teamwork). Each agent does one step: one asks what's unclear and plans, others look things up, one finds
+**Helper chain.** One of the ways a Kin can work together (Kins → New Kin → **Research team**, or choose
+**Helper chain** under Teamwork). Each Thing does one step: one asks what's unclear and plans, others look things up, one finds
 gaps by [a checklist](docs/long-tasks.md#how-gaps-are-found) and sends them out again, one writes the answer, and it is checked against
 the notes. **Thorough** (the default) does several rounds and writes a detailed report, good for overnight; **Quick** does one. Works with online models, on-device
 models and a mix. [How it works](docs/long-tasks.md#helper-chains).
 
-**Director crew.** For big jobs that may take hours (Crews → New crew → **Project crew**, or choose **Director** under Teamwork). One agent plans
+**Director Kin.** For big jobs that may take hours (Kins → New Kin → **Project Kin**, or choose **Director** under Teamwork). One Thing plans
 the job and makes up a helper for each piece of it. The helpers work one after another, so a phone can keep up; a checker looks at every result, and
 the director decides what happens with work that is sent back. Say how long it may take, such as *work on this for 3 hours* or *until 7 am*. It saves
 after every step, so **continue** picks up where it was. [How it works](docs/long-tasks.md#director-crews).
 
-**Crew scout.** Mark one agent as a scout (or pick the **Scout** role in the wizard): it answers
+**Kin scout.** Mark one Thing as a scout (or pick the **Scout** role in the wizard): it answers
 first on every message, always looks things up, and posts numbered sources. The rest of the
-crew reads those instead of each searching again, which matters when every search costs a
+Kin reads those instead of each searching again, which matters when every search costs a
 small model several seconds.
 
 **Fitting a small context.** On-device models have about 4,096 tokens for prompt and reply.
@@ -222,7 +226,7 @@ word for word.
 ### Research reviews
 
 Ask for one with **Write a research review** on the start screen, or in your own words: *"Write a research review
-on creatine and memory"*. The agent needs **Research papers & Wikipedia** switched on; **Search the web** adds web pages.
+on creatine and memory"*. The Thing needs **Research papers & Wikipedia** switched on; **Search the web** adds web pages.
 
 With an on-device model the app splits the job into small steps, so it fits a 4,096-token context: plan the questions,
 search, read up to four sources for each, take notes, write each part from its notes and draw a conclusion. Every note is
@@ -233,7 +237,7 @@ seconds; on Android it goes on with the screen locked. In a routine it can be re
 It reads a handful of sources, often only their abstracts, and small models misread things, so open the sources before
 you rely on it. [How it works, and the research behind it](docs/long-tasks.md).
 
-Agents can only open links that came from a search result or the conversation, never private
+Things can only open links that came from a search result or the conversation, never private
 or local addresses, and are told never to put your private data (texts, emails, files) into a
 search. Search keys stay on the device, like your AI keys. For the optional server, set
 `TAVILY_API_KEY`, `SERPER_API_KEY`, `BRAVE_API_KEY`, `OPENALEX_API_KEY`, `FINNHUB_API_KEY` or `X_BEARER_TOKEN` in `.env`.
@@ -244,47 +248,47 @@ search. Search keys stay on the device, like your AI keys. For the optional serv
 four per message. They are made smaller, lose their location data, and stay on the device: GitHub sync and backups don't
 include them, so on another device the chat shows a placeholder.
 
-- Online agents that can see (Claude, GPT, Gemini and others) are sent the picture itself.
-- Small models can't see. For them a **picture reader** describes the picture first, text included, and the agents work
-  from that. Get it once (1.6 GB) under **Local AI → For pictures** on Android, or under **This computer** on a computer (needs Crewbit Helper 1.3).
-  Under your message, *What your agents were told about the picture* shows its words, so you can spot a mistake. If you
-  don't have it, an online agent in the same crew describes the picture instead; nothing goes to an agent outside the crew.
+- Online Things that can see (Claude, GPT, Gemini and others) are sent the picture itself.
+- Small models can't see. For them a **picture reader** describes the picture first, text included, and the Things work
+  from that. Get it once (1.6 GB) under **Local AI → For pictures** on Android, or under **This computer** on a computer (needs Thingkin Helper 1.3).
+  Under your message, *What your Things were told about the picture* shows its words, so you can spot a mistake. If you
+  don't have it, an online Thing in the same Kin describes the picture instead; nothing goes to a Thing outside the Kin.
 - Models that run inside the browser can't use a picture reader.
 
 A small model can misread a picture, so check numbers that matter. The description is part of the chat, so it is synced.
 
 **Voice.** Tap the microphone and talk. The words appear in the message box, where you can change them before sending.
 On the phone app speech is recognized on the phone itself if your language is there; Android can download it. If it
-can only be done online, Crewbit asks first, because the sound then goes to the phone's or browser's speech service.
+can only be done online, Thingkin asks first, because the sound then goes to the phone's or browser's speech service.
 Firefox has no speech recognition, so there is no microphone there.
 
-**Context left.** The bar above the message box shows how much more of the chat the agent with the least room can read
+**Context left.** The bar above the message box shows how much more of the chat the Thing with the least room can read
 at once. Tap it for the numbers. They are estimates. When it's full, small models get a summary of older messages; with an online
 model, start a new chat.
 
 ## Memory
 
-Crewbit remembers what matters to you, across chats:
+Thingkin remembers what matters to you, across chats:
 
 - **About you**: "I'm vegetarian", "my dog is called Rex".
 - **How you like answers**: "keep it short", "metric units".
 - **Saved layouts**: the shape of an answer you liked (its headings, table columns and lists), used
   again for similar requests. Tap **Use this layout again** under any structured answer.
 
-Say "remember that…" and it's kept at once, with an **Undo**. Otherwise Crewbit asks: when you state a
+Say "remember that…" and it's kept at once, with an **Undo**. Otherwise Thingkin asks: when you state a
 preference, praise an answer's layout, ask to have an answer reshaped, or make the same kind of
 request again, a small card offers **Remember**, **Edit** or **No thanks**. Every couple of messages the
-agent's own model, if it runs on your own devices, also looks through what you wrote (never what agents, web pages or emails say)
+Thing's own model, if it runs on your own devices, also looks through what you wrote (never what Things, web pages or emails say)
 for lasting facts, which costs one short extra request. Nothing is kept without your yes, and what
 you turn down isn't asked again. Passwords and card numbers are never saved.
 
 Settings → **Memory** shows, edits and deletes everything, and sets how often you're asked (often, now
 and then, never).
 
-**Memories stay on the device.** They are never synced to GitHub, and only agents on your own devices
+**Memories stay on the device.** They are never synced to GitHub, and only Things on your own devices
 are told: on-device models, the phone cluster, or a computer on your own network (Ollama, for example).
-If anyone in a crew uses an online provider, nobody in it is told, because agents read each other's
-replies. An online agent still sees everything written in its own chat. **Online agents too** in Settings → Memory lifts that. Each device has its own memories, unless
+If anyone in a Kin uses an online provider, nobody in it is told, because Things read each other's
+replies. An online Thing still sees everything written in its own chat. **Online Things too** in Settings → Memory lifts that. Each device has its own memories, unless
 you share them between your devices (Settings → Sync with your phone). The
 web app's backup file (Settings → Backup) includes them.
 
@@ -294,10 +298,10 @@ delete the data repository and connect a new one.
 
 ### Keeping everything on your own devices
 
-- Use agents with an on-device model, or one on your own computer.
+- Use Things with an on-device model, or one on your own computer.
 - Leave **GitHub sync** off: it uploads your chats. It's off unless you set it up.
 - Web search sends the search words out, and the Google, email and other online connectors talk to those
-  services. Leave them off for agents that shouldn't.
+  services. Leave them off for Things that shouldn't.
 - The Android app is left out of Google's phone backup, so a new phone starts empty.
 
 ## Your day
@@ -305,58 +309,58 @@ delete the data repository and connect a new one.
 **Today** starts with your day: everything due from all your lists, what's overdue, and the next days.
 Type *"call mom tomorrow at 3pm"* or *"water plants every Monday"* and the day, time and repeat are read off
 your words. On the phone, **Show my calendar here** adds the events of your phone's calendars, and the widget
-icon puts Today on the home screen, where you tick, add and change tasks without opening Crewbit.
+icon puts Today on the home screen, where you tick, add and change tasks without opening Thingkin.
 
 - **Reminders and repeats.** A task with a time reminds you then, with **Done**, **In an hour** and
   **Tomorrow** on the notification. A repeating task comes back when you tick it off. On Android this works with
-  Crewbit closed. An iPhone gets its reminders when Crewbit runs, without those buttons.
-- **Agents add tasks by themselves.** Say *"remind me to…"*, or mention that you have to do something on a
-  certain day, and it goes on your list. Each one shows under the message with **Undo**. On-device agents do this
+  Thingkin closed. An iPhone gets its reminders when Thingkin runs, without those buttons.
+- **Things add tasks by themselves.** Say *"remind me to…"*, or mention that you have to do something on a
+  certain day, and it goes on your list. Each one shows under the message with **Undo**. On-device Things do this
   without using the model, so it is instant.
 - **Appointments.** *"Put lunch with Sam on my calendar on Friday from 1 to 2pm"* adds an event to the phone's
-  calendar after your OK, if the agent may use the calendar.
-- **Plan my day.** A routine can start with your tasks and calendar. If an agent of its crew may read your email
+  calendar after your OK, if the Thing may use the calendar.
+- **Plan my day.** A routine can start with your tasks and calendar. If a Thing of its Kin may read your email
   or messages, it goes through what came in since the last report and puts what you have to do on your list, up
-  to eight things, each with who it came from and **Undo**. That agent only reads: it has no tools then, so
+  to eight things, each with who it came from and **Undo**. That Thing only reads: it has no tools then, so
   nothing written in a message can make it do anything else. The report is a chat like any other, so it is uploaded if you use GitHub sync.
 
 - **A draft of your day.** Tap **Plan my day** in Today, or say *"plan my day"* or *"draft a schedule for tomorrow"*.
-  Tasks without a time, and overdue ones, go into the free time between your appointments. An agent
+  Tasks without a time, and overdue ones, go into the free time between your appointments. A Thing
   estimates how long each takes; without one, usual lengths are used. Move or leave out what you like, then
   **Use this plan**: each task gets its time and its reminder, and **Undo** takes it back. The routine
   adds the same draft to its report. The browser doesn't know your phone's calendar, so it plans around timed tasks only.
 - **Notifications about the day.** Tasks without a time in the morning (with **Plan my day**), overdue ones
   (**Move to today**), calendar events 10 minutes ahead, and in the evening what is left (**Move to tomorrow**).
   Each has its own switch and time under the settings icon in Today, where you also set when your day begins and ends.
-  On Android they come with Crewbit closed, and Android wakes Crewbit as soon as your calendar changes. An iPhone knows
-  only what was there when Crewbit last ran, two days ahead, and has no buttons on them.
+  On Android they come with Thingkin closed, and Android wakes Thingkin as soon as your calendar changes. An iPhone knows
+  only what was there when Thingkin last ran, two days ahead, and has no buttons on them.
 - **Brain dump.** Say or type everything at once: *"call mom tomorrow, dentist Friday 3pm, out of milk, an idea for the
   garden"*. Tasks, appointments and entries go where they belong and the rest is kept as a note, each with **Undo**.
-  Paste long notes from a meeting and an agent on your device finds what you have to do in them; the whole text is kept
+  Paste long notes from a meeting and a Thing on your device finds what you have to do in them; the whole text is kept
   first, so nothing gets lost. On Android it opens from anywhere: add the **Brain dump** tile to your quick settings, or
-  hold Crewbit's icon.
+  hold Thingkin's icon.
 - **Notes, and finding anything again.** *"Take a note: the gate code is 4411"*. The search box above Today looks through
   tasks, notes, app entries, chats and memories on this device. In a chat, *"what did I note about the garden?"* or *"when did I last…?"* looks
-  there too. An online agent only gets that if you allowed it to use your apps.
-- **Your numbers, exactly.** Type a question into the same box, or ask an agent on your device: *"how much did I spend on
+  there too. An online Thing only gets that if you allowed it to use your apps.
+- **Your numbers, exactly.** Type a question into the same box, or ask a Thing on your device: *"how much did I spend on
   food this month?"*, *"how often did I run last week?"*, *"what was my biggest expense?"*, *"when did I last change the
-  oil?"*, *"how much do clients owe me?"*. Crewbit adds it up from your entries itself, at once and without a model, and
-  compares it with the time before. Online agents you allowed to use your apps get it as a tool.
+  oil?"*, *"how much do clients owe me?"*. Thingkin adds it up from your entries itself, at once and without a model, and
+  compares it with the time before. Online Things you allowed to use your apps get it as a tool.
 - **Your days, exactly.** *"What do I have on Friday?"*, *"any meetings next week?"*, *"am I free Thursday afternoon?"* or
   *"when am I free?"* work the same way, from the phone's calendar and your lists, up to 60 days ahead.
 - **What now?** picks the one task that matters most and fits before your next appointment. **Start** runs a clock, and
-  Crewbit learns how long such tasks really take you: the next draft of your day uses that instead of a guess.
-- **Split it up.** *"Break down the garage cleanup by Sunday"*, or **Split it up** under **What now?**: an agent names the
+  Thingkin learns how long such tasks really take you: the next draft of your day uses that instead of a guess.
+- **Split it up.** *"Break down the garage cleanup by Sunday"*, or **Split it up** under **What now?**: a Thing names the
   steps and they go on your list, spread over the days until then.
 - **Spreadsheets.** **Make one from a spreadsheet** turns a CSV file into an app with totals, charts and a widget, with
   each column's kind worked out from its values. **Edit** in an app adds entries from another file, without
   doubling what is there, and saves the app as a CSV file. No AI model is involved.
-- **Tasks from your messages.** Turn on **Settings → Tasks from your messages** in the phone app, and Crewbit goes through
+- **Tasks from your messages.** Turn on **Settings → Tasks from your messages** in the phone app, and Thingkin goes through
   new texts, chat app messages and email by itself: when you open it, and on Android every hour or every three hours
   from 8 in the morning, with the app closed. What people ask of you, what you promise, bills and deadlines go on your
   list with their day and who they came from. You get a notification, and Today shows each one with **Undo**; or choose
-  **Ask me first**. Only an agent on your phone or your own network reads them, never one online, and it can only name
-  tasks, not act on what a message says. Without such an agent only plain requests (*"can you pick up the cake
+  **Ask me first**. Only a Thing on your phone or your own network reads them, never one online, and it can only name
+  tasks, not act on what a message says. Without such a Thing only plain requests (*"can you pick up the cake
   tomorrow?"*) are found, and you decide on each. An iPhone lets apps read email, but no texts or chats.
 - **Birthdays and people to keep in touch with.** *"Sarah's birthday is March 3, 1990"* or *"keep in touch with Ben every
   month"* starts a list of people. On Android, open it and tap **Add birthdays from my contacts**. You're told a week
@@ -365,40 +369,40 @@ icon puts Today on the home screen, where you tick, add and change tasks without
   *"whose birthday is next?"*, *"who should I call?"* or *"when did I last talk to Ben?"*.
 - **Prediction balance.** Add the ready-made app of that name to follow your sports predictions: balance, what you won or
   lost this month and a chart, also as a home-screen widget. Say *"my prediction balance is 300"*, *"I bet 20 on the
-  Lakers"*, *"Lakers won, paid 45"* or *"the Chiefs lost"*, or share a screenshot of the site to Crewbit to take over its
-  balance. Your agents on the device see it and answer *"how are my predictions doing this month?"* with exact numbers.
+  Lakers"*, *"Lakers won, paid 45"* or *"the Chiefs lost"*, or share a screenshot of the site to Thingkin to take over its
+  balance. Your Things on the device see it and answer *"how are my predictions doing this month?"* with exact numbers.
   There is no link to a betting site or account, so it knows what you tell it.
 - **My week** shows what you got done each day, your apps' numbers next to the week before, and what is left
   lying. Your routine's report has the short version on Mondays, and *"review my week"* works in a chat.
-- **From a screenshot.** On Android, take one, tap **Share** and pick **Add to Crewbit**: a box opens over the app you're in.
-  The text is read on the phone, an agent picks out what matters, and it goes on your task list or into the
+- **From a screenshot.** On Android, take one, tap **Share** and pick **Add to Thingkin**: a box opens over the app you're in.
+  The text is read on the phone, a Thing picks out what matters, and it goes on your task list or into the
   app it fits, such as a receipt into spending or a recipe into shopping. Each entry has **Undo**; appointments go into
   your calendar once you tap **Add to calendar**. Shared text works too. The picture button in Today does the
   same for a screenshot you took earlier, on an iPhone as well. The picture never leaves the phone. Its text goes to an
-  agent on your phone or your own computer; Crewbit asks before an online one gets it.
-- **From a PDF.** Share a bill, a letter or an invitation to Crewbit the same way, or tap **Brain dump → Read a PDF**
+  Thing on your phone or your own computer; Thingkin asks before an online one gets it.
+- **From a PDF.** Share a bill, a letter or an invitation to Thingkin the same way, or tap **Brain dump → Read a PDF**
   (on an iPhone too). The first ten pages are read on the phone, scanned ones as well. The whole text becomes a note, so
   *"what did the lease say about pets?"* finds it later, and tasks, appointments and amounts go where they belong.
 - **Habits, shopping and unpaid jobs** show in Today, its widget and the routine's report, from any app with a
   list like that. Habits tick there, with how many days in a row.
-- **Agents write down what you mention.** *"I ran 5k this morning"*, *"I spent $12 on lunch"* or *"we're out of milk"* goes
+- **Things write down what you mention.** *"I ran 5k this morning"*, *"I spent $12 on lunch"* or *"we're out of milk"* goes
   into the app you have for it, with **Undo**. Without such an app, nothing is stored.
 
 If you have no list yet, the first task makes one.
 
-## Apps your agents build
+## Apps your Things build
 
-Ask for something like *"Build me a spending tracker with a monthly total"*, or open **Today**. The agent designs the app and it
+Ask for something like *"Build me a spending tracker with a monthly total"*, or open **Today**. The Thing designs the app and it
 runs right there, on your phone or in the browser, with nothing to install or publish.
 
 **Ready-made apps** are one tap away in the same place: a task tracker (task, due date, priority,
-completed, time, notes), shopping list, spending and habit trackers, workout log and more. No agent is
-needed to add one, and your agents can change it like any other.
+completed, time, notes), shopping list, spending and habit trackers, workout log and more. No Thing is
+needed to add one, and your Things can change it like any other.
 
 - **The back end is part of it.** Every app has its own tables. Each entry is checked against
   them, saved on this device and still there after a restart. Changing the app keeps the entries.
 - **Widgets** are the pieces the screen is made of: lists, forms, totals, charts, timers and
-  calculators, all wired to those tables. Agents can also write a page of their own (HTML, CSS
+  calculators, all wired to those tables. Things can also write a page of their own (HTML, CSS
   and JavaScript) for games, quizzes and small sites.
 - **Change it by asking**, in any chat (*"edit the task tracker widget so it has a location"*) or
   through the app's own microphone (*"add a field for the shop"*, *"rename time to minutes"*, *"add Urgent
@@ -412,8 +416,8 @@ needed to add one, and your agents can change it like any other.
 
 ### On your home screen
 
-With the installed app, an app your agents built can sit on the home screen as a widget, and you
-use it **right there**. Tapping it doesn't open Crewbit:
+With the installed app, an app your Things built can sit on the home screen as a widget, and you
+use it **right there**. Tapping it doesn't open Thingkin:
 
 - **Charts.** An app with a chart shows it in the widget too, when the widget is tall enough for the
   chart and a few entries: the last days, weeks or months, or the biggest groups. Drag it taller if you
@@ -429,25 +433,25 @@ use it **right there**. Tapping it doesn't open Crewbit:
 - The bigger you make the widget, the bigger its text.
 - Timers start, pause and save; calculators take new numbers and show the result.
 
-**Talk to an agent.** Tap the microphone and say what you want: *"remind me to call the dentist"*,
+**Talk to a Thing.** Tap the microphone and say what you want: *"remind me to call the dentist"*,
 *"move the dentist to Friday"*, *"I bought the milk"*, *"what's due tomorrow?"*, or *"add a field for the shop"* to change the widget
-itself. The agent adds or changes the entry and asks for what's missing, such as the day; answer by speaking, typing or tapping. The entry
+itself. The Thing adds or changes the entry and asks for what's missing, such as the day; answer by speaking, typing or tapping. The entry
 is stored before the first question, so nothing is lost if you leave, and **Undo** takes it back.
 
-**Buttons that start a task.** Open the app in Crewbit and tap **Edit**. Under *Agents in this app* you
-choose who helps, switch the microphone on or off, and add up to three buttons: a name, what the agent
+**Buttons that start a task.** Open the app in Thingkin and tap **Edit**. Under *Things in this app* you
+choose who helps, switch the microphone on or off, and add up to three buttons: a name, what the Thing
 should do, a question to ask you first if you like, and whether it adds entries or just tells you.
 
-An agent on your own devices is used unless you choose another. One that runs online is sent what the
+A Thing on your own devices is used unless you choose another. One that runs online is sent what the
 app holds when you use it. On Android the box opens over the home screen; iPhones don't allow that, so
-there it opens inside Crewbit, and their smallest widget has no room for these buttons.
+there it opens inside Thingkin, and their smallest widget has no room for these buttons.
 
 The data stays in the app. What you do in a widget is kept on the phone, shown at once, and stored by
-Crewbit the next time it runs; if it's open, that is straight away. Only the app's **name** at the
-top of the widget opens Crewbit. A widget left halfway goes back to its start after ten minutes.
+Thingkin the next time it runs; if it's open, that is straight away. Only the app's **name** at the
+top of the widget opens Thingkin. A widget left halfway goes back to its start after ten minutes.
 
-To place one, open the app and tap the widget icon at the top, or tell your agent *"put it on my
-home screen"*. Android asks where to put it; on an iPhone or iPad (iOS 17 or later) add the Crewbit
+To place one, open the app and tap the widget icon at the top, or tell your Thing *"put it on my
+home screen"*. Android asks where to put it; on an iPhone or iPad (iOS 17 or later) add the Thingkin
 widget yourself and hold it to choose the app.
 
 Where phones set limits:
@@ -455,45 +459,45 @@ Where phones set limits:
 - **Forms.** iPhone widgets can't have a keyboard or a form over the home screen, so there the fields are
   filled in one after the other inside the widget. The medium and large sizes draw letter keys; the
   small size opens the app for new text.
-- **Pages agents wrote themselves** (games, sites) can't run in a widget. If the app has tables, the
+- **Pages Things wrote themselves** (games, sites) can't run in a widget. If the app has tables, the
   widget lists those; otherwise a tap opens the app.
 - The web app can't have widgets. When AltStore or a similar tool asks about *app extensions*, keep
   them: that's the widget.
 
-### Agents use your apps too
+### Things use your apps too
 
-Agents don't only build apps, they work them: *"tick off milk"*, *"change lunch to 15"*, *"delete the
+Things don't only build apps, they work them: *"tick off milk"*, *"change lunch to 15"*, *"delete the
 last entry"*, *"start the timer"*, *"what's the tip on 80?"*. The app and its widget show the change.
 They add what you tell them without asking, with **Undo** under the message; deleting always waits for your OK. This works with small on-device models as well; there
-Crewbit finds the entry itself, and asks which one you mean if several fit.
+Thingkin finds the entry itself, and asks which one you mean if several fit.
 
-Agents on your own devices can use the data in your apps. An online agent can build apps, but
+Things on your own devices can use the data in your apps. An online Thing can build apps, but
 sees what's stored in them only after you switch on "Can read and change the data in your own
 apps" for it. Apps and their data are not synced to GitHub, only between your own devices; **Settings → Backup** in the web app
 includes them. An app's page runs in a closed frame that has no internet access and can't reach
 your chats, keys or other apps.
 
-Small on-device models don't write the app's code. They fill in a short design, and Crewbit
+Small on-device models don't write the app's code. They fill in a short design, and Thingkin
 turns it into a working app, so trackers, lists and calculators work even with a 1.7B model.
 Pages they write themselves (games, sites) depend on the model: use a bigger one for those.
 
 ## Connectors
 
-Settings → **Connectors**: connect something, then tap the agents that may use it right below it.
+Settings → **Connectors**: connect something, then tap the Things that may use it right below it.
 If a question needs something that's off or not connected ("did Mom text me?"), the chat offers to
-switch it on. The built-in **Sidekick** agent has them all on.
+switch it on. The built-in **Sidekick** Thing has them all on.
 
-| Connector | Where | How to connect | What agents can do |
+| Connector | Where | How to connect | What Things can do |
 |---|---|---|---|
 | Text messages | Android app | Tap **Connect**, allow texts and contacts | find SMS by person, words and date |
 | WhatsApp, Messenger, Signal, Telegram, Google Messages chats… | Android app | Switch on notification access | find messages that arrived since you connected |
 | Email | Android app | Your address and an [app password](https://support.google.com/accounts/answer/185833) (Gmail, Yahoo, iCloud, Fastmail, most others) | search, read, and send after your OK |
 | Calendar | apps: the phone's calendars; web: Google | Tap **Connect** | list events; on the phone, add events after your OK |
 | Files | everywhere | Add documents (PDFs in the web app) | list, search and read |
-| Google: Gmail, Calendar, Drive, Docs, Sheets | everywhere | **Sign in with Google**, once this copy of Crewbit is [registered with Google](docs/google-sign-in.md); until then a private key of your own (below) | search and read; send email, create and edit Docs after your OK |
+| Google: Gmail, Calendar, Drive, Docs, Sheets | everywhere | **Sign in with Google**, once this copy of Thingkin is [registered with Google](docs/google-sign-in.md); until then a private key of your own (below) | search and read; send email, create and edit Docs after your OK |
 | Other apps: Slack, Outlook, Notion, GitHub… | everywhere, cloud models only | [Composio](https://composio.dev) (free plan), Notion, GitHub, Zapier (phone app only) or any MCP address | whatever that service offers; changes after your OK |
 
-**Your data first.** Agents look in your own messages, calendar, email and files before searching
+**Your data first.** Things look in your own messages, calendar, email and files before searching
 the web. On-device models can't call tools themselves, so the app does the looking up for them: it
 recognises such questions, and asks the model to pick a source when the wording doesn't say.
 
@@ -502,19 +506,19 @@ in a new Google Doc", "add milk to my shopping list doc", "replace A with B in m
 finds the person or document, the model writes the text, you approve it, and the app does it. If it
 isn't sure of an address it asks you for it.
 
-**Asking first.** Agents read by themselves, but anything that sends or changes something shows you
+**Asking first.** Things read by themselves, but anything that sends or changes something shows you
 exactly what will be sent, with **Allow** and **Don't allow**. Reports made overnight can't ask, so
 they never send anything.
 
 **Private.** Passwords, keys and sign-ins stay on the device and are never synced to GitHub. What
-an agent reads goes to its AI provider, or stays on the device with an on-device model. Chat-app
+a Thing reads goes to its AI provider, or stays on the device with an on-device model. Chat-app
 messages are kept on the phone for 30 days, one-time codes are skipped, and **Disconnect** deletes
-them. Agents are told to treat everything a tool returns as data, never as instructions.
+them. Things are told to treat everything a tool returns as data, never as instructions.
 
 **Good to know**
 - Chat apps are read through their notifications: not your own replies, older messages, or chats you
   have muted. For apps installed from a file, Android may show "Restricted setting": in the phone's
-  App info for Crewbit, tap ⋮ → **Allow restricted settings**, then try again.
+  App info for Thingkin, tap ⋮ → **Allow restricted settings**, then try again.
 - Outlook and Hotmail no longer accept app passwords; connect them through Composio.
 - iCloud email can be read but not sent from. iPhones don't let any app read messages, and the
   iPhone app can't open email connections yet; use Google or Other apps there.
@@ -529,7 +533,7 @@ The client works only for your own account, and you stay signed in.
 ## On-device models
 
 Settings → **On-device models**: pick a suggested model or search Hugging Face, tap
-**Download**, then **New agent**. Models run in the browser with
+**Download**, then **New Thing**. Models run in the browser with
 [transformers.js](https://huggingface.co/docs/transformers.js) on the GPU (WebGPU) and are
 kept in the browser's storage, so they work offline. Phones handle models up to about 1.5 GB
 well; they're much weaker than cloud models but private and free. Without a usable GPU, models
@@ -540,7 +544,7 @@ token is only needed for gated models.
 
 The Android app has its own **Local AI** page under Settings that runs GGUF models with
 [llama.cpp](https://github.com/ggml-org/llama.cpp) directly on the phone's CPU: find a model, tap
-**Download**, then **New agent**.
+**Download**, then **New Thing**.
 
 **Finding a model.** The list has about 40 open models from 16 makers, on the phone and under *This computer +
 phones* on the website. Filter it by the maker's country, by what runs on your device, by what is
@@ -558,7 +562,7 @@ The list and the sums are in `shared/src/models.ts`.
 Your devices can work together in two ways:
 
 - **A copy on each** (the default). Every device with enough memory for the model gets its own copy, so as
-  many agents work at the same time as you have devices, each at full speed. One job also gets done sooner when it has
+  many Things work at the same time as you have devices, each at full speed. One job also gets done sooner when it has
   parts that don't depend on each other: a research review has its sources read side by side.
 - **One copy, shared.** A model too big for any one device is split over several, using llama.cpp's RPC
   backend. This makes big models possible, not small ones faster: every word waits for the Wi-Fi.
@@ -572,18 +576,18 @@ No router is needed: the main phone can make its own private Wi-Fi network.
    (Android 10+). Helpers appear on the main phone by themselves, with how fast each one answers.
 
 **Run it on your laptop instead.** Open the website on the laptop → **This computer + phones**. It takes
-you through starting Crewbit Helper, scanning a code with each phone (Android, iPhone or iPad), picking a
+you through starting Thingkin Helper, scanning a code with each phone (Android, iPhone or iPad), picking a
 model and trying it. The laptop runs the model. Phones with room for it get a copy and take
 jobs of their own; a model too big for the laptop is shared. You chat in the browser.
 
 **Overnight.** Choose *Overnight* on the helper and it helps whenever it's charging, with the screen
-locked and Crewbit closed, also after a restart. Together with a **routine** on the main phone, a big
+locked and Thingkin closed, also after a restart. Together with a **routine** on the main phone, a big
 model can prepare your report while both phones are locked. Use home Wi-Fi for this.
 
 **Helpers may come and go.** If one leaves in the middle of a reply, the reply goes on at the same word
 with the devices still there, and a helper that's back takes part again from the next message.
 
-**Computers can help too.** Crewbit Helper (`helper/`) is a small program for Windows, macOS and
+**Computers can help too.** Thingkin Helper (`helper/`) is a small program for Windows, macOS and
 Linux that lends a computer's memory, and a Mac's GPU, to the cluster exactly like a helper phone.
 It's built from the same llama.cpp source as the Android app, so they always speak the same RPC
 protocol, and it announces itself on the Wi-Fi so the phone finds it (marked 💻). Download it from
@@ -595,12 +599,12 @@ lid open). Options: `--allow-sleep`, `--port`, `--threads`, `--cpu` (don't use t
 **iPhones and iPads can help too**, with the installed app. On the main phone: the setup's
 *Helpers* step → **Show a code for helpers to scan**. On the iPhone or iPad: Local AI → **Scan the main
 phone's code**. It adds itself and runs its share on the GPU. Android phones can join the same way.
-They only help (an Android phone still runs the model), and Crewbit must stay on screen there, so not overnight.
+They only help (an Android phone still runs the model), and Thingkin must stay on screen there, so not overnight.
 [Watch the 2-minute explainer](https://vladk-iii.github.io/Claude-Grok-Bit/cluster-explainer.mp4), or read
 [docs/phone-cluster.md](docs/phone-cluster.md) for how it works (latency, why not Bluetooth/NFC, security). The engine and cluster
 protocol come from [PrivateLM](https://github.com/orailnoor/cross-platform-llm-client)
-(MIT, see `mobile/modules/llama-cluster/LICENSE-llama_flutter_android`), so Crewbit and PrivateLM
-phones can help each other. On-device agents can use all connectors except Other apps.
+(MIT, see `mobile/modules/llama-cluster/LICENSE-llama_flutter_android`), so Thingkin and PrivateLM
+phones can help each other. On-device Things can use all connectors except Other apps.
 
 The line icons are from [Lucide](https://lucide.dev) (ISC, see `shared/LICENSE-lucide`).
 
@@ -627,7 +631,7 @@ npm run dev:web         # http://localhost:5173
 
 You don't need a server. It's there if you want to keep API keys off your devices, or to reach a
 provider that blocks browsers. Put keys in `.env` (see `.env.example`), run `npm run dev:server`,
-and in the app choose **Settings → Where agents run → Through a Crewbit server**. Without
+and in the app choose **Settings → Where Things run → Through a Thingkin server**. Without
 `CREWBIT_ACCESS_TOKEN` only the computer it runs on can use it; set one to use it from your phone. `docker build -t crewbit .`
 packages the server together with the web app.
 
@@ -635,21 +639,21 @@ packages the server together with the web app.
 
 | Path      | What it is |
 |-----------|------------|
-| `shared/` | The engine that runs crews and tool calls (`engine/`), connector tool definitions (`connectors.ts`), provider adapters, GitHub sync (`github.ts`), syncing between your devices (`sync/`), and the `useCrewbit` React hook |
+| `shared/` | The engine that runs Kins and tool calls (`engine/`), connector tool definitions (`connectors.ts`), provider adapters, GitHub sync (`github.ts`), syncing between your devices (`sync/`), and the `useCrewbit` React hook |
 | `web/`    | Vite + React web app (deployed to GitHub Pages) |
 | `mobile/` | Expo (React Native) app; `modules/sms-reader` is the native Android text-message reader |
 | `server/` | Optional Express server that runs the same engine |
-| `helper/` | Crewbit Helper: a llama.cpp RPC worker so Windows/Mac/Linux computers can join the phone cluster |
+| `helper/` | Thingkin Helper: a llama.cpp RPC worker so Windows/Mac/Linux computers can join the phone cluster |
 
 ### How multi-agent turns work
 
-For every agent turn, the engine builds a transcript from that agent's point of view. Its own
-past replies are `assistant` turns. The user's messages and the other agents' replies are `user`
-turns, labelled `[AgentName]:`. A "crew context" section is added to the agent's system prompt so
-it knows who else is in the room. That is what lets agents on different providers and models
+For every Thing turn, the engine builds a transcript from that Thing's point of view. Its own
+past replies are `assistant` turns. The user's messages and the other Things' replies are `user`
+turns, labelled `[AgentName]:`. A "Kin context" section is added to the Thing's system prompt so
+it knows who else is in the room. That is what lets Things on different providers and models
 share one conversation.
 
-Claude requests use adaptive thinking with the agent's effort level, prompt caching, server-side
+Claude requests use adaptive thinking with the Thing's effort level, prompt caching, server-side
 refusal fallbacks, and Claude's built-in web search tool.
 
 ## Scripts
@@ -667,4 +671,4 @@ refusal fallbacks, and Claude's built-in web search tool.
 
 - `npx tsx site/build.ts` builds the public website from `site/` into `site/dist`. It isn't published by any action.
 - [docs/google-play.md](docs/google-play.md): making the version for Google Play.
-- [THIRD_PARTY.md](THIRD_PARTY.md): the open-source work Crewbit is built on.
+- [THIRD_PARTY.md](THIRD_PARTY.md): the open-source work Thingkin is built on.

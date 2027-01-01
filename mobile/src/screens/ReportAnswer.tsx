@@ -13,7 +13,7 @@ export function ReportAnswer({ message, onClose, onSent }: { message: ChatMessag
   const [note, setNote] = useState("");
   const [state, setState] = useState<"" | "sending" | "sent">("");
   const [problem, setProblem] = useState("");
-  const report = { reason, note, answer: message.text, model: message.model ?? "", app: `Crewbit ${VERSION}` };
+  const report = { reason, note, answer: message.text, model: message.model ?? "", app: `Thingkin ${VERSION}` };
   const send = async () => {
     setState("sending");
     setProblem("");
@@ -48,7 +48,7 @@ export function ReportAnswer({ message, onClose, onSent }: { message: ChatMessag
               </Field>
               {reason ? (
                 <View style={{ gap: 6 }}>
-                  <Text style={{ color: t.muted, fontSize: 13 }}>This is all that is sent, to the people who make Crewbit:</Text>
+                  <Text style={{ color: t.muted, fontSize: 13 }}>This is all that is sent, to the people who make Thingkin:</Text>
                   <Text numberOfLines={9} style={{ color: t.text, fontSize: 13, lineHeight: 18, backgroundColor: t.panel2, borderRadius: Math.min(t.r, 12), padding: 12 }}>
                     {reportText(report)}
                   </Text>

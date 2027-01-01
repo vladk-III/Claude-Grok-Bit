@@ -77,13 +77,13 @@ export function WhoPicker({ app, open, title = "Who should do it?", onPick, onCl
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}>
-          {group("Crews", app.people.crews)}
-          {group("Agents", app.people.agents)}
+          {group("Kins", app.people.crews)}
+          {group("Things", app.people.agents)}
           <View style={{ marginTop: 16, gap: 4 }}>
             {(["agent", "crew"] as const).map((kind) => (
               <Press key={kind} onPress={() => onNew(kind)} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 50 }}>
                 <Icon name="plus" color={t.accent} />
-                <Text style={{ color: t.accent, fontSize: 16, fontWeight: "600" }}>New {kind}</Text>
+                <Text style={{ color: t.accent, fontSize: 16, fontWeight: "600" }}>New {kind === "agent" ? "Thing" : "Kin"}</Text>
               </Press>
             ))}
           </View>

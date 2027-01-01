@@ -68,21 +68,21 @@ jobs:
           fi
           ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
           rm -f "$RUNNER_TEMP/upload.jks"
-          mkdir out && cp app/build/outputs/bundle/release/app-release.aab out/crewbit.aab
+          mkdir out && cp app/build/outputs/bundle/release/app-release.aab out/thingkin.aab
       - name: Check the bundle, and make an APK from it for the emulator
         working-directory: mobile/android/out
         env:
           SIGNED: ${{ secrets.CREWBIT_UPLOAD_KEYSTORE != '' }}
         run: |
           curl -fsSL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
-          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle crewbit.aab > manifest.xml
-          python3 ../../scripts/check_bundle.py crewbit.aab manifest.xml | tee -a "$GITHUB_STEP_SUMMARY"
-          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle crewbit.aab --output all.apks --mode universal --ks ../app/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle thingkin.aab > manifest.xml
+          python3 ../../scripts/check_bundle.py thingkin.aab manifest.xml | tee -a "$GITHUB_STEP_SUMMARY"
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle thingkin.aab --output all.apks --mode universal --ks ../app/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android
           unzip -q all.apks universal.apk && rm all.apks
       - uses: actions/upload-artifact@v4
         with:
           name: google-play
-          path: mobile/android/out/crewbit.aab
+          path: mobile/android/out/thingkin.aab
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:

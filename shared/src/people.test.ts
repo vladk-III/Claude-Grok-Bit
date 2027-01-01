@@ -77,7 +77,7 @@ test("in Today, its widget and the notifications", async () => {
   await say("I talked to Zoe 9 days ago");
   const lists = () => s.list().map((app) => ({ app, rows: s.dataOf(app.id).rows }));
   assert.deepEqual(dayExtras(lists(), NOW.getTime()).map((x) => [x.kind, x.title, x.sub, x.value]), [["birthday", "Tom’s birthday", "", "Today"], ["birthday", "Sarah’s birthday", "Turns 37", "In 7 days"], ["touch", "Catch up with Zoe", "Last talked 9 days ago", ""]]);
-  // With Crewbit closed: from what the widget has, also when the rest of the day is switched off.
+  // With Thingkin closed: from what the widget has, also when the rest of the day is switched off.
   for (const more of [true, false]) {
     const prefs = { ...DAY_PREFS, more };
     const { inside } = todayApp(s.list().map((a) => widgetApp(a, s.dataOf(a.id))), [], NOW.getTime(), prefs);

@@ -155,7 +155,7 @@ export function CrewWizard({
               <span className="pick-icon">＋</span>
               <span className="grow">
                 <strong>Build your own</strong>
-                <span className="muted small">Pick the agents and how they work together</span>
+                <span className="muted small">Pick the Things and how they work together</span>
               </span>
             </button>
             <p className="muted small">Or start from a suggestion. You can change everything in it.</p>
@@ -198,7 +198,7 @@ export function CrewWizard({
               <button type="button" className="pick-card dashed" onClick={onNewAgent}>
                 <span className="avatar">＋</span>
                 <span>
-                  <strong>New agent</strong>
+                  <strong>New Thing</strong>
                   <span className="muted small">Make one first</span>
                 </span>
               </button>
@@ -261,7 +261,7 @@ export function CrewWizard({
               <label className="field">
                 {c.mode === "director" ? "Who checks the work?" : "Who writes the final answer?"} <span className="muted small">(optional)</span>
                 <select value={c.synthesizerId ?? ""} onChange={(e) => setC({ ...c, synthesizerId: e.target.value || undefined })}>
-                  <option value="">{c.mode === "director" ? "Choose for me" : c.mode === "chain" ? "The first member" : "Nobody: show each agent's reply"}</option>
+                  <option value="">{c.mode === "director" ? "Choose for me" : c.mode === "chain" ? "The first member" : "Nobody: show each Thing's reply"}</option>
                   {app.agents.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
@@ -275,7 +275,7 @@ export function CrewWizard({
       case "name":
         return (
           <label className="field">
-            Crew name
+            Kin name
             <input
               data-autofocus
               value={c.name}
@@ -330,7 +330,7 @@ export function CrewWizard({
 
   return (
     <Wizard
-      title="New crew"
+      title="New Kin"
       steps={CREW_STEPS}
       step={step}
       setStep={goTo}

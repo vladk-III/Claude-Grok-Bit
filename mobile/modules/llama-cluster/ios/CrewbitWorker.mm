@@ -170,7 +170,7 @@ static ggml_backend_dev_t pickDevice() {
       if (_wanted && [_state isEqual:@"starting"]) continue;
       if (_wanted) {
         _state = @"error";
-        _error = @"The helper stopped unexpectedly. Close Crewbit fully, open it and try again.";
+        _error = @"The helper stopped unexpectedly. Close Thingkin fully, open it and try again.";
       }
       _wanted = NO;
       _threadAlive = NO;

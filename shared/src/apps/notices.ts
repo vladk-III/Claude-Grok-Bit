@@ -1,6 +1,6 @@
 // What the phone says about the day by itself: tasks without a time in the morning, what is
 // overdue, what comes up in the calendar, and what is left in the evening. Worked out by the
-// widget program, so it also goes on with Crewbit closed; plain JavaScript only.
+// widget program, so it also goes on with Thingkin closed; plain JavaScript only.
 import { dayExtras } from "./also";
 import { localDate, type Row } from "./spec";
 import { agoText, nameIn, nextBirthday, peopleOf, touchOf, whose } from "./people";

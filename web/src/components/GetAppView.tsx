@@ -5,8 +5,8 @@ import { Glyph } from "./Icon";
 
 const REPO = import.meta.env.VITE_GITHUB_REPO || "vladk-III/Claude-Grok-Bit";
 const APK_TAG = "android-latest";
-export const APK_URL = `https://github.com/${REPO}/releases/download/${APK_TAG}/crewbit.apk`;
-const IPA_URL = `https://github.com/${REPO}/releases/download/ios-latest/crewbit.ipa`;
+export const APK_URL = `https://github.com/${REPO}/releases/download/${APK_TAG}/thingkin.apk`;
+const IPA_URL = `https://github.com/${REPO}/releases/download/ios-latest/thingkin.ipa`;
 const HELPER_URL = `https://github.com/${REPO}/releases/download/helper-latest/`;
 
 interface Release {
@@ -35,7 +35,7 @@ export function GetAppView({ onOpenComputer }: { onOpenComputer?: () => void }) 
 
   return (
     <div className="page form get-app">
-      <h2 className="get-app-title">Get Crewbit on your phone</h2>
+      <h2 className="get-app-title">Get Thingkin on your phone</h2>
       {installed && <p className="note"><Glyph icon="✓" /> You're using the installed app.</p>}
       <div className="seg" role="tablist" aria-label="Device">
         {(["android", "ios", "desktop"] as const).map((k) => (
@@ -60,10 +60,10 @@ export function GetAppView({ onOpenComputer }: { onOpenComputer?: () => void }) 
 function InstallButton({ fallback }: { fallback: string }) {
   const { canPrompt, prompt } = useInstallPrompt();
   const [done, setDone] = useState(false);
-  if (done) return <p className="note"><Glyph icon="✓" /> Installed. Open Crewbit from your home screen.</p>;
+  if (done) return <p className="note"><Glyph icon="✓" /> Installed. Open Thingkin from your home screen.</p>;
   return canPrompt ? (
     <button className="btn primary" onClick={async () => setDone(await prompt())}>
-      Install Crewbit
+      Install Thingkin
     </button>
   ) : (
     <p className="note">{fallback}</p>
@@ -71,7 +71,7 @@ function InstallButton({ fallback }: { fallback: string }) {
 }
 
 function Android({ installed }: { installed: boolean }) {
-  const rel = useRelease(APK_TAG, "crewbit.apk");
+  const rel = useRelease(APK_TAG, "thingkin.apk");
   return (
     <>
       <section className="section">
@@ -86,10 +86,10 @@ function Android({ installed }: { installed: boolean }) {
             <ol className="small">
               <li>Open this page in Chrome on your Android phone.</li>
               <li>
-                Tap <strong>Install Crewbit</strong> above, or ⋮ → <strong>Add to Home screen</strong> →{" "}
+                Tap <strong>Install Thingkin</strong> above, or ⋮ → <strong>Add to Home screen</strong> →{" "}
                 <strong>Install</strong>.
               </li>
-              <li>Open Crewbit from your home screen or app drawer.</li>
+              <li>Open Thingkin from your home screen or app drawer.</li>
             </ol>
           </>
         )}
@@ -133,13 +133,13 @@ function Android({ installed }: { installed: boolean }) {
 }
 
 function Ios({ installed }: { installed: boolean }) {
-  const rel = useRelease("ios-latest", "crewbit.ipa");
+  const rel = useRelease("ios-latest", "thingkin.ipa");
   return (
     <>
       <section className="section">
         <h3>Option 1 · Add the web app (easiest)</h3>
         <p className="muted small">
-          For chatting with your agents. It opens full-screen like any other app. Text messages can't be connected on
+          For chatting with your Things. It opens full-screen like any other app. Text messages can't be connected on
           iPhone (Apple doesn't allow any app to read them).
         </p>
         {installed ? (
@@ -181,20 +181,20 @@ function Ios({ installed }: { installed: boolean }) {
             On the iPhone or iPad, open this page and tap the download button above.
           </li>
           <li>
-            In AltStore, go to <strong>My Apps</strong>, tap <strong>+</strong> and pick <strong>crewbit.ipa</strong>.
+            In AltStore, go to <strong>My Apps</strong>, tap <strong>+</strong> and pick <strong>thingkin.ipa</strong>.
           </li>
           <li>
             If iOS asks for it, turn on <strong>Settings → Privacy &amp; Security → Developer Mode</strong>.
           </li>
           <li>
-            Open Crewbit → <strong>Local AI</strong> → <strong>Scan the main phone's code</strong>. The Android phone shows
+            Open Thingkin → <strong>Local AI</strong> → <strong>Scan the main phone's code</strong>. The Android phone shows
             it under Local AI → Set up this phone to run the model → Home Wi-Fi → <strong>Show a code</strong>. Both need the same
             Wi-Fi.
           </li>
         </ol>
         <p className="muted small">
           With a free Apple ID the app stops opening after 7 days unless AltStore refreshes it, which it does by itself
-          when AltServer is running on a computer on the same Wi-Fi. Keep Crewbit on screen while it helps: iOS pauses it
+          when AltServer is running on a computer on the same Wi-Fi. Keep Thingkin on screen while it helps: iOS pauses it
           when you switch apps.
         </p>
       </section>
@@ -217,9 +217,9 @@ function Desktop({ installed }: { installed: boolean }) {
 
 type HelperOs = "windows" | "mac" | "linux";
 const HELPER_FILES: Record<HelperOs, [string, string]> = {
-  windows: ["Windows (64-bit)", "crewbit-helper-windows-x64.exe"],
-  mac: ["Mac (Apple silicon)", "crewbit-helper-macos-arm64"],
-  linux: ["Linux (64-bit)", "crewbit-helper-linux-x64"],
+  windows: ["Windows (64-bit)", "thingkin-helper-windows-x64.exe"],
+  mac: ["Mac (Apple silicon)", "thingkin-helper-macos-arm64"],
+  linux: ["Linux (64-bit)", "thingkin-helper-linux-x64"],
 };
 
 function guessOs(): HelperOs {
@@ -227,7 +227,7 @@ function guessOs(): HelperOs {
   return /Mac/i.test(ua) ? "mac" : /Linux|X11/i.test(ua) && !/Android/i.test(ua) ? "linux" : "windows";
 }
 
-/** Download button and how to start Crewbit Helper, for each kind of computer. */
+/** Download button and how to start Thingkin Helper, for each kind of computer. */
 export function HelperSteps({ children, main }: { children?: ReactNode; main?: boolean }) {
   const [os, setOs] = useState<HelperOs>(guessOs);
   const [label, file] = HELPER_FILES[os];
@@ -325,7 +325,7 @@ function ComputerHelper({ onOpenComputer }: { onOpenComputer?: () => void }) {
 
 function Compare() {
   const rows: [string, string, string, string][] = [
-    ["Chat, crews, cloud AI providers", "✓", "✓", "✓"],
+    ["Chat, Kins, cloud AI providers", "✓", "✓", "✓"],
     ["On-device Hugging Face models", "✓", "✓ (native, faster)", "✓ (iOS 26+)"],
     ["Phone cluster (bigger models)", "–", "✓ (runs the model)", "Helps, with the installed app"],
     ["Email", "Gmail, with a Google sign-in client", "✓ (app password)", "Gmail, with a Google sign-in client"],

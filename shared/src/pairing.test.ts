@@ -21,7 +21,7 @@ test("pairing: QR payload round-trips; typed code expands to the network name", 
   assert.deepEqual(decodePairing(" abcd - K3M9X2P7QA "), { name: "DIRECT-cb-Crewbit-ABCD", passphrase: "k3m9x2p7qa" });
 });
 
-test("pairing: rejects things that aren't Crewbit pairings", () => {
+test("pairing: rejects things that aren't Thingkin pairings", () => {
   assert.equal(decodePairing("https://example.com"), null);
   assert.equal(decodePairing("crewbit-net:1?n=Home&p=12345678"), null); // not a Wi-Fi Direct name
   assert.equal(decodePairing("crewbit-net:1?n=DIRECT-xy&p=short"), null);

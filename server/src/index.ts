@@ -1,4 +1,4 @@
-// Optional Crewbit server. The web and mobile apps can call AI providers
+// Optional Thingkin server. The web and mobile apps can call AI providers
 // directly with the user's own keys; this server is for when you'd rather
 // keep keys on a machine you control, or a provider blocks browser requests.
 import express from "express";
@@ -107,7 +107,7 @@ app.use("/api", (req, res, next) => {
 app.get("/api/info", (_req, res) => {
   const kinds = new Set<ProviderKind>();
   for (const t of PROVIDER_TEMPLATES) if (serverKey(t.id)) kinds.add(t.kind);
-  const info: ServerInfo = { ok: true, name: "Crewbit", requiresToken: ACCESS_TOKEN !== "", serverKeys: [...kinds] };
+  const info: ServerInfo = { ok: true, name: "Thingkin", requiresToken: ACCESS_TOKEN !== "", serverKeys: [...kinds] };
   res.json(info);
 });
 
@@ -159,5 +159,5 @@ app.listen(PORT, HOST, () => {
         : "Warning: CREWBIT_ACCESS_TOKEN is not set - anyone who can reach this server can use it, and the keys it holds.",
     );
   }
-  console.log(`Crewbit server listening on http://localhost:${PORT}`);
+  console.log(`Thingkin server listening on http://localhost:${PORT}`);
 });

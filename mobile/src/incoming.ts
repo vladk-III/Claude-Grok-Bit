@@ -1,4 +1,4 @@
-// Finding tasks in new messages by itself: when Crewbit opens, and on Android through the
+// Finding tasks in new messages by itself: when Thingkin opens, and on Android through the
 // day with the app closed. Everything is read on this phone, or by an agent on the user's own network.
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";

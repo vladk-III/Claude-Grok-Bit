@@ -68,9 +68,9 @@ def wait(what, fn, seconds=60):
 
 
 def hello(token, port, name, ident):
-    """What a phone sends every few seconds after scanning the code."""
+    """What a phone sends every few seconds after scanning the code. The iPad has a version from before the new name."""
     s = socket.create_connection(("127.0.0.1", HELLO), 3)
-    s.sendall((json.dumps({"name": "Crewbit " + name, "port": port, "ramMb": 2000.0, "id": ident, "token": token}) + "\n").encode())
+    s.sendall((json.dumps({"name": ("Crewbit " if name == "iPad" else "Thingkin ") + name, "port": port, "ramMb": 2000.0, "id": ident, "token": token}) + "\n").encode())
     s.settimeout(5)
     try:
         return s.recv(10)
@@ -79,7 +79,7 @@ def hello(token, port, name, ident):
 
 
 def ask(question, on_text=lambda text: None, **extra):
-    """A streamed reply, the way Crewbit asks for one: (text, usage, error)."""
+    """A streamed reply, the way Thingkin asks for one: (text, usage, error)."""
     body = {"model": "smol.gguf", "stream": True, "temperature": 0, "max_tokens": 40, "messages": [{"role": "user", "content": question}], **extra}
     req = urllib.request.Request(f"http://127.0.0.1:{API}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json", "Origin": SITE})
     text, thoughts, usage, error = "", "", None, None

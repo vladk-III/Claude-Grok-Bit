@@ -9,7 +9,7 @@ SUBDIR=local_plugins/llama_flutter_android/android/src/main/cpp
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$HERE/android/src/main/cpp"
 PATCHES="$HERE/scripts/patches"
-# Crewbit's own changes (grammar-constrained replies) are applied on top; the
+# Thingkin's own changes (grammar-constrained replies) are applied on top; the
 # marker includes them so editing a patch triggers a fresh fetch.
 STAMP="$REV+$(cat "$PATCHES"/*.patch | cksum | cut -d' ' -f1)"
 if [ -f "$DEST/.rev" ] && [ "$(cat "$DEST/.rev")" = "$STAMP" ] && [ -f "$DEST/jni_wrapper.cpp" ]; then

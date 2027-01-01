@@ -14,7 +14,7 @@ export function VoiceAsk({ voice }: { voice: ReturnType<typeof useVoice> }) {
         {voice.canInstall
           ? "Your phone can turn speech into text by itself once it has your language. Until then it sends the sound to its online speech service."
           : `This phone turns speech into text online: it sends the sound to ${Platform.OS === "ios" ? "Apple" : "its speech service, usually Google's"}.`}{" "}
-        Crewbit keeps no recording.
+        Thingkin keeps no recording.
       </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {voice.canInstall && <Button title="Get the language" kind="primary" onPress={() => void voice.install()} />}

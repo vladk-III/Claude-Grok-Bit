@@ -72,7 +72,7 @@ object Routines {
     HeadlessJsTaskService.acquireWakeLockNow(context)
     // A look at new messages can wait for the next one.
     if (!AgentService.start(context, id, dueAt) && !id.startsWith("messages:")) {
-      Notifications.ready(context, routine.getString("name"), "Android didn't let this start. Open Crewbit to get your report.", null)
+      Notifications.ready(context, routine.getString("name"), "Android didn't let this start. Open Thingkin to get your report.", null)
     }
     schedule(context, routine)
   }
@@ -136,7 +136,7 @@ class RoutineReceiver : BroadcastReceiver() {
     when (intent.action) {
       Routines.ACTION_RUN -> intent.getStringExtra("id")?.let { Routines.fire(context, it, intent.getLongExtra("dueAt", 0)) }
       Routines.ACTION_NOTIFY ->
-        Notifications.ready(context, intent.getStringExtra("title") ?: "Crewbit", intent.getStringExtra("text") ?: "", intent.getStringExtra("chat"))
+        Notifications.ready(context, intent.getStringExtra("title") ?: "Thingkin", intent.getStringExtra("text") ?: "", intent.getStringExtra("chat"))
       Intent.ACTION_BOOT_COMPLETED -> Routines.scheduleAfterBoot(context)
       else -> Routines.scheduleAll(context)
     }

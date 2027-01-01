@@ -17,7 +17,7 @@ struct HostOptions {
     std::vector<std::string> origins;  // websites that may use it
 };
 
-/// Lets this computer be the main device: the Crewbit website, open in this
+/// Lets this computer be the main device: the Thingkin website, open in this
 /// computer's browser, picks a model and chats with it; phones hold part of it.
 /// Runs in the background. False when the port is taken.
 bool start_host(const HostOptions & o);

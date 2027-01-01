@@ -63,7 +63,7 @@ export function LocalModelsSection({ app }: { app: CrewbitState }) {
 
   const usedBy = (model: string) => {
     const names = app.agents.filter((a) => a.provider === LOCAL_PROVIDER_ID && a.model === model).map((a) => a.name);
-    return names.length ? `\n\nUsed by: ${names.join(", ")}. Those agents will need another model.` : "";
+    return names.length ? `\n\nUsed by: ${names.join(", ")}. Those Things will need another model.` : "";
   };
 
   const ensureProvider = () => {
@@ -90,7 +90,7 @@ export function LocalModelsSection({ app }: { app: CrewbitState }) {
       await downloadModel(id, plan.dtype, plan.sizeBytes, (p) => setBusy({ id, progress: p, size: plan.sizeBytes }));
       ensureProvider();
       setModels(downloadedModels());
-      setStatus(`✓ ${id} is ready. Pick it for an agent (provider "On this device"), or tap "New agent".`);
+      setStatus(`✓ ${id} is ready. Pick it for a Thing (provider "On this device"), or tap "New Thing".`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (/Could not find an implementation|no available backend/i.test(msg)) {
@@ -125,7 +125,7 @@ export function LocalModelsSection({ app }: { app: CrewbitState }) {
         model: m.id,
       }),
     );
-    setStatus(`Added agent "${short}". Add it to a crew under Crews.`);
+    setStatus(`Added Thing "${short}". Add it to a Kin under Kins.`);
   };
 
   const list: (HubModel & { note?: string })[] =
@@ -188,7 +188,7 @@ export function LocalModelsSection({ app }: { app: CrewbitState }) {
                   </button>
                 ) : (
                   <button className="btn" onClick={() => newAgent(m)}>
-                    New agent
+                    New Thing
                   </button>
                 )}
                 <button
@@ -212,7 +212,7 @@ export function LocalModelsSection({ app }: { app: CrewbitState }) {
           className="btn danger"
           disabled={!!busy}
           onClick={async () => {
-            if (!confirm("Delete all downloaded models, including unfinished downloads? Agents that use them will need another model.")) return;
+            if (!confirm("Delete all downloaded models, including unfinished downloads? Things that use them will need another model.")) return;
             await deleteAllModels();
             setModels(downloadedModels());
             void storageEstimate().then(setStorage);

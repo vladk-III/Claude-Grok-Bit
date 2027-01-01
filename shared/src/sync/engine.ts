@@ -1,4 +1,4 @@
-// Keeps this device in step with the user's others, through the Crewbit Helper on
+// Keeps this device in step with the user's others, through the Thingkin Helper on
 // their computer. That holds the locked pieces, so the devices needn't be on at the
 // same time. Each device merges what it finds with its own and puts the result back.
 import type { FetchLike } from "../engine/adapter";

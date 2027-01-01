@@ -26,7 +26,7 @@ object Notifications {
   fun builder(context: Context, channel: String): NotificationCompat.Builder {
     val manager = context.getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(
-      NotificationChannel(WORKING, "Agents working", NotificationManager.IMPORTANCE_LOW),
+      NotificationChannel(WORKING, "Things working", NotificationManager.IMPORTANCE_LOW),
     )
     manager.createNotificationChannel(
       NotificationChannel(READY, "Answers and reports", NotificationManager.IMPORTANCE_DEFAULT),

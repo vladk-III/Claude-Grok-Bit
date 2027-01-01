@@ -1,4 +1,4 @@
-// Choosing how Crewbit looks.
+// Choosing how Thingkin looks.
 import { LOOKS, type Look } from "@crewbit/shared";
 import { Character } from "./Icon";
 import { chooseLook, lookCss, tryLook, useChosenLook, useLook } from "../look";

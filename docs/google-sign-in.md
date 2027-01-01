@@ -1,21 +1,21 @@
 # One-tap "Sign in with Google"
 
 Google only lets an app read Gmail and edit Docs once someone has registered the app with
-them. That is one person's job, once: after it, everyone who uses this copy of Crewbit just
+them. That is one person's job, once: after it, everyone who uses this copy of Thingkin just
 taps **Sign in with Google**. It's free and needs no payment card.
 
-Until it's done, Crewbit shows the longer way, where each person makes a key of their own.
+Until it's done, Thingkin shows the longer way, where each person makes a key of their own.
 
 ## What to do (on a computer)
 
 1. Open [Google Cloud](https://console.cloud.google.com/projectcreate), sign in, and make a project
-   called `Crewbit`.
+   called `Thingkin`.
 2. Switch on these four, with that project selected: [Gmail](https://console.cloud.google.com/apis/library/gmail.googleapis.com),
    [Calendar](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com),
    [Drive](https://console.cloud.google.com/apis/library/drive.googleapis.com) and
    [Docs](https://console.cloud.google.com/apis/library/docs.googleapis.com).
 3. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) and press **Get started**.
-   App name `Crewbit`, your email address, audience **External**.
+   App name `Thingkin`, your email address, audience **External**.
 4. Under **Audience**, press **Publish app**. (If it stays on "Testing", Google signs everyone out after 7 days.)
 5. Under **Clients**, make three clients:
 
@@ -41,7 +41,7 @@ Push that, and the next builds have the button.
 
 ## Good to know
 
-- Everyone sees **"Google hasn't verified this app"** once: *Advanced → Go to Crewbit*. Removing that
+- Everyone sees **"Google hasn't verified this app"** once: *Advanced → Go to Thingkin*. Removing that
   warning, or having more than 100 people sign in, takes Google's own review, which for Gmail includes a
   security check by an outside company. Work and school accounts may refuse unverified apps altogether.
 - Android renews the sign-in by itself, and so does the iPhone app. In a browser it lasts an hour.

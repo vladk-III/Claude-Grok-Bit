@@ -1,4 +1,4 @@
-"""Syncing with a computer: the emulated phone joins a stand-in for Crewbit Helper on this machine by
+"""Syncing with a computer: the emulated phone joins a stand-in for Thingkin Helper on this machine by
 typing its code. Tasks and changes go both ways, and what each side did while apart is kept."""
 import json
 import subprocess

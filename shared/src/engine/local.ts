@@ -59,7 +59,7 @@ export async function copiesOf(provider: Provider | undefined, model: string, ru
 
 export const NO_RUNTIME =
   "On-device models run in the web app (including when it's installed on your phone) and the Android app. " +
-  "Pick a cloud provider for this agent here.";
+  "Pick a cloud provider for this Thing here.";
 
 export async function localTurn(input: TurnInput, runtime: LocalRuntime | undefined): Promise<TurnResult> {
   if (!runtime) throw new ProviderError(NO_RUNTIME);

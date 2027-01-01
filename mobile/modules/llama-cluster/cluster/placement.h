@@ -1,6 +1,6 @@
 #pragma once
 // Where the layers of a shared model go. Used by the Android app (jni_wrapper.cpp)
-// and Crewbit Helper (engine.cpp), so both decide the same way.
+// and Thingkin Helper (engine.cpp), so both decide the same way.
 //
 // Writing one word takes the sum of each device's work on its layers, plus a wait
 // for every helper that has any. So: measure how fast each device reads weights and

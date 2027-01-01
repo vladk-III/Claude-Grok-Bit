@@ -140,7 +140,7 @@ export function agenda(message: string, store: MiniAppStore, o: { now: Date; eve
   const minuteNow = now.getHours() * 60 + now.getMinutes();
   const say = (d: Date) => o.sayDay(localDate(d), now);
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-  const blind = events ? "" : "Crewbit can't see your calendar here, so this is from your lists alone.";
+  const blind = events ? "" : "Thingkin can't see your calendar here, so this is from your lists alone.";
   const line = (x: Item) => [x.from !== undefined ? `${clock(x.from)} ` : x.task ? "" : "All day: ", x.title, x.place ? `, ${x.place}` : "", x.task ? " (task)" : ""].join("");
   const span = ([a, b]: [number, number]) => `${clock(a)} – ${clock(b)}`;
   const [day] = asked.days;
@@ -148,7 +148,7 @@ export function agenda(message: string, store: MiniAppStore, o: { now: Date; eve
 
   if (asked.free) {
     // Without the calendar nobody knows.
-    if (!events) return { head: "I can't see your calendar here", lines: ["Tap “Show my calendar here” in Today on your phone, and Crewbit can tell when you're free."] };
+    if (!events) return { head: "I can't see your calendar here", lines: ["Tap “Show my calendar here” in Today on your phone, and Thingkin can tell when you're free."] };
     const windowOf = (d: Date): [number, number] => {
       const [a, b] = asked.part ? [asked.part.from, asked.part.to] : [of(prefs.from), of(prefs.to)];
       return [isToday(d) ? Math.max(a, Math.ceil(minuteNow / 15) * 15) : a, b];
@@ -184,7 +184,7 @@ export function agenda(message: string, store: MiniAppStore, o: { now: Date; eve
   const inPart = (x: Item) => !asked.part || x.from === undefined || (x.from < asked.part.to && (x.to ?? x.from + 1) > asked.part.from);
   const fit = (d: Date) => itemsOn(d, store, events ?? []).filter((x) => (!asked.events || !x.task) && inPart(x) && !(isToday(d) && x.to !== undefined && x.to < minuteNow));
   // "Any meetings?" is about the calendar alone.
-  if (asked.events && !events) return { head: "I can't see your calendar here", lines: ["Tap “Show my calendar here” in Today on your phone, and Crewbit can answer this."] };
+  if (asked.events && !events) return { head: "I can't see your calendar here", lines: ["Tap “Show my calendar here” in Today on your phone, and Thingkin can answer this."] };
   const found = asked.days.map((d) => ({ d, items: fit(d) })).filter((x) => x.items.length);
   const n = found.reduce((sum, x) => sum + x.items.length, 0);
   const when = asked.range ?? name;

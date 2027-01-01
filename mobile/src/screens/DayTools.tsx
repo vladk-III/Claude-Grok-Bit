@@ -147,7 +147,7 @@ export function WeekCard({ store, onClose, onAsk }: { store: MiniAppStore; onClo
       ))}
       {w.late.length > 5 ? <Text style={small}>and {w.late.length - 5} more</Text> : null}
       <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
-        <Button title="Ask an agent about it" onPress={onAsk} />
+        <Button title="Ask a Thing about it" onPress={onAsk} />
         <Button title="Close" onPress={onClose} />
       </View>
     </View>

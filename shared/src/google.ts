@@ -17,7 +17,7 @@ export const GOOGLE_SCOPES = {
 };
 
 /**
- * Crewbit's own sign-in clients, so people only tap "Sign in with Google". The IDs
+ * Thingkin's own sign-in clients, so people only tap "Sign in with Google". The IDs
  * are public; docs/google-sign-in.md says how to make them. Until they're filled in,
  * everyone uses a private client of their own.
  */
@@ -36,7 +36,7 @@ export const GOOGLE_SETUP_URL =
 export interface GoogleAccount {
   clientId: string;
   clientSecret: string;
-  /** Crewbit's own client was used: no ID or secret of the user's. */
+  /** Thingkin's own client was used: no ID or secret of the user's. */
   via?: "android" | "ios" | "web";
   tokens?: OAuthTokens;
   /** Set when Google ended the sign-in. */
@@ -69,7 +69,7 @@ export type NativeGoogle = (scopes: string[], ask: boolean, staleToken?: string)
 /** Android renews tokens itself and doesn't say when they end, so ask it again often. */
 const NATIVE_TOKEN_MS = 5 * 60_000;
 
-/** "Sign in with Google" with Crewbit's own client. */
+/** "Sign in with Google" with Thingkin's own client. */
 export async function signInWithGoogle(via: "android" | "ios" | "web", device: OAuthDevice, native?: NativeGoogle): Promise<GoogleAccount> {
   const account: GoogleAccount = { clientId: via === "android" ? "" : GOOGLE_CLIENT[via], clientSecret: "", via, expired: false };
   if (via === "android") {

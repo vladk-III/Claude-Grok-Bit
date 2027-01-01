@@ -161,7 +161,7 @@ private final class BonjourAdvert: NSObject, NetServiceDelegate {
 
   init(port: Int, ram: Double, id: String) {
     let model = UIDevice.current.model
-    service = NetService(domain: "", type: "_privatelm._tcp.", name: "Crewbit \(model)", port: Int32(port))
+    service = NetService(domain: "", type: "_privatelm._tcp.", name: "Thingkin \(model)", port: Int32(port))
     super.init()
     let txt = ["ram": String(Int(ram)), "model": model, "v": "rpc7", "id": id, "kind": model.lowercased()]
     service.setTXTRecord(NetService.data(fromTXTRecord: txt.mapValues { Data($0.utf8) }))
@@ -172,7 +172,7 @@ private final class BonjourAdvert: NSObject, NetServiceDelegate {
   func stop() { service.stop() }
 
   func netService(_ sender: NetService, didNotPublish errorDict: [String: NSNumber]) {
-    problem = "The main phone can't find this \(UIDevice.current.model) by itself. Allow Local Network for Crewbit in Settings → Privacy & Security."
+    problem = "The main phone can't find this \(UIDevice.current.model) by itself. Allow Local Network for Thingkin in Settings → Privacy & Security."
   }
 }
 

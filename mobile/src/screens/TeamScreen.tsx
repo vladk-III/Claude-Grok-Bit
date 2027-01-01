@@ -58,8 +58,8 @@ export function TeamScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
     <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Title style={{ flex: 1 }}>Team</Title>
-        <Button title="New agent" onPress={() => nav.go("agents", { kind: "new-agent" })} />
-        <Button title="New crew" onPress={() => nav.go("crews", { kind: "new-crew" })} />
+        <Button title="New Thing" onPress={() => nav.go("agents", { kind: "new-agent" })} />
+        <Button title="New Kin" onPress={() => nav.go("crews", { kind: "new-crew" })} />
       </View>
       {weak.map((a) => (
         <View key={a.id} style={{ marginTop: 14 }}>
@@ -73,8 +73,9 @@ export function TeamScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           </Card>
         </View>
       ))}
-      {list("Crews", app.people.crews)}
-      {list("Agents", app.people.agents)}
+      {!app.people.crews.length && <Text style={{ color: t.muted, lineHeight: 20, marginTop: 12 }}>A Thing is a helper with one job. A Kin is a few of them working together.</Text>}
+      {list("Kins", app.people.crews)}
+      {list("Things", app.people.agents)}
       {app.former.length > 0 && (
         <View style={{ marginTop: 18 }}>
           <Press onPress={() => setFormer(!former)} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 }}>

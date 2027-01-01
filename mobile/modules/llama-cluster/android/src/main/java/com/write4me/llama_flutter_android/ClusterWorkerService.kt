@@ -43,7 +43,7 @@ class ClusterWorkerService : Service() {
     private var nsdManager: NsdManager? = null
     private var registration: NsdManager.RegistrationListener? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private val wifi by lazy { WifiAwake(this, "Crewbit:ClusterWorker") }
+    private val wifi by lazy { WifiAwake(this, "Thingkin:ClusterWorker") }
     @Volatile private var running = false
     @Volatile private var paused = false
     /** When this phone was unplugged (or started unplugged); 0 while it's charging. */
@@ -71,7 +71,7 @@ class ClusterWorkerService : Service() {
         const val EXTRA_PORT = "port"
         const val EXTRA_THREADS = "threads"
         const val DEFAULT_PORT = 50052
-        // Same service type and protocol tag as PrivateLM, so Crewbit and
+        // Same service type and protocol tag as PrivateLM, so Thingkin and
         // PrivateLM phones can work together in one cluster.
         const val SERVICE_TYPE = "_privatelm._tcp."
         const val PROCESS_SUFFIX = ":cluster"
@@ -286,7 +286,7 @@ class ClusterWorkerService : Service() {
     /** Advertises this worker over NSD (mDNS) with what a master needs to plan. */
     private fun advertise(port: Int) {
         val info = NsdServiceInfo().apply {
-            serviceName = "Crewbit ${Build.MODEL}"
+            serviceName = "Thingkin ${Build.MODEL}"
             serviceType = SERVICE_TYPE
             setPort(port)
             setAttribute("ram", ramMb.toString())
@@ -313,7 +313,7 @@ class ClusterWorkerService : Service() {
     @Synchronized
     private fun acquireLocks() {
         val lock = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Crewbit:ClusterWorker")
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Thingkin:ClusterWorker")
             .apply { setReferenceCounted(false) }
             .also { wakeLock = it }
         lock.acquire()

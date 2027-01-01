@@ -10,7 +10,7 @@ import java.lang.ref.WeakReference
 
 /**
  * Makes a tap on a widget (or on a report's notification) arrive when Android had
- * closed Crewbit in the background. Android then brings back the old screen with
+ * closed Thingkin in the background. Android then brings back the old screen with
  * the intent it was first opened with and delivers the tap before the app can hear
  * it, so the tap has to become the screen's own intent, which the app asks for.
  */

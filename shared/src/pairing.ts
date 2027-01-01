@@ -37,7 +37,7 @@ function parseQuery(q: string): Record<string, string> {
 
 /**
  * Reads a scanned QR payload or a typed code ("ABCD-k3m9x2p7qa").
- * Returns null when the text isn't a Crewbit pairing.
+ * Returns null when the text isn't a Thingkin pairing.
  */
 export function decodePairing(text: string): PairingInfo | null {
   const t = text.trim();

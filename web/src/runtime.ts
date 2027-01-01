@@ -38,9 +38,9 @@ export const deviceSync = new DeviceSync({
     url: COMPUTER_URL,
     open: async (seal) => {
       const res = await browserFetch(`${COMPUTER_URL}/api/sync/open`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(seal) }).catch(() => null);
-      if (!res) throw new SyncProblem("Crewbit Helper isn't open on this computer.", true);
-      if (res.status === 404) throw new SyncProblem("This Crewbit Helper is too old to sync. Download it again and open the new one.");
-      if (!res.ok) throw new SyncProblem(((await res.json()) as { error?: { message?: string } }).error?.message ?? "Crewbit Helper couldn't do that.");
+      if (!res) throw new SyncProblem("Thingkin Helper isn't open on this computer.", true);
+      if (res.status === 404) throw new SyncProblem("This Thingkin Helper is too old to sync. Download it again and open the new one.");
+      if (!res.ok) throw new SyncProblem(((await res.json()) as { error?: { message?: string } }).error?.message ?? "Thingkin Helper couldn't do that.");
     },
   },
 });

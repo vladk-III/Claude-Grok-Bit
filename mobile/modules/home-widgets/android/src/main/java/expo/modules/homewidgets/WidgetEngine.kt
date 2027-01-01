@@ -24,10 +24,10 @@ object WidgetEngine {
     }
     JSONObject(String(call(function, Array(args.size) { args[it].toByteArray() }), Charsets.UTF_8))
   } catch (e: Exception) {
-    Log.e("Crewbit", "Widget: $function failed", e)
+    Log.e("Thingkin", "Widget: $function failed", e)
     null
   } catch (e: UnsatisfiedLinkError) {
-    Log.e("Crewbit", "Widget: no engine", e)
+    Log.e("Thingkin", "Widget: no engine", e)
     null
   }
 

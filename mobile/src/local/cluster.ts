@@ -1,5 +1,5 @@
 // Phone cluster settings for the Android app. This phone is the "master" that
-// runs the model; workers (Crewbit or PrivateLM phones on the same Wi-Fi) hold
+// runs the model; workers (Thingkin or PrivateLM phones on the same Wi-Fi) hold
 // all or part of its layers through llama.cpp's RPC backend.
 import { followMoved, helperInError, helperRoom, HelperHealth, HERE, roomMb, tooBig, type Lane, type LaneDevice, type Sharing } from "@crewbit/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -202,7 +202,7 @@ export async function ensureNearbyPermission(): Promise<boolean> {
   const perm = (Platform.Version as number) >= 33 ? "android.permission.NEARBY_WIFI_DEVICES" : PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;
   const result = await PermissionsAndroid.request(perm as Permission, {
     title: "Connect phones directly",
-    message: "Crewbit uses Wi-Fi Direct to link your phones without a router. It doesn't track your location.",
+    message: "Thingkin uses Wi-Fi Direct to link your phones without a router. It doesn't track your location.",
     buttonPositive: "OK",
   });
   return result === PermissionsAndroid.RESULTS.GRANTED;

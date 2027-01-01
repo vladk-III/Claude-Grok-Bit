@@ -44,14 +44,14 @@ export function syncHomeWidgets(): Promise<void> {
   // For agents asked to put an app there; only the phone's owner can place it.
   store.homeScreen = (app) => {
     show();
-    if (Platform.OS === "ios") return `iPhones don't let an app place its own widget. Hold an empty spot on the home screen, tap Edit, then Add Widget, pick Crewbit, and choose **${app.name}** by holding the widget and tapping Edit Widget.`;
+    if (Platform.OS === "ios") return `iPhones don't let an app place its own widget. Hold an empty spot on the home screen, tap Edit, then Add Widget, pick Thingkin, and choose **${app.name}** by holding the widget and tapping Edit Widget.`;
     let placing = false;
     try {
       placing = widgets.pin(app.id);
     } catch {
-      /* not while Crewbit is in the background */
+      /* not while Thingkin is in the background */
     }
-    return placing ? `Your phone asks now whether to add **${app.name}** to the home screen. You can use it right there.` : `Hold an empty spot on the home screen, tap Widgets, and pick Crewbit. It asks which app to show: choose **${app.name}**.`;
+    return placing ? `Your phone asks now whether to add **${app.name}** to the home screen. You can use it right there.` : `Hold an empty spot on the home screen, tap Widgets, and pick Thingkin. It asks which app to show: choose **${app.name}**.`;
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let events: DayEvent[] | undefined;

@@ -1,6 +1,6 @@
 """Phones with room for a whole model answer at the same time as this computer.
 
-python3 several_at_once.py crewbit-helper model.gguf [more options for the main computer]
+python3 several_at_once.py thingkin-helper model.gguf [more options for the main computer]
 
 The replies are forced to be a fixed text, so a word that's missing or there twice shows.
 """

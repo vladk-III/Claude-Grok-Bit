@@ -1,4 +1,4 @@
-// What of Crewbit is synced, as records: apps with their entries, chats, agents,
+// What of Thingkin is synced, as records: apps with their entries, chats, agents,
 // crews and providers, and memories when the user wants. API keys never are, nor
 // which of its own models a device uses.
 import type { AppData } from "../apps/store";

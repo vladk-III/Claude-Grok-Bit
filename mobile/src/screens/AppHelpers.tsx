@@ -43,12 +43,12 @@ export function AppHelpers({ mini, app, store }: { mini: MiniApp; app: CrewbitSt
   }
   return (
     <View style={{ gap: 12 }}>
-      <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>Agents in this app</Text>
-      <Text style={{ color: t.muted, lineHeight: 20 }}>Talk to an agent, here or on the widget, and it adds or changes entries and asks for what's missing. Buttons start a task with one tap.</Text>
+      <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>Things in this app</Text>
+      <Text style={{ color: t.muted, lineHeight: 20 }}>Talk to a Thing, here or on the widget, and it adds or changes entries and asks for what's missing. Buttons start a task with one tap.</Text>
       <View style={{ gap: 6 }}>
         <Text style={{ color: t.muted, fontSize: 13 }}>Who helps</Text>
         {agents.length === 0 ? (
-          <Text style={{ color: t.text }}>Create an agent first, under Team.</Text>
+          <Text style={{ color: t.text }}>Create a Thing first, under Team.</Text>
         ) : (
           <Row>
             {agents.map((a) => (
@@ -98,7 +98,7 @@ function ButtonForm({ button, answers, onSave, onCancel, onRemove }: { button: A
       <Field label="Name on the button">
         <Input value={b.name} maxLength={18} placeholder="Plan my week" onChangeText={(name) => setB({ ...b, name })} />
       </Field>
-      <Field label="What should the agent do?">
+      <Field label="What should the Thing do?">
         <Input value={b.ask} maxLength={600} multiline placeholder="Add five easy dinners for this week, one per day" onChangeText={(ask) => setB({ ...b, ask })} style={{ minHeight: 90 }} />
       </Field>
       <Field label="Ask me first (optional)">
@@ -121,7 +121,7 @@ function ButtonForm({ button, answers, onSave, onCancel, onRemove }: { button: A
   );
 }
 
-/** The app's buttons, for use inside Crewbit. */
+/** The app's buttons, for use inside Thingkin. */
 export function AppButtons({ mini }: { mini: MiniApp }) {
   const buttons = mini.help?.buttons ?? [];
   if (buttons.length === 0) return null;

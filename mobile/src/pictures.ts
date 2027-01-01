@@ -57,7 +57,7 @@ export async function newPictures(from: "camera" | "gallery", room: number): Pro
     return shrinkAll(await Picker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: room > 1, selectionLimit: room, quality: 1 }));
   }
   const allowed = await Picker.requestCameraPermissionsAsync();
-  if (!allowed.granted) throw new Error("Crewbit may not use the camera. Allow it in your phone's settings, under Apps → Crewbit.");
+  if (!allowed.granted) throw new Error("Thingkin may not use the camera. Allow it in your phone's settings, under Apps → Thingkin.");
   return shrinkAll(await Picker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 }));
 }
 

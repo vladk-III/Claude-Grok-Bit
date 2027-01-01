@@ -28,7 +28,7 @@ export function DeviceSyncSection() {
       await deviceSync.start(link);
       setCode("");
     } catch (err) {
-      setProblem(`${err instanceof Error ? err.message : String(err)} Are both on the same Wi-Fi, and is Crewbit Helper open there? On Windows, its firewall has to allow Crewbit Helper on private networks.`);
+      setProblem(`${err instanceof Error ? err.message : String(err)} Are both on the same Wi-Fi, and is Thingkin Helper open there? On Windows, its firewall has to allow Thingkin Helper on private networks.`);
     } finally {
       setBusy(false);
     }
@@ -36,7 +36,7 @@ export function DeviceSyncSection() {
 
   return (
     <Section title="Sync with your computer">
-      <Note>Your tasks, notes, apps, agents, crews and chats, the same here and on your computer. They go over your own Wi-Fi, locked with a key only your devices have. No account, no cloud.</Note>
+      <Note>Your tasks, notes, apps, Things, Kins and chats, the same here and on your computer. They go over your own Wi-Fi, locked with a key only your devices have. No account, no cloud.</Note>
       {on ? (
         <>
           <Note ok={sync.state === "ok"} color={sync.state === "ok" || sync.state === "syncing" ? undefined : t.warn}>
@@ -44,11 +44,11 @@ export function DeviceSyncSection() {
               ? `✓ In step with ${sync.link?.name ?? "your computer"}${sync.at ? `, ${new Date(sync.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}`
               : sync.state === "syncing"
                 ? "Syncing…"
-                : `${sync.message ?? ""}${sync.state === "away" ? " Changes wait here until it does. Crewbit Helper has to be open there, on the same Wi-Fi." : ""}`}
+                : `${sync.message ?? ""}${sync.state === "away" ? " Changes wait here until it does. Thingkin Helper has to be open there, on the same Wi-Fi." : ""}`}
           </Note>
           {sync.left > 0 && <Note>{`${sync.left === 1 ? "1 chat doesn't" : `${sync.left} chats don't`} fit on this phone. You find ${sync.left === 1 ? "it" : "them"} on your computer.`}</Note>}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Text style={{ color: t.text, flex: 1, fontSize: 14, lineHeight: 20 }}>Share what my agents remember about me too. Both devices need this on.</Text>
+            <Text style={{ color: t.text, flex: 1, fontSize: 14, lineHeight: 20 }}>Share what my Things remember about me too. Both devices need this on.</Text>
             <Switch accessibilityLabel="Share memories" value={sync.memories} onValueChange={(v) => void deviceSync.shareMemories(v)} />
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -68,13 +68,13 @@ export function DeviceSyncSection() {
           {sharing && sync.link && (
             <View style={{ alignItems: "center", gap: 8 }}>
               <QrCode value={encodeSyncLink(sync.link)} />
-              <Note>Scan it in Crewbit on your other phone or tablet. Whoever has this code can read what you sync.</Note>
+              <Note>Scan it in Thingkin on your other phone or tablet. Whoever has this code can read what you sync.</Note>
             </View>
           )}
         </>
       ) : (
         <>
-          <Note>1. On your computer, open the Crewbit website, then Settings → Sync with your phone. It shows a code.</Note>
+          <Note>1. On your computer, open the Thingkin website, then Settings → Sync with your phone. It shows a code.</Note>
           <Pressable accessibilityRole="button" onPress={() => setScanning(true)} disabled={busy} style={{ padding: 16, borderRadius: t.r, backgroundColor: t.accentSoft }}>
             <IconText style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{busy ? "Connecting…" : "📷 Scan the code"}</IconText>
           </Pressable>

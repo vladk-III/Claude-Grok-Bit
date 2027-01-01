@@ -80,7 +80,7 @@ jobs:
           for part in helper helper/test; do
             cmake -S $part -B build/$part -DCMAKE_BUILD_TYPE=Release > build.log 2>&1 && cmake --build build/$part --parallel 4 >> build.log 2>&1 || { tail -40 build.log; exit 1; }
           done
-          cp build/helper/crewbit-helper build/helper/test/cluster-check tools/
+          cp build/helper/thingkin-helper build/helper/test/cluster-check tools/
           curl -fsSL -o tools/smol.gguf https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
       - uses: actions/upload-artifact@v4
         with:
@@ -103,11 +103,11 @@ jobs:
           - name: helper
             run: overnight_check.py helper app/app-release.apk tools/smol.gguf tools/cluster-check
           - name: main
-            run: overnight_check.py main app/app-release.apk tools/smol.gguf tools/crewbit-helper
+            run: overnight_check.py main app/app-release.apk tools/smol.gguf tools/thingkin-helper
           - name: together
-            run: together_check.py app/app-release.apk tools/smol.gguf tools/crewbit-helper
+            run: together_check.py app/app-release.apk tools/smol.gguf tools/thingkin-helper
           - name: split
-            run: split_check.py app/app-release.apk tools/smol.gguf tools/crewbit-helper
+            run: split_check.py app/app-release.apk tools/smol.gguf tools/thingkin-helper
     name: ${{ matrix.name }}
     steps:
       # The check itself always comes from this commit, whichever app version it tests.
@@ -115,7 +115,7 @@ jobs:
         with:
           sparse-checkout: mobile/test
       - uses: actions/download-artifact@v5
-      - run: chmod +x tools/crewbit-helper tools/cluster-check
+      - run: chmod +x tools/thingkin-helper tools/cluster-check
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

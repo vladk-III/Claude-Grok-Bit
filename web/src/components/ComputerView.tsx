@@ -105,7 +105,7 @@ export function ComputerView({ app, nav }: { app: CrewbitState; nav: Nav }) {
         <h2 className="wizard-title">This computer + phones</h2>
         {!status ? (
           <section className="section">
-            <p className="note warn">{checked ? "Crewbit Helper isn't running on this computer." : "Looking for Crewbit Helper…"}</p>
+            <p className="note warn">{checked ? "Thingkin Helper isn't running on this computer." : "Looking for Thingkin Helper…"}</p>
             {checked && <NoAnswer />}
             <button className="btn" onClick={() => setWizard(true)}>
               Show the setup steps
@@ -184,7 +184,7 @@ export function ComputerView({ app, nav }: { app: CrewbitState; nav: Nav }) {
       {COMPUTER_STEPS[at].id === "phones" && status && <Phones status={status} run={run} />}
       {COMPUTER_STEPS[at].id === "model" && status && <Models status={status} model={chosen} pick={setPicked} run={run} />}
       {COMPUTER_STEPS[at].id === "try" && status && <Run status={status} model={chosen} run={run} />}
-      {!status && at > 0 && <p className="note warn">Crewbit Helper stopped answering. Open it again to continue.</p>}
+      {!status && at > 0 && <p className="note warn">Thingkin Helper stopped answering. Open it again to continue.</p>}
       {message && <p className="note warn">{message}</p>}
     </Wizard>
   );
@@ -273,11 +273,11 @@ function Phones({ status, run }: { status: ComputerStatus; run: Runner }) {
         <div>
           <ol className="small">
             <li>
-              On the phone, connect to the same Wi-Fi as this computer and open the Crewbit app → <strong>Local AI</strong>.
+              On the phone, connect to the same Wi-Fi as this computer and open the Thingkin app → <strong>Local AI</strong>.
             </li>
             <li>
               Android: tap <strong>Let this phone help another one</strong>, choose when it helps, then scan this code. iPhone or iPad: scan it
-              from the same screen, and keep Crewbit open.
+              from the same screen, and keep Thingkin open.
             </li>
             <li>It appears here by itself. Repeat for each phone.</li>
           </ol>
@@ -302,7 +302,7 @@ function Phones({ status, run }: { status: ComputerStatus; run: Runner }) {
       <details className="small">
         <summary>Phone doesn't show up?</summary>
         <p>
-          On Windows, the firewall may be blocking it: when it asks about Crewbit Helper, allow <strong>Private networks</strong>. Guest Wi-Fi
+          On Windows, the firewall may be blocking it: when it asks about Thingkin Helper, allow <strong>Private networks</strong>. Guest Wi-Fi
           and VPNs often keep devices apart. You can also look for phones that are already sharing:
         </p>
         <button type="button" className="btn" disabled={finding} onClick={() => void find()}>
@@ -420,7 +420,7 @@ function Models({ status, model, pick, run }: { status: ComputerStatus; model: s
             </span>
           </span>
           {parseFloat(status.version) < 1.3 ? (
-            <span className="muted small">Needs Crewbit Helper 1.3. Yours is {status.version}: download the program again.</span>
+            <span className="muted small">Needs Thingkin Helper 1.3. Yours is {status.version}: download the program again.</span>
           ) : (
             <button type="button" className="btn" disabled={asking || !!d?.active} onClick={() => void download(PICTURE_READER.repo, PICTURE_READER.file, PICTURE_READER.eyes)}>
               Download
@@ -551,7 +551,7 @@ function Run({ status, model, run }: { status: ComputerStatus; model: string | n
         </>
       )}
       <p className="muted small">
-        Keep the Crewbit Helper window open. The computer stays awake while it is; Android phones set to Overnight can stay locked while charging.
+        Keep the Thingkin Helper window open. The computer stays awake while it is; Android phones set to Overnight can stay locked while charging.
       </p>
     </>
   );

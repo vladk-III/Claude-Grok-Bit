@@ -106,7 +106,7 @@ test("online models that can see get the picture itself, without a description",
   assert.equal(seesPictures(agent("D", "web", "deepseek-chat"), online), false);
 });
 
-test("Crewbit Helper's seeing model describes it for its other models", async () => {
+test("Thingkin Helper's seeing model describes it for its other models", async () => {
   const { fetchIt, bodies } = service(true);
   const { messages } = await run(request([agent("Pat", "pc")], [user("What is this?", { pictures: [picture] })]), fetchIt);
   assert.equal(bodies[0].model, "eyes");

@@ -41,7 +41,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
   const together = room.reduce((a, b) => a + b, 0);
   const offers = phone ? findModels({}, phone).filter((o) => o.model.terms !== "personal") : [];
   const choices = [
-    ...offers.filter((o) => o.needMb <= each).slice(0, 3).map((o) => ({ ...choiceOf(o), note: room.length > 1 ? "A copy on each device: agents work side by side" : o.model.note })),
+    ...offers.filter((o) => o.needMb <= each).slice(0, 3).map((o) => ({ ...choiceOf(o), note: room.length > 1 ? "A copy on each device: Things work side by side" : o.model.note })),
     ...offers.filter((o) => !o.fits && o.needMb <= together).slice(-2).map((o) => ({ ...choiceOf(o), note: "Only fits on your devices together" })),
   ];
 
@@ -82,7 +82,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
           : { ok: true, text: shared
                 ? `✓ It works. Shared as: ${shared}`
                 : ready.length > 1
-                  ? `✓ It works. ${ready.join(", ")} each have their own copy, so ${ready.length} agents can work at the same time.`
+                  ? `✓ It works. ${ready.join(", ")} each have their own copy, so ${ready.length} Things can work at the same time.`
                   : `✓ It works, on ${ready[0]} alone. Your other devices have too little memory for a copy of their own.` },
       );
     } catch (err) {
@@ -107,7 +107,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
         return (
           <>
             <PickCard wide selected={link === "wifi"} onPress={() => setLink("wifi")} icon="🏠" title="Home Wi-Fi" subtitle="Best overnight. Phones and computers can help, and find each other again by themselves." />
-            <PickCard wide selected={link === "private"} onPress={() => setLink("private")} icon="📡" title="Private network" subtitle="Works anywhere, no router needed. Only while Crewbit is open on the phones." />
+            <PickCard wide selected={link === "private"} onPress={() => setLink("private")} icon="📡" title="Private network" subtitle="Works anywhere, no router needed. Only while Thingkin is open on the phones." />
             {link === "wifi" && !c.ip && <Note color={t.accent}>This phone isn't on Wi-Fi.</Note>}
           </>
         );
@@ -120,7 +120,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
             ) : (
               <>
                 <Text style={{ color: t.text, fontWeight: "600" }}>Add a phone</Text>
-                <Note>On that phone: Crewbit → Local AI → Let this phone help another one. Then scan this code.</Note>
+                <Note>On that phone: Thingkin → Local AI → Let this phone help another one. Then scan this code.</Note>
                 <WifiCode c={c} />
                 <Text style={{ color: t.text, fontWeight: "600" }}>Add a computer</Text>
                 <FindHelpers c={c} />
@@ -152,10 +152,10 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
         return (
           <>
             <PhoneChecks charging />
-            {link === "private" && <Note color={t.accent}>The private network ends when Crewbit closes on a phone. For helping overnight, go back and choose home Wi-Fi.</Note>}
+            {link === "private" && <Note color={t.accent}>The private network ends when Thingkin closes on a phone. For helping overnight, go back and choose home Wi-Fi.</Note>}
             <Text style={{ color: t.text, fontWeight: "600" }}>On each helper</Text>
             <Note>📱 Android phone: choose "Overnight" in its setup, plug it in, then lock it.</Note>
-            <Note>💻 Computer: leave the Crewbit Helper window open. It keeps the computer awake; you can lock it. Laptop: plugged in, lid open.</Note>
+            <Note>💻 Computer: leave the Thingkin Helper window open. It keeps the computer awake; you can lock it. Laptop: plugged in, lid open.</Note>
             <Note>iPhone and iPad can't help while locked: iOS pauses apps then.</Note>
           </>
         );
@@ -165,7 +165,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
             <HelperList c={c} />
             <Button title="Test it now" disabled={!!test && test.ok === undefined} onPress={() => void tryIt()} />
             {test && <Note color={test.ok ? t.ok : test.ok === false ? t.danger : undefined}>{test.text}</Note>}
-            <Note>To have it work at night, make a routine and pick the agent that uses {nameOf(model ?? "")}.</Note>
+            <Note>To have it work at night, make a routine and pick the Thing that uses {nameOf(model ?? "")}.</Note>
           </>
         );
       case "when":
@@ -190,7 +190,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
                 c.setOvernight(false);
               }}
               icon="☀️"
-              title="Only now, with Crewbit open"
+              title="Only now, with Thingkin open"
               subtitle="Fastest. The screen stays on until you stop."
             />
           </>
@@ -212,7 +212,7 @@ export function ClusterWizard({ app, nav, role, onDone }: { app: CrewbitState; n
             {when === "night" ? (
               <Note>You can lock this phone now. It also carries on after a restart. To stop, use the button in its notification or under Local AI.</Note>
             ) : (
-              <Note>Leave Crewbit open on this phone.</Note>
+              <Note>Leave Thingkin open on this phone.</Note>
             )}
           </>
         );

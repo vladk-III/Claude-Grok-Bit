@@ -109,12 +109,12 @@ class HomeWidget : AppWidgetProvider() {
       val app = WidgetStore.shownBy(context, widget)
       val data = app?.let { WidgetStore.data(context, it) }
       if (app == null || data == null) {
-        // After an update, the apps are there again once Crewbit has run.
+        // After an update, the apps are there again once Thingkin has run.
         val lost = app != null && WidgetStore.apps(context).isEmpty()
         val pick = Intent(context, PickAppActivity::class.java)
           .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget)
           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        return message(context, if (lost) "Open Crewbit once to show your app here" else "Tap to choose an app", if (lost) open(context, app!!, false) else PendingIntent.getActivity(context, widget, pick, FIXED))
+        return message(context, if (lost) "Open Thingkin once to show your app here" else "Tap to choose an app", if (lost) open(context, app!!, false) else PendingIntent.getActivity(context, widget, pick, FIXED))
       }
       val size = manager.getAppWidgetOptions(widget)
       val changes = WidgetStore.changes(context)
@@ -135,7 +135,7 @@ class HomeWidget : AppWidgetProvider() {
       val root = RemoteViews(context.packageName, R.layout.crewbit_widget)
       root.removeAllViews(android.R.id.background)
       val head = RemoteViews(context.packageName, R.layout.crewbit_part_head)
-      head.setTextViewText(R.id.crewbit_title, "Crewbit")
+      head.setTextViewText(R.id.crewbit_title, "Thingkin")
       head.setViewPadding(R.id.crewbit_title, (16 * context.resources.displayMetrics.density).toInt(), 0, 0, 0)
       root.addView(android.R.id.background, head)
       val note = RemoteViews(context.packageName, R.layout.crewbit_part_note)

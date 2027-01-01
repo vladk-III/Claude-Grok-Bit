@@ -88,8 +88,8 @@ function CrewEditor({
       className="page form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (c.agentIds.length === 0) return alert("Pick at least one agent.");
-        app.saveCrew({ ...c, name: c.name.trim() || "Crew" });
+        if (c.agentIds.length === 0) return alert("Pick at least one Thing.");
+        app.saveCrew({ ...c, name: c.name.trim() || "Kin" });
         onDone();
       }}
     >
@@ -176,7 +176,7 @@ function CrewEditor({
           value={c.synthesizerId ?? ""}
           onChange={(e) => setC({ ...c, synthesizerId: e.target.value || undefined })}
         >
-          <option value="">{c.mode === "director" ? "Choose for me" : c.mode === "chain" ? "The first member" : "Nobody - just show each agent's reply"}</option>
+          <option value="">{c.mode === "director" ? "Choose for me" : c.mode === "chain" ? "The first member" : "Nobody - just show each Thing's reply"}</option>
           {app.agents.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}

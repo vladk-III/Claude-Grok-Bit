@@ -42,7 +42,7 @@ export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; na
       <Title>Settings</Title>
       {(
         [
-          ["routines", "Routines", "Reports and plans your agents make on their own"],
+          ["routines", "Routines", "Reports and plans your Things make on their own"],
           ["local", "Local AI", "Models on this phone and your other devices"],
         ] as const
       ).map(([tab, name, about]) => (
@@ -71,10 +71,10 @@ export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; na
       <RunMode app={app} />
       <AboutSection />
       <Button
-        title="Reset agents & crews to defaults"
+        title="Reset Things & Kins to defaults"
         kind="danger"
         onPress={() =>
-          Alert.alert("Reset agents and crews?", "The built-in agents come back. Your own agents and all crews will be removed.", [
+          Alert.alert("Reset Things and Kins?", "The built-in Things come back. Your own Things and all Kins will be removed.", [
             { text: "Cancel", style: "cancel" },
             { text: "Reset", style: "destructive", onPress: app.resetPresets },
           ])
@@ -90,12 +90,12 @@ function AboutSection() {
   return (
     <Section title="Privacy">
       <Text style={{ color: t.muted, lineHeight: 21 }}>
-        Your chats, memories, tasks and keys stay on this phone. With a model on your own devices, so do your questions. Something is sent only when you choose an online model, let an agent search the web, or connect an account, and then only to that service. Crewbit has no accounts, no ads and no tracking.
+        Your chats, memories, tasks and keys stay on this phone. With a model on your own devices, so do your questions. Something is sent only when you choose an online model, let a Thing search the web, or connect an account, and then only to that service. Thingkin has no accounts, no ads and no tracking.
       </Text>
       <Row>
         {PRIVACY_URL ? <Button title="Privacy policy" onPress={() => void Linking.openURL(PRIVACY_URL!)} /> : null}
       </Row>
-      <Text style={{ color: t.muted, fontSize: 13 }}>Crewbit {VERSION}. AI can be wrong: check what matters.</Text>
+      <Text style={{ color: t.muted, fontSize: 13 }}>Thingkin {VERSION}. AI can be wrong: check what matters.</Text>
     </Section>
   );
 }
@@ -218,7 +218,7 @@ function ProviderEditor({ app, initial, onDone }: { app: CrewbitState; initial: 
           title="Remove"
           kind="danger"
           onPress={() =>
-            Alert.alert(`Remove ${p.name}?`, "Agents using it will stop working until you pick another provider.", [
+            Alert.alert(`Remove ${p.name}?`, "Things using it will stop working until you pick another provider.", [
               { text: "Cancel", style: "cancel" },
               {
                 text: "Remove",
@@ -264,7 +264,7 @@ function GitHubSync({ app }: { app: CrewbitState }) {
   return (
     <Section title="GitHub sync">
       <Note>
-        Saves agents, crews and chats as JSON in a private GitHub repo so every device shares them. See the
+        Saves Things, Kins and chats as JSON in a private GitHub repo so every device shares them. See the
         README for how to create the repo and a fine-grained token (Contents: read and write).
       </Note>
       <Field label="Repository (owner/name)">
@@ -301,10 +301,10 @@ function RunMode({ app }: { app: CrewbitState }) {
   const [status, setStatus] = useState("");
 
   return (
-    <Section title="Where agents run">
+    <Section title="Where Things run">
       <Row>
         <Chip label="Directly from this phone" selected={app.runMode === "direct"} onPress={() => app.setRunMode("direct")} />
-        <Chip label="Through a Crewbit server" selected={app.runMode === "server"} onPress={() => app.setRunMode("server")} />
+        <Chip label="Through a Thingkin server" selected={app.runMode === "server"} onPress={() => app.setRunMode("server")} />
       </Row>
       {app.runMode === "server" && (
         <>
@@ -362,11 +362,11 @@ function WebResearch() {
   return (
     <Section title="Web & research">
       <Note>
-        Agents with "Search the web" on can search the internet and read pages. Agents with Research papers &
-        Wikipedia can search 250M+ scholarly papers and Wikipedia. Both work with no setup. Claude agents use
-        Claude's own web search; other agents use the service below.
+        Things with "Search the web" on can search the internet and read pages. Things with Research papers &
+        Wikipedia can search 250M+ scholarly papers and Wikipedia. Both work with no setup. Claude Things use
+        Claude's own web search; other Things use the service below.
       </Note>
-      <Field label="Search service for non-Claude agents">
+      <Field label="Search service for non-Claude Things">
         <Row>
           {SEARCH_SERVICES.map((s) => (
             <Chip key={s.id} label={s.name} selected={cfg.search === s.id} onPress={() => update({ search: s.id })} />
@@ -409,12 +409,12 @@ function WebResearch() {
       </Field>
       <Note>
         Without a key, everyone on your network shares a small daily allowance; a free key from openalex.org gives you
-        your own. Keys stay on this phone and are never synced. Search queries and the links agents open are sent to
+        your own. Keys stay on this phone and are never synced. Search queries and the links Things open are sent to
         these services, and the phone opens web pages directly.
       </Note>
       <Field label="Posts on X">
         <Note>
-          Ask any agent with "Search the web" on, for example: top 10 posts on X about home batteries. Without a token, a
+          Ask any Thing with "Search the web" on, for example: top 10 posts on X about home batteries. Without a token, a
           web search looks for posts, which can't rank them by likes. With your own X token, posts from the last 7 days
           are ranked by likes, reposts and replies. X charges for this.
         </Note>

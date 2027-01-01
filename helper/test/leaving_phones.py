@@ -1,6 +1,6 @@
 """Phones that leave, freeze and come back while this computer answers with them.
 
-python3 leaving_phones.py crewbit-helper model.gguf [more options for the main computer]
+python3 leaving_phones.py thingkin-helper model.gguf [more options for the main computer]
 
 The replies are forced to be a fixed text, so a reply that carries on at the wrong
 word (one missing, one twice) can't pass.

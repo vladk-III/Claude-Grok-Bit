@@ -17,7 +17,7 @@ import java.time.ZoneOffset
 object DayEvents {
   private val COLUMNS = arrayOf(Instances.TITLE, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.EVENT_LOCATION)
 
-  /** Null as long as the phone's owner hasn't let Crewbit see the calendar. */
+  /** Null as long as the phone's owner hasn't let Thingkin see the calendar. */
   fun read(context: Context): JSONArray? {
     if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return null
     val zone = ZoneId.systemDefault()
@@ -42,7 +42,7 @@ object DayEvents {
         }
       }
     } catch (e: RuntimeException) {
-      Log.w("Crewbit", "The calendar can't be read", e)
+      Log.w("Thingkin", "The calendar can't be read", e)
       return null
     }
     return events

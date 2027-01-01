@@ -1,6 +1,6 @@
 // The box where the user talks to an agent about one app: it adds or changes the entry
 // and asks for what's missing. Opens over the home screen on Android (TalkActivity.kt)
-// and over Crewbit's own screens everywhere else.
+// and over Thingkin's own screens everywhere else.
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, BackHandler, Keyboard, Pressable, ScrollView, View } from "react-native";
@@ -20,7 +20,7 @@ import { localRuntime, storage, streamingFetch } from "./runtime";
 import { Appear, Button, Chip, IconButton, IconText, Input, Row, useTheme } from "./ui";
 import { useVoice } from "./voice";
 
-// ---- opening it inside Crewbit -----------------------------------------------------------
+// ---- opening it inside Thingkin -----------------------------------------------------------
 
 interface Open {
   app: string;
@@ -184,7 +184,7 @@ function TalkBox({ appId, run, onClose }: { appId: string; run?: string; onClose
       if (!app) return setStuck("This app isn't there any more.");
       const saved = await asRoutineData();
       setMini(app);
-      if (!saved || !saved.agents.some((a) => saved.providers.some((p) => p.id === a.provider))) return setStuck("There's no agent to help yet. Open Crewbit and create one first.");
+      if (!saved || !saved.agents.some((a) => saved.providers.some((p) => p.id === a.provider))) return setStuck("There's no Thing to help yet. Open Thingkin and create one first.");
       setData(saved);
       setAgent(helperFor(app, saved));
     })().catch((err) => setStuck(err instanceof Error ? err.message : String(err)));
@@ -223,7 +223,7 @@ function TalkBox({ appId, run, onClose }: { appId: string; run?: string; onClose
 
   const busy = status !== null;
   const listening = voice.state === "listening";
-  const heading = button ? button.name : mini?.name ?? "Crewbit";
+  const heading = button ? button.name : mini?.name ?? "Thingkin";
   return (
     <Appear rise={24} style={{ marginHorizontal: 10, flexShrink: 1, borderRadius: 22, paddingVertical: 12, gap: 10, backgroundColor: t.panel, borderWidth: 1, borderColor: t.border }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 18, paddingRight: 8 }}>
@@ -240,7 +240,7 @@ function TalkBox({ appId, run, onClose }: { appId: string; run?: string; onClose
 
       {!stuck && data && !agent && (
         <View style={{ paddingHorizontal: 18, gap: 10, paddingBottom: 6 }}>
-          <Text style={{ color: t.text, lineHeight: 20 }}>Which agent should help in {mini?.name}? These run online, so the one you choose is sent what's stored in this app when you use it.</Text>
+          <Text style={{ color: t.text, lineHeight: 20 }}>Which Thing should help in {mini?.name}? These run online, so the one you choose is sent what's stored in this app when you use it.</Text>
           <Row>
             {data.agents.filter((a) => data.providers.some((p) => p.id === a.provider)).map((a) => (
               <Chip key={a.id} label={a.name} onPress={() => choose(a)} />

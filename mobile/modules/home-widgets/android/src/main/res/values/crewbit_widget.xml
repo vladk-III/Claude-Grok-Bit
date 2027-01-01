@@ -1,8 +1,8 @@
 <resources>
-  <string name="crewbit_widget_name">Crewbit app</string>
-  <string name="crewbit_share_name">Add to Crewbit</string>
+  <string name="crewbit_widget_name">Thingkin app</string>
+  <string name="crewbit_share_name">Add to Thingkin</string>
   <string name="crewbit_dump_name">Brain dump</string>
-  <string name="crewbit_widget_about">Numbers and entries from an app your agents built. Add, change and tick things off right here.</string>
+  <string name="crewbit_widget_about">Numbers and entries from an app your Things built. Add, change and tick things off right here.</string>
   <string name="crewbit_widget_back">Back</string>
   <!-- The same colours as mobile/src/ui.tsx. -->
   <color name="crewbit_widget_bg">#FFFFFF</color>

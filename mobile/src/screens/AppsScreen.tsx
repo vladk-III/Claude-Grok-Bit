@@ -86,10 +86,10 @@ export function AppsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           })}
         </View>
       ) : null}
-      <Text style={{ color: t.muted, lineHeight: 20 }}>Describe an app and your agents build it, with a place to store its data. Both stay on this device.</Text>
+      <Text style={{ color: t.muted, lineHeight: 20 }}>Describe an app and your Things build it, with a place to store its data. Both stay on this device.</Text>
       <Input value={idea} onChangeText={setIdea} placeholder="An app that…" accessibilityLabel="What should the app do?" onSubmitEditing={buildIdea} returnKeyType="go" />
       <Button title="Build" kind="primary" disabled={!idea.trim()} onPress={buildIdea} />
-      <Text style={{ color: t.muted, lineHeight: 20, marginTop: 4 }}>Or add a ready-made one. You and your agents can change it afterwards.</Text>
+      <Text style={{ color: t.muted, lineHeight: 20, marginTop: 4 }}>Or add a ready-made one. You and your Things can change it afterwards.</Text>
       <Row>
         {APP_IDEAS.map((x) => (
           <Chip key={x.name} label={`${x.icon} ${x.name}`} onPress={() => addReady(x)} />
@@ -134,10 +134,10 @@ async function saveTo(fileName: string, mime: string, text: string, about: strin
 function addToHomeScreen(mini: MiniApp) {
   if (!homeWidgets) return;
   if (Platform.OS === "ios") {
-    if (!homeWidgets.available()) return Alert.alert("Widgets aren't available", "They need iOS 17 or later, and the app that installed Crewbit has to keep its app extension. Install Crewbit again and choose to keep it when asked.");
-    return Alert.alert(`Put ${mini.name} on your home screen`, `Hold an empty spot on the home screen, tap Edit, then Add Widget, and search for Crewbit. Hold the new widget and tap Edit Widget to choose ${mini.name}.`);
+    if (!homeWidgets.available()) return Alert.alert("Widgets aren't available", "They need iOS 17 or later, and the app that installed Thingkin has to keep its app extension. Install Thingkin again and choose to keep it when asked.");
+    return Alert.alert(`Put ${mini.name} on your home screen`, `Hold an empty spot on the home screen, tap Edit, then Add Widget, and search for Thingkin. Hold the new widget and tap Edit Widget to choose ${mini.name}.`);
   }
-  if (!homeWidgets.pin(mini.id)) Alert.alert(`Put ${mini.name} on your home screen`, `Hold an empty spot on the home screen, tap Widgets, and pick Crewbit. It asks which app to show.`);
+  if (!homeWidgets.pin(mini.id)) Alert.alert(`Put ${mini.name} on your home screen`, `Hold an empty spot on the home screen, tap Widgets, and pick Thingkin. It asks which app to show.`);
 }
 
 function OpenApp({ mini, app, store, nav, adding, onBack }: { mini: MiniApp; app: CrewbitState; store: MiniAppStore; nav: Nav; adding: number; onBack: () => void }) {
@@ -161,7 +161,7 @@ function OpenApp({ mini, app, store, nav, adding, onBack }: { mini: MiniApp; app
         <IconText icon={mini.icon} numberOfLines={1} style={{ color: t.text, fontWeight: "600", fontSize: 17 }} fill>
           {mini.name}
         </IconText>
-        {canTalk(mini) ? <IconButton name="mic" label="Talk to your agent" onPress={() => openTalk(mini.id)} /> : null}
+        {canTalk(mini) ? <IconButton name="mic" label="Talk to your Thing" onPress={() => openTalk(mini.id)} /> : null}
         {homeWidgets ? <IconButton name="widget" label="Add to home screen" onPress={() => addToHomeScreen(mini)} /> : null}
         <Button title="Change" onPress={() => change(`Change ${mini.name}: `)} />
         <Button title={editing ? "Close" : "Edit"} onPress={() => setEditing(!editing)} />
@@ -193,7 +193,7 @@ function Contacts() {
   const add = async () => {
     try {
       const got = await addBirthdays();
-      setSaid(!got ? "Android didn't allow the contacts. You can change that in the phone's Settings → Apps → Crewbit → Permissions." : !got.found ? "There are no birthdays in your contacts." : got.added ? `Added ${got.added}. New ones in your contacts follow by themselves.` : "They are all here already.");
+      setSaid(!got ? "Android didn't allow the contacts. You can change that in the phone's Settings → Apps → Thingkin → Permissions." : !got.found ? "There are no birthdays in your contacts." : got.added ? `Added ${got.added}. New ones in your contacts follow by themselves.` : "They are all here already.");
     } catch (err) {
       setSaid(say(err));
     }
@@ -206,7 +206,7 @@ function Contacts() {
   );
 }
 
-/** Runs the app's page shut off from the internet and the rest of Crewbit: only messages go in and out. */
+/** Runs the app's page shut off from the internet and the rest of Thingkin: only messages go in and out. */
 function AppFrame({ mini, store, adding, onProblem }: { mini: MiniApp; store: MiniAppStore; adding: number; onProblem: (text: string) => void }) {
   const t = useTheme();
   const ref = useRef<WebView>(null);

@@ -13,7 +13,7 @@ import { weekOf, weekText } from "./week";
 
 export interface PlanDeps {
   apps: MiniAppStore;
-  /** What is in the phone's calendar; undefined when Crewbit may not look. */
+  /** What is in the phone's calendar; undefined when Thingkin may not look. */
   events?: DayEvent[];
   tools?: ToolHost;
   /** What arrived after this is new. */
@@ -168,7 +168,7 @@ export async function planDay(
     part("New on your list, from your messages", news),
     now.getDay() === 1 && !week.empty && `## Last week\n${weekText(week, 3)}`,
     sources.length === 0 && failed.length === 0
-      ? "To have tasks found in your email and messages too, connect them in Settings and switch them on for an agent of this routine."
+      ? "To have tasks found in your email and messages too, connect them in Settings and switch them on for a Thing of this routine."
       : [
           failed.length > 0 && `Couldn't check ${failed.join(" and ")}.`,
           unread > 0 && "Some messages couldn't be gone through.",

@@ -49,7 +49,7 @@ export function IncomingSection({ app, connectors }: { app: CrewbitState; connec
         <Text style={{ color: t.text, flex: 1, fontSize: 14, lineHeight: 20 }}>Find what people ask of me, what I promise, bills and deadlines, and put them on my list</Text>
         <Switch accessibilityLabel="Tasks from your messages" value={prefs.on} onValueChange={(v) => void turn(v)} />
       </View>
-      <Note>{`Your messages are only read on this phone${agent ? `, by ${agent.name}` : ""}, or by an agent on your own network. Never by one online.`}</Note>
+      <Note>{`Your messages are only read on this phone${agent ? `, by ${agent.name}` : ""}, or by a Thing on your own network. Never by one online.`}</Note>
       {prefs.on ? (
         <>
           {ready.length === 0 ? <Note color={t.warn}>Nothing is connected yet. Connect texts, chat apps or email under Connectors, further down.</Note> : null}
@@ -68,16 +68,16 @@ export function IncomingSection({ app, connectors }: { app: CrewbitState; connec
               <Chip label="Ask me first" selected={prefs.how === "ask"} onPress={() => void incoming.setPrefs({ how: "ask" })} />
             </Row>
           ) : (
-            <Note color={t.warn}>There's no agent on this phone yet, so only plain requests are found, and you decide on each. Download a model under Local AI for the rest.</Note>
+            <Note color={t.warn}>There's no Thing on this phone yet, so only plain requests are found, and you decide on each. Download a model under Local AI for the rest.</Note>
           )}
           {runsInBackground ? (
             <Row>
               <Chip label="Every 3 hours" selected={prefs.every === 3} onPress={() => void incoming.setPrefs({ every: 3 })} />
               <Chip label="Every hour" selected={prefs.every === 1} onPress={() => void incoming.setPrefs({ every: 1 })} />
-              <Chip label="When I open Crewbit" selected={prefs.every === 0} onPress={() => void incoming.setPrefs({ every: 0 })} />
+              <Chip label="When I open Thingkin" selected={prefs.every === 0} onPress={() => void incoming.setPrefs({ every: 0 })} />
             </Row>
           ) : (
-            <Note>Looked at whenever you open Crewbit.</Note>
+            <Note>Looked at whenever you open Thingkin.</Note>
           )}
           {ready.length > 0 ? <Button title={busy ? "Checking…" : "Check now"} disabled={busy} onPress={() => void look()} /> : null}
           {status || checkedAt ? <Note>{[status || `Last checked ${clock(checkedAt!)}.`, !busy && note].filter(Boolean).join(" ")}</Note> : null}

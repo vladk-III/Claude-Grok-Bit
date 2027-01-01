@@ -61,7 +61,7 @@ export function WorkView({ app, nav, phone, onTypingChange }: { app: CrewbitStat
         {quiet && (
           <div className="work-quiet">
             <h2>{who ? `What should ${who.name} do?` : "What needs doing?"}</h2>
-            <p className="muted">Jobs you give show up here: what needs you, what's being worked on and what's done. Chats stay with the agent they're with.</p>
+            <p className="muted">Jobs you give show up here: what needs you, what's being worked on and what's done. Chats stay with the Thing they're with.</p>
             {STARTERS.map((s) => (
               <button key={s} className="person new" onClick={() => setText(s)}>
                 <Icon name="plus" size={18} /> {s}

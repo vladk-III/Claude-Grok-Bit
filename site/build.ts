@@ -26,17 +26,17 @@ const pal = (emoji: string, color: string, name = "") =>
     .join("")}</svg>`;
 
 const PAGES = [
-  { file: "index", nav: "", title: "Crewbit", about: "An AI crew that runs on your own phone and computer, so your plans, notes and questions stay yours." },
-  { file: "security", nav: "How it stays private", title: "How Crewbit stays private", about: "What stays on your devices, what leaves them and when, and what isn't solved yet." },
-  { file: "community", nav: "Community", title: "The Crewbit community", about: "People who keep their data at home and help others do the same." },
-  { file: "privacy", nav: "", title: "Crewbit privacy policy", about: "What the Crewbit app does with your data." },
+  { file: "index", nav: "", title: "Thingkin", about: "Little AI helpers that run on your own phone and computer, so your plans, notes and questions stay yours." },
+  { file: "security", nav: "How it stays private", title: "How Thingkin stays private", about: "What stays on your devices, what leaves them and when, and what isn't solved yet." },
+  { file: "community", nav: "Community", title: "The Thingkin community", about: "People who keep their data at home and help others do the same." },
+  { file: "privacy", nav: "", title: "Thingkin privacy policy", about: "What the Thingkin app does with your data." },
 ];
 
 const missing = (what: string) => `<mark>${what}</mark>`;
 const values: Record<string, string> = {
   app: SITE.app,
   code: SITE.code,
-  owner: SITE.owner || missing("name of the person or company behind Crewbit"),
+  owner: SITE.owner || missing("name of the person or company behind Thingkin"),
   contact: SITE.contact ? `<a href="mailto:${SITE.contact}">${SITE.contact}</a>` : missing("contact address"),
   play: SITE.play ? `<a class="button" href="${SITE.play}">Get it on Google Play</a>` : `<span class="soon">Coming to Google Play</span>`,
   house: house(pal),
@@ -55,7 +55,7 @@ for (const page of PAGES) {
 <head>
 <meta charset="utf-8">
 <title>${page.title}</title>
-<meta name="claude:search" content="${page.about} Part of the website for Crewbit, an app with a crew of little AI helpers. Bright yellow with black type and little drawn tools as characters.">
+<meta name="claude:search" content="${page.about} Part of the website for Thingkin, an app with little AI helpers called Things. Bright yellow with black type and little drawn tools as characters.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${page.about}">
 <meta property="og:title" content="${page.title}">
@@ -64,7 +64,7 @@ for (const page of PAGES) {
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="${page.file}">
-<header class="band"><nav aria-label="Main"><a class="brand" href="index.html"><img src="icon.svg" alt="" width="30" height="30">Crewbit</a>${links}</nav></header>
+<header class="band"><nav aria-label="Main"><a class="brand" href="index.html"><img src="icon.svg" alt="" width="30" height="30">Thingkin</a>${links}</nav></header>
 <main>
 ${body}
 </main>

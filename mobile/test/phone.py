@@ -37,7 +37,7 @@ def fail(problem):
     print("FAIL:", problem)
     print("now", shell("date; uptime; pidof " + PKG + "; dumpsys package " + PKG + " | grep -E 'stopped=|lastUpdate'; dumpsys deviceidle get deep").strip())
     alarms = shell("dumpsys alarm")
-    print("alarms:", len(alarms), "characters,", alarms.count(PKG), "times Crewbit")
+    print("alarms:", len(alarms), "characters,", alarms.count(PKG), "times Thingkin")
     print(shell("dumpsys activity services " + PKG)[-2500:])
     print(shell("dumpsys alarm | grep -A6 -i " + PKG)[-2500:])
     print(shell("logcat -d -t 5000 | grep -iE 'crewbit|ReactNativeJS|AndroidRuntime|HeadlessJs|ForegroundService|Cluster|llama'")[-5000:])
@@ -128,7 +128,7 @@ def tap(at):
 
 
 def tap_tile():
-    """The quick-settings tile, with Crewbit closed. Tapped again like a person would; says how often it took."""
+    """The quick-settings tile, with Thingkin closed. Tapped again like a person would; says how often it took."""
     tile = f"{PKG}/expo.modules.homewidgets.DumpTile"
     shell("logcat -c")
     shell(f"cmd statusbar add-tile {tile}")

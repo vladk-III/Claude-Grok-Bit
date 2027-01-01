@@ -23,7 +23,7 @@ public class HomeWidgetsModule: Module {
   }
 
   /// `json`: a list of {id, title, text, at}, soonest first. An iPhone keeps 64 at most, and
-  /// they are worked out again whenever Crewbit runs.
+  /// they are worked out again whenever Thingkin runs.
   private static func remind(_ json: String) {
     guard let list = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] else { return }
     let center = UNUserNotificationCenter.current()

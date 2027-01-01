@@ -1,7 +1,7 @@
 // An app on the home screen. The phone's widget can't run the app, only draw simple
 // parts and say which one was tapped. So this works out both what to draw and what a
 // tap does. It runs inside the widget itself (see mobile/modules/home-widgets), with
-// Crewbit closed: no browser or device functions here, and nothing but plain values in and out.
+// Thingkin closed: no browser or device functions here, and nothing but plain values in and out.
 import { newId } from "../ids";
 import { canFilterBy, condition, conditions, filterFor, fits, SPAN, spansFor, type FieldFilter, type Filter, type Span } from "./filter";
 import { isSettled, ledgerOf, netOf } from "./ledger";
@@ -311,7 +311,7 @@ export function widgetApp(app: MiniApp, data: AppData): WidgetApp {
   }
   return out;
 }
-/** All lists of things to do as one widget. A month ahead, as Crewbit may stay closed for a while. */
+/** All lists of things to do as one widget. A month ahead, as Thingkin may stay closed for a while. */
 export function todayApp(all: WidgetApp[], events?: DayEvent[], now = Date.now(), day?: DayPrefs): WidgetApp {
   const today = localDate(new Date(now));
   const until = localDate(plus(new Date(now), 30));
@@ -523,11 +523,11 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
     const add = first && to({ app: first.app.id, at: first.app.tables.findIndex((t) => todoOf(t)) }, "add");
     const dayName = (d: Date) => `${DAYS[d.getDay()]}, ${shortDate(d)}`;
     put({ part: "head", title: dayName(now), act: "open", keys: [
-      ...(data.talk && (forms || env.width >= 200) ? [{ text: "Talk to your agent", act: "talk", icon: "mic" as const, look: "main" as const }] : []),
+      ...(data.talk && (forms || env.width >= 200) ? [{ text: "Talk to your Thing", act: "talk", icon: "mic" as const, look: "main" as const }] : []),
       ...(add ? [{ text: "Add a task", act: forms ? `sheet:${add}` : add, icon: "add" as const, look: "main" as const }] : []),
     ] });
     if (!first && !all.length && !extras.length) {
-      put({ part: "note", text: "Add a task list in Crewbit" });
+      put({ part: "note", text: "Add a task list in Thingkin" });
       view.opens = true;
       return view;
     }
@@ -747,7 +747,7 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   put({ part: "head", title: small && chosen.length ? chosen.join(" · ") : data.app.name, act: "open", keys: [
     ...(canFilter && inHead ? [filterKey] : []),
     // An iPhone's small widget has no room for links.
-    ...(data.talk && (forms || env.width >= 200) ? [{ text: "Talk to your agent", act: "talk", icon: "mic" as const, look: "main" as const }] : []),
+    ...(data.talk && (forms || env.width >= 200) ? [{ text: "Talk to your Thing", act: "talk", icon: "mic" as const, look: "main" as const }] : []),
     ...(table ? [{ text: `Add to ${table.name}`, act: forms ? "sheet:add" : hasForm(table) && !small ? "new" : "add", icon: "add" as const, look: "main" as const }] : []),
   ] });
   if (!table && !calc) {

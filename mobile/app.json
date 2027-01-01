@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Crewbit",
+    "name": "Thingkin",
     "slug": "crewbit",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,7 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.crewbit.app",
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Crewbit uses your Wi-Fi to link with your main phone, so this device can help run a bigger AI model, and with your computer to sync.",
+        "NSLocalNetworkUsageDescription": "Thingkin uses your Wi-Fi to link with your main phone, so this device can help run a bigger AI model, and with your computer to sync.",
         "NSBonjourServices": [
           "_privatelm._tcp"
         ],
@@ -85,30 +85,30 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "Crewbit shows your day, and agents you allow can answer questions about your schedule and add events you approve."
+          "calendarPermission": "Thingkin shows your day, and Things you allow can answer questions about your schedule and add events you approve."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Crewbit uses the camera when you take a picture for your agents, and to scan the pairing code on your other phone.",
-          "microphonePermission": "Crewbit listens only while you speak a message, to write it down for you.",
+          "cameraPermission": "Thingkin uses the camera when you take a picture for your Things, and to scan the pairing code on your other phone.",
+          "microphonePermission": "Thingkin listens only while you speak a message, to write it down for you.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Crewbit opens the pictures you pick for your agents.",
-          "cameraPermission": "Crewbit uses the camera when you take a picture for your agents, and to scan the pairing code on your other phone.",
-          "microphonePermission": "Crewbit listens only while you speak a message, to write it down for you."
+          "photosPermission": "Thingkin opens the pictures you pick for your Things.",
+          "cameraPermission": "Thingkin uses the camera when you take a picture for your Things, and to scan the pairing code on your other phone.",
+          "microphonePermission": "Thingkin listens only while you speak a message, to write it down for you."
         }
       ],
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Crewbit listens only while you speak a message, to write it down for you.",
-          "speechRecognitionPermission": "Crewbit turns what you say into the text of your message.",
+          "microphonePermission": "Thingkin listens only while you speak a message, to write it down for you.",
+          "speechRecognitionPermission": "Thingkin turns what you say into the text of your message.",
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox",
             "com.google.android.as",

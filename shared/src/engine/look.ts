@@ -24,8 +24,8 @@ export function seesPictures(agent: Agent, provider: Provider | undefined): bool
 }
 
 export const NO_READER =
-  "Your agents can't see pictures yet. On the Android app, get the picture reader under Local AI. " +
-  "On a computer, get it under This computer. Or use an agent with an online model that can see, such as Claude.";
+  "Your Things can't see pictures yet. On the Android app, get the picture reader under Local AI. " +
+  "On a computer, get it under This computer. Or use a Thing with an online model that can see, such as Claude.";
 
 /** A new question about a picture sent before. */
 const ABOUT_PICTURE = /\b(pictures?|photos?|images?|pics?|screenshots?|drawings?|sketch(es)?)\b/i;
@@ -72,7 +72,7 @@ async function findReader(deps: LookDeps): Promise<Reader | null> {
     const provider = providers.get(agent.provider);
     if (!provider || provider.kind !== "openai-compatible" || !isStepwise(provider)) continue;
     try {
-      // Crewbit Helper says which of its models can see. An older one would silently ignore the picture.
+      // Thingkin Helper says which of its models can see. An older one would silently ignore the picture.
       const res = await deps.fetch(`${provider.baseUrl.replace(/\/+$/, "")}/models`, {
         headers: provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {},
         signal,
@@ -117,7 +117,7 @@ export async function lookAtPictures(history: ChatMessage[], deps: LookDeps): Pr
     const needed = at === last && at === from;
     try {
       const shown = here(history[from]);
-      if (shown.length === 0) throw new ProviderError("This picture isn't on this device any more, so your agents can't look at it.");
+      if (shown.length === 0) throw new ProviderError("This picture isn't on this device any more, so your Things can't look at it.");
       if (!reader) throw new ProviderError(NO_READER);
       const parts: string[] = [];
       for (const [n, p] of shown.entries()) {

@@ -164,7 +164,7 @@ export async function runRoutine(routine: Routine, data: RoutineData, deps: Rout
   const crew = data.crews.find((c) => c.id === routine.crewId);
   const byId = new Map(data.agents.map((a) => [a.id, a]));
   const members = (crew?.agentIds ?? []).map((id) => byId.get(id)).filter((a): a is Agent => !!a);
-  if (!crew || members.length === 0) throw new Error("This routine's crew no longer exists. Edit the routine and pick another.");
+  if (!crew || members.length === 0) throw new Error("This routine's Kin no longer exists. Edit the routine and pick another.");
   const synthesizer = crew.synthesizerId ? byId.get(crew.synthesizerId) : undefined;
   // What the user had remembered only goes to online models if they allowed it.
   const everyone = synthesizer ? [...members, synthesizer] : members;

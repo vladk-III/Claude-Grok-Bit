@@ -74,7 +74,7 @@ function ProvidersSection({ app }: { app: CrewbitState }) {
     <section className="section">
       <h3>AI providers</h3>
       <p className="muted small">
-        Add the services you have API keys for, then pick a provider and model for each agent. Keys
+        Add the services you have API keys for, then pick a provider and model for each Thing. Keys
         are stored only in this browser and sent only to that provider. They are never synced to GitHub.
       </p>
       {app.providers.map((p) =>
@@ -186,7 +186,7 @@ function ProviderEditor({ app, initial, onDone }: { app: CrewbitState; initial: 
         /^http:\/\//i.test(p.baseUrl) &&
         !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(p.baseUrl) && (
           <p className="note warn">
-            Browsers block plain-http addresses from this website, so this will only work from the Crewbit Android app
+            Browsers block plain-http addresses from this website, so this will only work from the Thingkin Android app
             (Get the app). If the server runs on this same device, use http://127.0.0.1 instead.
           </p>
         )}
@@ -250,7 +250,7 @@ function GitHubSection({ app }: { app: CrewbitState }) {
     <section className="section">
       <h3>GitHub sync</h3>
       <p className="muted small">
-        Save your agents, crews and chat history as JSON files in a <strong>private</strong> GitHub
+        Save your Things, Kins and chat history as JSON files in a <strong>private</strong> GitHub
         repository, and pick them up on any device. API keys are never uploaded.
       </p>
       <details className="small">
@@ -338,7 +338,7 @@ function RunModeSection({ app }: { app: CrewbitState }) {
 
   return (
     <section className="section">
-      <h3>Where agents run</h3>
+      <h3>Where Things run</h3>
       <label className="check">
         <input type="radio" checked={app.runMode === "direct"} onChange={() => app.setRunMode("direct")} />
         <span>
@@ -349,7 +349,7 @@ function RunModeSection({ app }: { app: CrewbitState }) {
       <label className="check">
         <input type="radio" checked={app.runMode === "server"} onChange={() => app.setRunMode("server")} />
         <span>
-          <strong>Through a Crewbit server</strong>{" "}
+          <strong>Through a Thingkin server</strong>{" "}
           <span className="muted small">
             - for when you run the optional server, e.g. to keep keys off this device or reach a provider
             that blocks browsers.
@@ -437,7 +437,7 @@ function BackupSection({ app }: { app: CrewbitState }) {
             if (!file) return;
             try {
               const data = JSON.parse(await file.text());
-              if (data?.app !== "crewbit") throw new Error("That isn't a Crewbit backup file.");
+              if (data?.app !== "crewbit") throw new Error("That isn't a Thingkin backup file.");
               app.importData(data);
               setStatus("✓ Imported.");
             } catch (err) {
@@ -448,10 +448,10 @@ function BackupSection({ app }: { app: CrewbitState }) {
         <button
           className="btn danger push"
           onClick={() =>
-            confirm("Restore the built-in agents? Your own agents and all crews will be removed.") && app.resetPresets()
+            confirm("Restore the built-in Things? Your own Things and all Kins will be removed.") && app.resetPresets()
           }
         >
-          Reset agents &amp; crews
+          Reset Things &amp; Kins
         </button>
       </div>
       {status && <p className="note">{status}</p>}

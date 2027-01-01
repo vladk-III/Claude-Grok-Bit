@@ -27,7 +27,7 @@ const speechClass = (): RecognitionClass | undefined => {
 };
 const OK_KEY = "crewbit:voice-online";
 const PROBLEMS: Record<string, string> = {
-  "not-allowed": "Crewbit may not use the microphone. Allow it in your browser's site settings, then try again.",
+  "not-allowed": "Thingkin may not use the microphone. Allow it in your browser's site settings, then try again.",
   "service-not-allowed": "This browser doesn't allow speech recognition here. The microphone key on your keyboard works too.",
   "audio-capture": "No microphone was found.",
   network: "Speech recognition couldn't be reached. Are you online?",

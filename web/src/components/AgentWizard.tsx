@@ -357,7 +357,7 @@ export function AgentWizard({
 
   return (
     <Wizard
-      title="New agent"
+      title="New Thing"
       steps={AGENT_STEPS}
       step={step}
       setStep={setStep}
@@ -398,10 +398,10 @@ export function AgentCreated({
           Chat with {agent.name}
         </button>
         <button className="btn lg" onClick={onCrew}>
-          <Glyph icon="👥" /> Put {agent.name} in a crew
+          <Glyph icon="👥" /> Put {agent.name} in a Kin
         </button>
         <button className="link-btn" onClick={onDone}>
-          Back to agents
+          Back to Things
         </button>
       </div>
     </div>

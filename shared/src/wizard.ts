@@ -17,7 +17,7 @@ export interface WizardStep {
 
 export const AGENT_STEPS: WizardStep[] = [
   { id: "role", title: "Role", hint: "Start from a role, or from scratch." },
-  { id: "identity", title: "Name", hint: "Give your agent a name and a face." },
+  { id: "identity", title: "Name", hint: "Give your Thing a name and a face." },
   { id: "prompt", title: "Personality", hint: "Tell it who it is and how to answer." },
   { id: "brain", title: "Model", hint: "Pick the AI that powers it." },
   { id: "review", title: "Review", hint: "Check the details, then create it." },
@@ -52,7 +52,7 @@ export const AGENT_ROLES: (Pick<Agent, "name" | "emoji" | "color" | "tagline" | 
     name: "Scout",
     emoji: "🔭",
     color: "#0ea5e9",
-    tagline: "Looks things up for the whole crew",
+    tagline: "Looks things up for the whole Kin",
     systemPrompt:
       "You are the crew's scout. Your job is to find facts, not to give opinions. Report what your sources say as short bullet points, " +
       "cite each one like [1], include exact numbers, names and dates, and note when sources disagree or are missing. Leave analysis to the others.",
@@ -126,7 +126,7 @@ export function agentStepIssue(
       return null;
     case "prompt":
       return a.systemPrompt.trim().length < MIN_PROMPT_LENGTH
-        ? `Write at least a sentence (${MIN_PROMPT_LENGTH}+ characters) so the agent knows its job.`
+        ? `Write at least a sentence (${MIN_PROMPT_LENGTH}+ characters) so the Thing knows its job.`
         : null;
     case "brain": {
       const p = providers.find((x) => x.id === a.provider);
@@ -171,9 +171,9 @@ export function defaultModelFor(p: Provider | undefined, localModels: string[] =
 
 export const CREW_STEPS: WizardStep[] = [
   { id: "idea", title: "Idea", hint: "Start from a suggestion, or build your own." },
-  { id: "members", title: "Members", hint: "Pick the agents on this crew." },
+  { id: "members", title: "Members", hint: "Pick the Things on this Kin." },
   { id: "mode", title: "Teamwork", hint: "Choose how they take turns." },
-  { id: "name", title: "Name", hint: "Name your crew." },
+  { id: "name", title: "Name", hint: "Name your Kin." },
   { id: "review", title: "Review", hint: "Check the details, then start chatting." },
 ];
 
@@ -183,7 +183,7 @@ export const CREW_SUGGESTIONS: (Omit<Crew, "id"> & { id: string; icon: string; a
   { id: "planner", icon: "🗓️", name: "Personal planner", about: "Plans your day; can use your calendar and email", agentIds: ["sidekick"], mode: "relay", rounds: 1 },
   { id: "facts", icon: "🔎", name: "Fact-checkers", about: "One finds sources, one doubts them, one decides", agentIds: ["researcher", "skeptic"], mode: "relay", rounds: 1, synthesizerId: "judge" },
   { id: "research", icon: "🔗", name: "Research team", about: "A helper chain: asks, plans, looks things up, fills gaps, writes a detailed report", agentIds: ["bit", "researcher", "skeptic"], mode: "chain", rounds: 1, synthesizerId: "judge" },
-  { id: "director", icon: "🎯", name: "Project crew", about: "Give it a big job and a few hours: a director makes up helpers, and every result is checked", agentIds: ["bit", "researcher"], mode: "director", rounds: 1, synthesizerId: "skeptic", hours: 2 },
+  { id: "director", icon: "🎯", name: "Project Kin", about: "Give it a big job and a few hours: a director makes up helpers, and every result is checked", agentIds: ["bit", "researcher"], mode: "director", rounds: 1, synthesizerId: "skeptic", hours: 2 },
   { id: "debate", icon: "⚖️", name: "Debate room", about: "Argues both sides of a hard decision", agentIds: ["bit", "skeptic"], mode: "roundtable", rounds: 2, synthesizerId: "judge" },
   { id: "ideas", icon: "💡", name: "Brainstorm", about: "Three different takes at the same time", agentIds: ["creative", "bit", "coder"], mode: "parallel", rounds: 1 },
   { id: "news", icon: "📰", name: "News desk", about: "Looks things up; good for a daily report", agentIds: ["researcher"], mode: "relay", rounds: 1 },
@@ -217,9 +217,9 @@ export function crewKeysMissing(c: Pick<Crew, "agentIds" | "synthesizerId">, age
 }
 
 export const CREW_MODES: { id: CrewMode; label: string; icon: string; help: string; bestFor: string }[] = [
-  { id: "relay", label: "Relay", icon: "➡️", help: "Agents answer one after another; each sees what came before.", bestFor: "Build on each other: draft → critique → polish" },
+  { id: "relay", label: "Relay", icon: "➡️", help: "Things answer one after another; each sees what came before.", bestFor: "Build on each other: draft → critique → polish" },
   { id: "parallel", label: "Parallel", icon: "⚡", help: "Everyone answers at the same time, independently.", bestFor: "Quick second opinions, fastest replies" },
-  { id: "roundtable", label: "Roundtable", icon: "🔁", help: "Agents discuss in turn for several rounds.", bestFor: "Debates and hard decisions" },
+  { id: "roundtable", label: "Roundtable", icon: "🔁", help: "Things discuss in turn for several rounds.", bestFor: "Debates and hard decisions" },
   { id: "chain", label: "Helper chain", icon: "🔗", help: "Each does one step: clear up your request, look things up, find gaps, write the answer.", bestFor: "Research on a topic, also overnight" },
   { id: "director", label: "Director", icon: "🎯", help: "One plans the job and makes up helpers, who work one after another. Every result is checked before it counts.", bestFor: "Big jobs that may take hours, such as a trip plan, a comparison or a guide" },
 ];
@@ -245,7 +245,7 @@ export function crewStepIssue(step: string, c: Crew, agents: Agent[]): string | 
   const known = new Set(agents.map((a) => a.id));
   switch (step) {
     case "members":
-      return c.agentIds.filter((id) => known.has(id)).length === 0 ? "Pick at least one agent to continue." : null;
+      return c.agentIds.filter((id) => known.has(id)).length === 0 ? "Pick at least one Thing to continue." : null;
     case "mode":
       if (c.mode === "roundtable" && (c.rounds < 1 || c.rounds > 5)) return "Choose 1 to 5 rounds.";
       if (c.mode === "chain") return chainIssue(c, agents);
@@ -355,7 +355,7 @@ export function clusterStepIssue(step: string, p: ClusterProgress): string | nul
 
 /** On the website, on the computer that runs the model. */
 export const COMPUTER_STEPS: WizardStep[] = [
-  { id: "program", title: "Program", hint: "Open Crewbit Helper on this computer." },
+  { id: "program", title: "Program", hint: "Open Thingkin Helper on this computer." },
   { id: "phones", title: "Phones", hint: "Add the phones that help." },
   { id: "model", title: "Model", hint: "Pick a model for your devices." },
   { id: "try", title: "Try it", hint: "Load the model and see that it works." },
@@ -370,7 +370,7 @@ export interface ComputerProgress {
 }
 
 export function computerStepIssue(step: string, p: ComputerProgress): string | null {
-  if (!p.connected) return "Open Crewbit Helper on this computer to continue.";
+  if (!p.connected) return "Open Thingkin Helper on this computer to continue.";
   switch (step) {
     case "phones":
       return p.online === 0 ? "Add at least one phone to continue." : null;
