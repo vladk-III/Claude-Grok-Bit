@@ -13,11 +13,12 @@ const pal = (e: string, c: string) =>
   `<svg class="pal" viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round">${character(e, c).map((s) => `<path d="${s.d}" ${s.fill ? `fill="${s.fill}"` : ""} ${s.stroke ? `stroke="${s.stroke}" stroke-width="${s.width}"` : ""}/>`).join("")}</svg>`;
 
 const SHOTS = [
+  ["home", "Who can help?", "One tap sets everything up.", "#86c06a", "#17141a", "🔎", "#f97316"],
   ["work", "Hand over the chores", "Your Things work. You see what's done.", "#ffd23f", "#17141a", "🙂", "#ff8462"],
   ["chat", "Plans that leave you evenings", "Ask in your own words.", "#1f4fd1", "#ffffff", "✍️", "#38bdf8"],
   ["team", "Meet your Things", "Each has a job. Together they’re a Kin.", "#ff8462", "#17141a", "🎓", "#8b5cf6"],
   ["local", "The AI runs on your phone", "No account. No tracking. Works offline.", "#17141a", "#ffffff", "🤖", "#ffd23f"],
-  ["today", "One calm list for today", "Tasks, plans and reminders together.", "#86c06a", "#17141a", "🗓️", "#eab308"],
+  ["today", "One calm list for today", "Tasks, plans and reminders together.", "#38bdf8", "#17141a", "🗓️", "#eab308"],
 ] as const;
 
 mkdirSync(`${here}out`, { recursive: true });
