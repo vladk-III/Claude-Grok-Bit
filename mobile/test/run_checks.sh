@@ -4,7 +4,7 @@ apk=$1
 shift
 here=$(dirname "$0")
 failed=
-for name in ${@:-keyboard app talk tasks today screen capture widget sync messages}; do
+for name in ${@:-keyboard app talk tasks today screen capture skills widget sync messages}; do
   python3 "$here/${name}_check.py" "$apk" || failed="$failed $name"
 done
 [ -z "$failed" ] || { echo "FAILED:$failed"; exit 1; }

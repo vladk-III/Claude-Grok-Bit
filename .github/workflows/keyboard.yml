@@ -46,6 +46,10 @@ on:
       - "mobile/test/messages_check.py"
       - "mobile/test/sync_device.mts"
       - "mobile/test/phone.py"
+      - "mobile/test/skills_check.py"
+      - "mobile/src/screens/SkillsScreen.tsx"
+      - "shared/src/skills.ts"
+      - "shared/src/websearch.ts"
       - ".github/workflows/keyboard.yml"
   workflow_dispatch:
     inputs:
