@@ -54,3 +54,14 @@ test("own search falls back to Tavily only when allowed, and steps in when Tavil
   searchLimit.set(null);
   assert.deepEqual(parseResearchConfig('{"search":"own","sites":["bbc.com","10.0.0.1"]}'), { search: "own", sites: ["https://bbc.com/"] });
 });
+
+test("every request says an app is asking, but names nobody", async () => {
+  const seen: Record<string, string>[] = [];
+  const fetchImpl = (async (_u: string, init?: RequestInit) => {
+    seen.push(init?.headers as Record<string, string>);
+    return new Response("{}");
+  }) as unknown as Parameters<typeof ownSearch>[0];
+  await ownSearch(fetchImpl, { native: true }, "latest electric cars", 5);
+  assert.ok(seen.length >= 2);
+  for (const h of seen) assert.match(h["User-Agent"], /^AssistantApp\/[\d.]+$/);
+});

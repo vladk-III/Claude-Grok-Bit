@@ -5,7 +5,7 @@
 // Every service here was picked because it answers browser requests (CORS):
 // Tavily, Serper, OpenAlex and Wikipedia. Brave doesn't, so it's offered only
 // where there's no browser in the way (the phone app and the server).
-import { hostOf, isLocalHost } from "./net";
+import { wikiHeaders, hostOf, isLocalHost } from "./net";
 import type { ConnectorId, ToolContext, ToolHost } from "./connectors";
 import type { FetchLike } from "./engine/adapter";
 import { ownSearch, siteAddress, type Hit } from "./websearch";
@@ -120,7 +120,7 @@ export const RESEARCH_TOOL_NAMES = [
 ] as const;
 
 const PAGE = 20_000;
-const UA = "Thingkin/1.0 (https://github.com/vladk-III/Claude-Grok-Bit)";
+const UA = "AssistantApp/1.0";
 
 export type ResearchRunner = (name: string, input: unknown, context?: ToolContext) => Promise<string>;
 
@@ -695,7 +695,7 @@ async function wiki<T>(deps: ResearchDeps, lang: string, params: Record<string, 
     .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
     .join("&");
   const res = await deps.fetch(`https://${lang}.wikipedia.org/w/api.php?${q}`, {
-    headers: { "Api-User-Agent": UA },
+    headers: wikiHeaders(),
   });
   if (!res.ok) throw new Error(`Wikipedia error ${res.status}`);
   return (await res.json()) as T;

@@ -25,3 +25,9 @@ export function keyInTheOpen(url: string): string | null {
     ? `Your key wasn't sent: ${hostOf(url.trim())} is on the internet and its address starts with http://, so others could read the key on the way. Change the address to https://.`
     : null;
 }
+
+const APP = "AssistantApp/1.0";
+/** Says that an app is asking, without naming anybody: Wikimedia refuses requests that don't. Browsers don't let a page say it in the usual header. */
+export const appHeaders = (): Record<string, string> => (typeof document === "undefined" ? { "User-Agent": APP, "Api-User-Agent": APP } : {});
+/** The same for Wikimedia, which has a header of its own for browsers. */
+export const wikiHeaders = (): Record<string, string> => ({ "Api-User-Agent": APP, ...appHeaders() });

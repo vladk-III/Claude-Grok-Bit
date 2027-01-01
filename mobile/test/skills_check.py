@@ -83,5 +83,6 @@ print("OWN SEARCH:", found, flush=True)
 screenshot("search")
 # A service can be down for a while; most of them being silent is the app's fault.
 if len(silent) > 2 or not found:
+    print("  on screen:", " | ".join(texts())[-900:])
     fail(f"no answer from: {', '.join(silent) or 'the own search'}")
 print("PASS", "silent: " + ", ".join(silent) if silent else "")

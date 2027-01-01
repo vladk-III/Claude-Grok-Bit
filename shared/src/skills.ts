@@ -9,7 +9,7 @@ import { z } from "zod";
 import { CONNECTORS, isStepwise, type ConnectorId, type Platform, type ToolSpec } from "./connectors";
 import type { FetchLike } from "./engine/adapter";
 import { currentQuestion, searchIntent, type ChatLine } from "./engine/intent";
-import { hostOf, isLocalHost } from "./net";
+import { appHeaders, hostOf, isLocalHost } from "./net";
 import type { Agent, Provider } from "./types";
 
 // ---- kinds of Things ----------------------------------------------------------------
@@ -332,7 +332,7 @@ export async function askService(fetchImpl: FetchLike, r: Recipe, given: Record<
     });
     try {
       const got = async () => {
-        const res = await fetchImpl(url, { headers: { Accept: "application/json" }, signal: controller.signal }).catch(() => {
+        const res = await fetchImpl(url, { headers: { Accept: "application/json", ...appHeaders() }, signal: controller.signal }).catch(() => {
           throw new Error(`${host} couldn't be reached. Some services only answer the phone app, not a browser.`);
         });
         const landed = (res as { url?: string }).url;

@@ -6,7 +6,7 @@
 //   one, their own SearXNG. Nobody sees all of what is asked, and no key is needed.
 // It never reads Google's or Bing's result pages: their rules forbid it.
 import type { FetchLike } from "./engine/adapter";
-import { hostOf, isLocalHost } from "./net";
+import { appHeaders, wikiHeaders, hostOf, isLocalHost } from "./net";
 
 export interface Hit {
   title: string;
@@ -79,7 +79,7 @@ const day = (v: string | number | undefined) => {
 const query = (params: Record<string, string | number>) => Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
 
 async function json<T>(fetchImpl: FetchLike, url: string, headers?: Record<string, string>): Promise<T> {
-  const res = await fetchImpl(url, { headers: { Accept: "application/json", ...headers } });
+  const res = await fetchImpl(url, { headers: { Accept: "application/json", ...appHeaders(), ...headers } });
   if (!res.ok) throw new Error(`${hostOf(url)} answered ${res.status}`);
   return JSON.parse(await res.text()) as T;
 }
@@ -88,7 +88,7 @@ async function wikipedia(fetchImpl: FetchLike, words: string[]): Promise<Found[]
   const data = await json<{ query?: { pages?: { title: string; index: number; extract?: string }[] } }>(
     fetchImpl,
     `https://en.wikipedia.org/w/api.php?${query({ action: "query", generator: "search", gsrsearch: words.join(" "), gsrlimit: 5, prop: "extracts", exintro: 1, explaintext: 1, exchars: 500, exlimit: "max", format: "json", formatversion: 2, origin: "*" })}`,
-    { "Api-User-Agent": "Thingkin/1.0 (https://github.com/vladk-III/Claude-Grok-Bit)" },
+    wikiHeaders(),
   );
   return (data.query?.pages ?? [])
     .sort((a, b) => a.index - b.index)
@@ -235,8 +235,14 @@ export async function ownSearch(fetchImpl: FetchLike, how: OwnSearch, text: stri
   const late = new Promise<never>((_, no) => setTimeout(() => no(new Error("too slow")), 11_000));
   late.catch(() => {});
   const all = await Promise.allSettled(asks.map((a) => Promise.race([a, late])));
-  const found = all.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-  if (all.every((r) => r.status === "rejected")) throw new Error("None of the search sources answered. Check the internet connection.");
+  let found = all.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  if (all.every((r) => r.status === "rejected")) {
+    // The news can still know something when the encyclopedia doesn't answer.
+    const more = fresh ? null : await Promise.race([news(fetchImpl, words, 90), new Promise<null>((r) => setTimeout(() => r(null), 11_000))]).catch(() => null);
+    const why = [...new Set(all.map((r) => (r.status === "rejected" ? String((r.reason as Error)?.message ?? r.reason) : "")))].join("; ").slice(0, 200);
+    if (!more) throw new Error(`None of the search sources answered (${why}). Check the internet connection.`);
+    found = more;
+  }
   const oldest = recentDays ? Date.now() - (recentDays + 1) * 86_400_000 : 0;
   const ranked = found
     .map((h, i) => ({ h, ...match(words, h), i }))
