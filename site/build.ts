@@ -55,7 +55,7 @@ for (const page of PAGES) {
 <head>
 <meta charset="utf-8">
 <title>${page.title}</title>
-<meta name="claude:search" content="${page.about} Part of the website for Crewbit, an app with a crew of little AI helpers. Bright yellow with black type and drawn animal characters.">
+<meta name="claude:search" content="${page.about} Part of the website for Crewbit, an app with a crew of little AI helpers. Bright yellow with black type and little drawn tools as characters.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${page.about}">
 <meta property="og:title" content="${page.title}">

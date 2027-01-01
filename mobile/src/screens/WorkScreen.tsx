@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Text, TextInput } from "../text";
-import { ago, bestFirst, contactOf, lineOf, describeDays, clockTime, nextDue, STARTERS, type Contact, type Job } from "@crewbit/shared";
+import { ago, bestFirst, contactOf, lineOf, moodOf, describeDays, clockTime, nextDue, STARTERS, type Contact, type Job } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../nav";
 import { Button, Card, Icon, IconButton, Press, Title, useTheme } from "../ui";
@@ -62,7 +62,7 @@ export function WorkScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
               return (
                 <Press key={x.key} label={`${x.name}: ${line.text}`} onPress={() => nav.go("team", { kind: "member", key: x.key })} style={{ width: 66, alignItems: "center", gap: 6 }}>
                   <View>
-                    <Face who={x} size={46} />
+                    <Face who={x} size={46} mood={line.state === "needs" || line.state === "working" ? moodOf(line.state) : undefined} />
                     {(line.state === "needs" || line.state === "working") && <View style={{ position: "absolute", right: -2, bottom: -2, width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: t.bg, backgroundColor: stateColor(t, line.state) }} />}
                   </View>
                   <Text numberOfLines={1} style={{ color: t.muted, fontSize: 12 }}>{x.name}</Text>
@@ -197,7 +197,7 @@ function JobCard({ job, app, onOpen }: { job: Job; app: CrewbitState; onOpen: (i
   return (
     <Card onPress={() => onOpen(chat.id)} label={`Open ${chat.title}`} mark={color}>
       <View style={{ flexDirection: "row", gap: 12 }}>
-        {who ? <Face who={who} size={36} /> : null}
+        {who ? <Face who={who} size={36} mood={moodOf(state)} /> : null}
         <View style={{ flex: 1, gap: 3 }}>
           <Text numberOfLines={2} style={{ color: t.text, fontSize: 16, fontWeight: "600", lineHeight: 21 }}>{chat.title}</Text>
           <Text numberOfLines={state === "needs" ? 4 : 2} style={{ color: state === "needs" ? t.warn : state === "working" ? t.accent : t.muted, fontSize: 14, lineHeight: 19 }}>{job.line}</Text>

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View, useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import { FACE, Text, TextInput } from "./text";
 import Svg, { Path } from "react-native-svg";
-import { AGENT_EMOJIS, character, glyphName, glyphPath, ICONS, lookOf, soft, splitGlyph, type Colors, type IconName, type Look } from "@crewbit/shared";
+import { AGENT_EMOJIS, character, glyphName, glyphPath, ICONS, lookOf, soft, splitGlyph, type Colors, type IconName, type Look, type Mood } from "@crewbit/shared";
 import { onLook, useLook } from "./look";
 
 export interface Theme extends Colors {
@@ -153,10 +153,10 @@ export function IconButton({ name, label, onPress, color, size }: { name: IconNa
 }
 
 /** An agent as a little character. */
-export function Character({ emoji, color, size }: { emoji: string; color: string; size: number }) {
+export function Character({ emoji, color, size, mood }: { emoji: string; color: string; size: number; mood?: Mood }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 48 48" fill="none">
-      {character(emoji, color).map((s, i) => (
+      {character(emoji, color, mood).map((s, i) => (
         <Path key={i} d={s.d} fill={s.fill ?? "none"} stroke={s.stroke} strokeWidth={s.width} strokeLinecap="round" strokeLinejoin="round" />
       ))}
     </Svg>
@@ -164,11 +164,11 @@ export function Character({ emoji, color, size }: { emoji: string; color: string
 }
 
 /** The agent's icon, or its character, on a soft tint of its colour. */
-export function Avatar({ emoji, color, size = 36 }: { emoji: string; color: string; size?: number }) {
+export function Avatar({ emoji, color, size = 36, mood }: { emoji: string; color: string; size?: number; mood?: Mood }) {
   const t = useTheme();
   return (
     <View style={{ width: size, height: size, overflow: "hidden", borderRadius: size * t.look.avatar, backgroundColor: /^#[0-9a-f]{6}$/i.test(color) ? `${color}38` : color, alignItems: "center", justifyContent: t.look.characters ? "flex-end" : "center" }}>
-      {t.look.characters ? <Character emoji={emoji} color={color} size={size * 0.94} /> : <Glyph icon={emoji} color={t.text} size={size * 0.55} />}
+      {t.look.characters ? <Character emoji={emoji} color={color} size={size * 0.94} mood={mood} /> : <Glyph icon={emoji} color={t.text} size={size * 0.55} />}
     </View>
   );
 }

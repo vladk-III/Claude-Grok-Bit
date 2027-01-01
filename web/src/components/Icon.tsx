@@ -1,5 +1,5 @@
 import { useLook } from "../look";
-import { AGENT_EMOJIS, character, glyphName, glyphPath, ICONS, splitGlyph, type IconName } from "@crewbit/shared";
+import { AGENT_EMOJIS, character, glyphName, glyphPath, ICONS, splitGlyph, type IconName, type Mood } from "@crewbit/shared";
 
 export function Icon({ name, size = 20, fill }: { name: IconName; size?: number; fill?: boolean }) {
   return (
@@ -20,19 +20,19 @@ export function Glyph({ icon }: { icon: string }) {
   );
 }
 
-export function Character({ emoji, color }: { emoji: string; color: string }) {
+export function Character({ emoji, color, mood }: { emoji: string; color: string; mood?: Mood }) {
   return (
-    <svg className="character" viewBox="0 0 48 48" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      {character(emoji, color).map((s, i) => (
-        <path key={i} className={s.eye ? "eye" : undefined} d={s.d} fill={s.fill} stroke={s.stroke} strokeWidth={s.width} />
+    <svg className={`character ${mood ?? ""}`} viewBox="0 0 48 48" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {character(emoji, color, mood).map((s, i) => (
+        <path key={i} className={s.eye ? "eye" : s.light ? "light" : undefined} d={s.d} fill={s.fill} stroke={s.stroke} strokeWidth={s.width} />
       ))}
     </svg>
   );
 }
 
 /** An agent's little character, in looks that have them; its line icon in the others. */
-export function AgentIcon({ emoji, color }: { emoji: string; color: string }) {
-  return useLook().characters ? <Character emoji={emoji} color={color} /> : <Glyph icon={emoji} />;
+export function AgentIcon({ emoji, color, mood }: { emoji: string; color: string; mood?: Mood }) {
+  return useLook().characters ? <Character emoji={emoji} color={color} mood={mood} /> : <Glyph icon={emoji} />;
 }
 
 /** A label like "📁 Files", with its emoji drawn as a line icon. */

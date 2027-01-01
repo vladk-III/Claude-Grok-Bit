@@ -60,7 +60,7 @@ export function MessageBubble({
   return (
     <div className="msg agent">
       <div className="avatar" style={tint(color)}>
-        <AgentIcon emoji={agent?.emoji ?? "🤖"} color={color} />
+        <AgentIcon emoji={agent?.emoji ?? "🤖"} color={color} mood={streaming && !message.text && !message.error ? "think" : undefined} />
       </div>
       <div className="msg-body">
         <div className="msg-name">

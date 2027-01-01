@@ -5,7 +5,7 @@ export function house(pal: Pal): string {
   const at = (x: number, y: number, size: number, emoji: string, color: string) =>
     pal(emoji, color).replace("<svg ", `<svg x="${x}" y="${y}" width="${size}" height="${size}" `);
   const room = (x: number, y: number, w: number, h: number, wall: string) => `<path d="M${x} ${y}h${w}v${h}h${-w}Z" fill="${wall}"/><path d="M${x} ${y + h - 12}h${w}v12h${-w}Z" class="floor"/>`;
-  return `<svg class="house" viewBox="0 0 1200 560" role="img" aria-label="A house in cross-section. In its rooms small animal characters plan a week, cook, read and check the bills. Outside, someone rides a bike over the hills.">
+  return `<svg class="house" viewBox="0 0 1200 560" role="img" aria-label="A house in cross-section. In its rooms little tools with faces, arms and legs plan a week, cook, read and check the bills. Outside, someone rides a bike over the hills.">
 <path class="hill3" d="M560 430Q720 260 900 320T1200 300V560H560Z"/>
 <path class="hill2" d="M480 470Q700 330 900 420T1200 360V560H480Z"/>
 <circle class="sun" cx="1010" cy="120" r="54"/>

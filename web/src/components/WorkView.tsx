@@ -1,6 +1,6 @@
 // What needs the user, what agents are working on and what is done, with a box to hand out more.
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { ago, bestFirst, contactOf, STARTERS, type Job } from "@crewbit/shared";
+import { ago, bestFirst, contactOf, moodOf, STARTERS, type Job } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../shells/common";
 import { Icon } from "./Icon";
@@ -183,12 +183,12 @@ function JobCard({ job, app, onOpen, phone }: { phone?: boolean; job: Job; app: 
   return (
     <article className={`job ${state}`} style={{ "--mark": stateColor(state, fresh) } as CSSProperties}>
       <div className="job-top">
-        {who && phone && <Face who={who} size={36} />}
+        {who && phone && <Face who={who} size={36} mood={moodOf(state)} />}
         <button className="job-main" onClick={() => onOpen(chat.id)}>
           <strong>{chat.title}</strong>
           <span className="job-line">{job.line}</span>
           <span className="job-meta muted small">
-            {who && !phone && <Face who={who} size={22} />}
+            {who && !phone && <Face who={who} size={22} mood={moodOf(state)} />}
             <span>
             {fresh && <b className="ok">New · </b>}
             {who ? `${who.name} · ` : ""}

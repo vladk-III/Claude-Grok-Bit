@@ -31,7 +31,7 @@ export { chainIssue, chainSteps } from "./engine/chain";
 export { DEFAULT_HOURS, LONGEST_MISSION, missionNote, missionSteps } from "./engine/mission";
 export { isPerson } from "./engine/personal";
 export * from "./glyphs";
-export { character, type Shape } from "./characters";
+export { character, moodOf, type Mood, type Shape } from "./characters";
 export * from "./icons";
 export * from "./looks";
 export * from "./team";

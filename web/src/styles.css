@@ -28,9 +28,11 @@ h1, h2, h3, .title { font-family: var(--head-font); font-weight: var(--head-weig
 .avatar:has(.character) { overflow: hidden; }
 .look-sample .character { width: 30px; height: 30px; }
 @media (prefers-reduced-motion: no-preference) {
-  .character .eye { transform-box: fill-box; transform-origin: center; animation: blink 6s infinite; }
+  .character .eye { transform-box: fill-box; transform-origin: center; animation: eye-blink 6s infinite; }
+  .character.think .light { animation: glow 1.4s ease-in-out infinite; }
 }
-@keyframes blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(0.1); } }
+@keyframes eye-blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(0.1); } }
+@keyframes glow { 50% { opacity: 0.35; } }
 .pick-icon .glyph, .app-icon .glyph { display: block; width: 1em; height: 1em; }
 .uses { display: flex; gap: 8px; margin-top: 6px; font-size: 0.9rem; }
 .who-does { margin-right: 6px; white-space: nowrap; }

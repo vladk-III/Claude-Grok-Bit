@@ -1,27 +1,27 @@
 // Parts the work board, the team and the chats share: who someone is, how they do, and choosing one.
 import { useEffect, useRef } from "react";
-import { crewStanding, standing, standingText, type Agent, type Contact, type JobState, type Standing } from "@crewbit/shared";
+import { crewStanding, standing, standingText, type Agent, type Contact, type JobState, type Mood, type Standing } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentIcon, Icon, tint } from "./Icon";
 
 export const stateColor = (s: JobState, fresh = false) => (s === "needs" ? "var(--warn)" : s === "working" ? "var(--accent)" : s === "done" && fresh ? "var(--ok)" : "var(--border)");
 
-export function AgentFace({ agent, size = 40 }: { agent: Agent; size?: number }) {
+export function AgentFace({ agent, size = 40, mood }: { agent: Agent; size?: number; mood?: Mood }) {
   return (
     <span className="avatar" style={{ ...tint(agent.color), width: size, height: size, fontSize: size * 0.5 }}>
-      <AgentIcon emoji={agent.emoji} color={agent.color} />
+      <AgentIcon emoji={agent.emoji} color={agent.color} mood={mood} />
     </span>
   );
 }
 /** An agent's icon; for a crew, two of them, one behind the other. */
-export function Face({ who, size = 40 }: { who: Contact; size?: number }) {
+export function Face({ who, size = 40, mood }: { who: Contact; size?: number; mood?: Mood }) {
   const [a, b] = who.members;
   if (!a) return <span className="avatar" style={{ width: size, height: size, background: "var(--panel-2)" }} />;
-  if (!who.crew || !b) return <AgentFace agent={a} size={size} />;
+  if (!who.crew || !b) return <AgentFace agent={a} size={size} mood={mood} />;
   return (
     <span className="face-pair" style={{ width: size, height: size }}>
-      <AgentFace agent={b} size={size * 0.72} />
-      <AgentFace agent={a} size={size * 0.72} />
+      <AgentFace agent={b} size={size * 0.72} mood={mood} />
+      <AgentFace agent={a} size={size * 0.72} mood={mood} />
     </span>
   );
 }

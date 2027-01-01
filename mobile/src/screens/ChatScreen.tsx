@@ -506,7 +506,7 @@ function Bubble({
   const color = agent?.color ?? "#64748b";
   return (
     <Appear style={{ flexDirection: "row", gap: 12 }}>
-      <Avatar emoji={agent?.emoji ?? "🤖"} color={color} size={30} />
+      <Avatar emoji={agent?.emoji ?? "🤖"} color={color} size={30} mood={streaming && !message.text && !message.error ? "think" : undefined} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={{ color: t.text, fontWeight: "600", lineHeight: 28 }}>
           {message.agentName ?? agent?.name ?? "Agent"}

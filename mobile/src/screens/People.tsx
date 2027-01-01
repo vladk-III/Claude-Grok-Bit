@@ -2,26 +2,26 @@
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../text";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { crewStanding, standing, standingText, type Contact, type JobState, type Standing } from "@crewbit/shared";
+import { crewStanding, standing, standingText, type Contact, type JobState, type Mood, type Standing } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { Avatar, Icon, Press, Title, useTheme, type Theme } from "../ui";
 
 export const stateColor = (t: Theme, s: JobState, fresh = false) => (s === "needs" ? t.warn : s === "working" ? t.accent : s === "done" && fresh ? t.ok : t.border);
 
 /** An agent's icon; for a crew, two of them, one behind the other. */
-export function Face({ who, size = 40 }: { who: Contact; size?: number }) {
+export function Face({ who, size = 40, mood }: { who: Contact; size?: number; mood?: Mood }) {
   const t = useTheme();
   const [a, b] = who.members;
   if (!a) return <View style={{ width: size, height: size, borderRadius: size * t.look.avatar, backgroundColor: t.panel2 }} />;
-  if (!who.crew || !b) return <Avatar emoji={a.emoji} color={a.color} size={size} />;
+  if (!who.crew || !b) return <Avatar emoji={a.emoji} color={a.color} size={size} mood={mood} />;
   const s = size * 0.72;
   return (
     <View style={{ width: size, height: size }}>
       <View style={{ position: "absolute", right: 0, top: 0 }}>
-        <Avatar emoji={b.emoji} color={b.color} size={s} />
+        <Avatar emoji={b.emoji} color={b.color} size={s} mood={mood} />
       </View>
       <View style={{ position: "absolute", left: 0, bottom: 0, borderRadius: s * t.look.avatar, backgroundColor: t.bg }}>
-        <Avatar emoji={a.emoji} color={a.color} size={s} />
+        <Avatar emoji={a.emoji} color={a.color} size={s} mood={mood} />
       </View>
     </View>
   );
