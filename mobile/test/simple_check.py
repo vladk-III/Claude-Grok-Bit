@@ -23,26 +23,17 @@ button = wait_for("the one button", lambda: find(text="Set it up"), 60)
 time.sleep(4)
 screenshot("start")
 tap(find(text="Set it up"))
-wait_for("the download", lambda: find(text="Your Things are moving in"), 30)
-
-
-def got():
-    found = re.search(r'(?:text|content-desc)="(\d+)%', shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml"))
-    return int(found.group(1)) if found else 0
-
-
-before = wait_for("a part of it", lambda: got() >= 5 and got(), 300)
-screenshot("getting")
-online(False)
-if wait_for("it says so without internet, or was done", lambda: find(text="The internet is gone") or find(text="All set!"), 120) and not find(text="All set!"):
-    screenshot("lost")
-    size = lambda: int(shell(f"du -k /data/data/{PKG}/files/models").split()[0])
-    kept = size()
-    print(f"kept {kept // 1024} MB at {before}% or more")
-    assert kept > 10000, "what had arrived is gone"
-    online(True)
-    wait_for("it goes on by itself", lambda: find(text="Your Things are moving in") or find(text="All set!"), 90)
-    assert size() >= kept, "it started over"
+# Watched on the phone itself: a fast connection is done before the screen can be read.
+MODELS = f"/data/data/{PKG}/files/models"
+print(shell(f"for i in $(seq 600); do s=$(du -k {MODELS} 2>/dev/null | cut -f1); [ ${{s:-0}} -gt 40000 ] && break; sleep 0.1; done; svc wifi disable; svc data disable; echo cut off at $s KB"))
+wait_for("it says so without internet", lambda: find(text="The internet is gone"), 120)
+screenshot("lost")
+size = lambda: int(shell(f"du -k {MODELS}").split()[0])
+kept = size()
+print(f"kept {kept // 1024} MB")
+assert kept > 40000, "what had arrived is gone"
+online(True)
+wait_for("it goes on by itself", lambda: size() > kept, 120)
 online(True)
 wait_for("all set", lambda: find(text="All set!"), 900)
 screenshot("done")

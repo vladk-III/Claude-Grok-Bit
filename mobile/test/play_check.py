@@ -57,7 +57,7 @@ save({
             agent("tutor", "Tutor", "🎓", "#8b5cf6", "Explains it until it clicks"),
         ],
         "crews": [{"id": c, "name": n, "agentIds": [c], "mode": "relay", "rounds": 1, "solo": True} for c, n in (("side", "Sidekick"), ("res", "Researcher"), ("chef", "Chef"), ("home", "Homebody"))],
-        "seenPresets": ["bit", "researcher", "skeptic", "coder", "creative", "sidekick", "judge"], "providers": [], "github": {"enabled": False, "repo": "", "token": "only-a-test", "folder": ""}, "activeId": None, "runMode": "direct", "routines": [],
+        "seenPresets": ["bit", "researcher", "skeptic", "coder", "creative", "sidekick", "judge"], "providers": [{"id": "local", "name": "On this device", "kind": "local", "baseUrl": "", "apiKey": ""}], "github": {"enabled": False, "repo": "", "token": "only-a-test", "folder": ""}, "activeId": None, "runMode": "direct", "routines": [],
         "conversations": [
             chat("a", "Plan my week around what's due", "side", 4, {"role": "user", "text": "Plan my week around what's due"}, says("side", "Sidekick", PLAN)),
             chat("b", "Dinners for four days, no shopping", "chef", 40, {"role": "user", "text": "Dinners for four days, no shopping"}, says("chef", "Chef", "Is anyone coming over this week, or is it just the two of you?", asks=True)),
