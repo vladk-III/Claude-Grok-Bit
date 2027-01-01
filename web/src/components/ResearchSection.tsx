@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { SEARCH_SERVICES, X_COMPARE, X_DEFAULTS, X_PER_DAY, X_STEPS, xCost, type ResearchConfig, type SearchService } from "@crewbit/shared";
+import { ownSearch, SEARCH_SERVICES, siteAddress, X_COMPARE, X_DEFAULTS, X_PER_DAY, X_STEPS, xCost, type ResearchConfig, type SearchService } from "@crewbit/shared";
 import { loadResearchConfig, saveResearchConfig } from "../connectors/research";
 import { Glyph } from "./Icon";
 
-const KEY_FIELD: Record<SearchService, keyof ResearchConfig> = {
+const KEY_FIELD: Record<Exclude<SearchService, "own">, keyof ResearchConfig> = {
   tavily: "tavilyKey",
   serper: "serperKey",
   brave: "braveKey",
 };
-const KEY_LINK: Record<SearchService, string> = {
+const KEY_LINK: Record<Exclude<SearchService, "own">, string> = {
   tavily: "https://app.tavily.com",
   serper: "https://serper.dev",
   brave: "https://api-dashboard.search.brave.com",
@@ -24,7 +24,7 @@ export function ResearchSection() {
     setSaved(true);
   };
   const service = SEARCH_SERVICES.find((s) => s.id === cfg.search)!;
-  const keyField = KEY_FIELD[cfg.search];
+  const keyed = cfg.search === "own" ? null : cfg.search;
 
   return (
     <section className="section" id="research">
@@ -46,23 +46,28 @@ export function ResearchSection() {
         </select>
       </label>
       <p className="muted small">{service.note}</p>
+      {!keyed && <OwnSearchSettings cfg={cfg} update={update} />}
+      {keyed && (
+        <>
       <label className="field">
         {service.name} API key{service.needsKey ? "" : " (optional)"}
         <input
           type="password"
           autoComplete="off"
           placeholder={service.needsKey ? "Required" : "Leave empty to use the free shared allowance"}
-          value={(cfg[keyField] as string | undefined) ?? ""}
-          onChange={(e) => update({ [keyField]: e.target.value.trim() || undefined })}
+          value={(cfg[KEY_FIELD[keyed]] as string | undefined) ?? ""}
+          onChange={(e) => update({ [KEY_FIELD[keyed]]: e.target.value.trim() || undefined })}
         />
       </label>
       <p className="muted small">
         Get one at{" "}
-        <a href={KEY_LINK[cfg.search]} target="_blank" rel="noreferrer">
-          {KEY_LINK[cfg.search].replace("https://", "")}
+        <a href={KEY_LINK[keyed]} target="_blank" rel="noreferrer">
+          {KEY_LINK[keyed].replace("https://", "")}
         </a>
         . Reading a page from the web app goes through Tavily too (browsers can't open other sites directly).
       </p>
+        </>
+      )}
       <label className="field">
         OpenAlex key for paper search (optional)
         <input
@@ -152,5 +157,62 @@ export function ResearchSection() {
         data into a search.
       </p>
     </section>
+  );
+}
+
+/** Thingkin Search: the user's own sites and search computer, and a way to try it. */
+function OwnSearchSettings({ cfg, update }: { cfg: ResearchConfig; update: (patch: Partial<ResearchConfig>) => void }) {
+  const [searx, setSearx] = useState(cfg.searx ?? "");
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<string[] | null>(null);
+  const [error, setError] = useState("");
+  const address = searx.trim() ? siteAddress(searx) ?? (/^https?:\/\/[^\s/]+/.test(searx.trim()) ? searx.trim() : null) : undefined;
+  return (
+    <>
+      <label className="check">
+        <input type="checkbox" checked={!!cfg.ownOnly} onChange={(e) => update({ ownOnly: e.target.checked || undefined })} />
+        <span>
+          Never use a search company <span className="muted small">Otherwise Tavily helps out when nothing is found.</span>
+        </span>
+      </label>
+      <label className="field">
+        Your own SearXNG server (optional)
+        <input
+          value={searx}
+          inputMode="url"
+          spellCheck={false}
+          placeholder="http://192.168.1.20:8888"
+          onChange={(e) => setSearx(e.target.value)}
+          onBlur={() => address !== null && update({ searx: address })}
+        />
+      </label>
+      {address === null && <p className="note danger">Start the address with http:// or https://</p>}
+      <p className="muted small">
+        SearXNG is a free program for a computer at home that asks Google, Bing and others for you.{" "}
+        <a href="https://docs.searxng.org/admin/installation.html" target="_blank" rel="noreferrer">
+          How to install it
+        </a>
+        . Browsers often block it and can't read news sites for you, so that part works best in the phone app.
+      </p>
+      <form
+        className="inline"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError("");
+          setFound(null);
+          ownSearch(((url, init) => fetch(url, init)) as Parameters<typeof ownSearch>[0], { sites: cfg.sites, searx: cfg.searx, native: false }, query, 5).then(
+            (hits) => setFound(hits.map((h) => h.title)),
+            (err) => setError(err instanceof Error ? err.message : String(err)),
+          );
+        }}
+      >
+        <input aria-label="Try a search" value={query} placeholder="Try a search" onChange={(e) => setQuery(e.target.value)} />
+        <button className="btn" disabled={!query.trim()}>
+          Try
+        </button>
+      </form>
+      {error && <p className="note danger">{error}</p>}
+      {found && <p className="note">{found.length ? found.join(" · ") : "Nothing found."}</p>}
+    </>
   );
 }

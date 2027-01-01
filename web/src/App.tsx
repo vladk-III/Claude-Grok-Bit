@@ -2,6 +2,7 @@ import { pictures } from "./pictures";
 import { useEffect, useMemo } from "react";
 import { useCrewbit } from "@crewbit/shared/react";
 import { ConnectorsProvider, useConnectors } from "./connectors/context";
+import { skills } from "./connectors/host";
 import { createLocalRuntime } from "./local/runtime";
 import { DesktopShell } from "./shells/DesktopShell";
 import { MobileShell } from "./shells/MobileShell";
@@ -23,7 +24,7 @@ export default function App() {
 
 function Main() {
   const { host } = useConnectors();
-  const runOptions = useMemo(() => ({ tools: host, local: createLocalRuntime() }), [host]);
+  const runOptions = useMemo(() => ({ tools: host, local: createLocalRuntime(), skills }), [host]);
   const app = useCrewbit({ storage, fetch: browserFetch, defaultRunMode: "direct", runOptions, pictures, appStore, deviceSync: SYNC });
   const isPhone = useIsPhone();
   const look = useChosenLook();

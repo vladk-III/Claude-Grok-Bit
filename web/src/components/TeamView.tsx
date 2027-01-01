@@ -74,6 +74,9 @@ export function TeamView({ app, nav }: { app: CrewbitState; nav: Nav }) {
       <div className="page-head">
         <h1>Team</h1>
         <div className="team-new">
+          <button className="btn" onClick={() => nav.go("skills")}>
+            Skills
+          </button>
           <button className="btn" onClick={() => nav.go("agents", { kind: "new-agent" })}>
             New Thing
           </button>

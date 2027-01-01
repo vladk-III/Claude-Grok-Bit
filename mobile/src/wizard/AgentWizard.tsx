@@ -1,9 +1,8 @@
 // Guided "new agent" flow for the app: role → name → personality → model → review.
 import { useEffect, useState } from "react";
-import { Pressable, Switch, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Text } from "../text";
 import {
-  CONNECTORS,
   AGENT_COLORS,
   AGENT_ROLES,
   AGENT_STEPS,
@@ -16,15 +15,11 @@ import {
   newId,
   providerNeedsKey,
   type Agent,
-  SCOUT_HINT,
-  SCOUT_LABEL,
-  connectorsFor,
-  isStepwise,
-  webSearchHint,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedGguf } from "../local/gguf";
-import { Avatar, Button, Chip, Field, Input, Row, useTheme, IconPicker, IconText } from "../ui";
+import { Avatar, Button, Chip, Field, Input, Row, useTheme, IconPicker } from "../ui";
+import { SkillPicker } from "../screens/SkillPicker";
 import { CardGrid, PickCard, Wizard } from "./Wizard";
 
 export function AgentWizard({
@@ -234,50 +229,7 @@ export function AgentWizard({
               title={a.name}
               subtitle={`${a.tagline ? a.tagline + "\n" : ""}${provider?.name} · ${a.model}  (tap to edit)`}
             />
-            <View
-              style={{
-                gap: 4,
-                padding: 12,
-                borderRadius: t.r,
-                borderWidth: 1,
-                borderColor: t.border,
-                backgroundColor: t.panel,
-              }}
-            >
-              <Text style={{ color: t.text, fontWeight: "600", marginBottom: 4 }}>Tools</Text>
-              <ToolSwitch
-                label="🌐 Search the web and read pages"
-                hint={webSearchHint(provider)}
-                value={a.webSearch}
-                onChange={(v) => set("webSearch", v)}
-              />
-              {connectorsFor(provider)
-                .filter((c) => c.platforms.includes("android"))
-                .map((c) => {
-                  const on = a.connectors?.includes(c.id) ?? false;
-                  return (
-                    <ToolSwitch
-                      key={c.id}
-                      label={`${c.icon} ${c.toggleLabel ?? `Can read your ${c.name.toLowerCase()}`}`}
-                      value={on}
-                      onChange={(v) =>
-                        set(
-                          "connectors",
-                          v ? [...(a.connectors ?? []), c.id] : (a.connectors ?? []).filter((x) => x !== c.id),
-                        )
-                      }
-                    />
-                  );
-                })}
-              {(a.webSearch || a.connectors?.includes("research")) && (
-                <ToolSwitch label={SCOUT_LABEL} hint={SCOUT_HINT} value={!!a.scout} onChange={(v) => set("scout", v)} />
-              )}
-              {isStepwise(provider) && (
-                <Text style={{ color: t.muted, fontSize: 12 }}>
-                  The app looks things up for on-device models: your own data first, then the web.
-                </Text>
-              )}
-            </View>
+            <SkillPicker agent={a} provider={provider} onChange={setA} />
           </>
         );
     }
@@ -331,37 +283,6 @@ export function AgentCreated({
         <Button title={`Put ${agent.name} in a Kin`} onPress={onCrew} />
         <Button title="Back to Things" onPress={onDone} />
       </View>
-    </View>
-  );
-}
-
-function ToolSwitch({
-  label,
-  hint,
-  value,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  const t = useTheme();
-  return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 10,
-        paddingVertical: 4,
-      }}
-    >
-      <View style={{ flex: 1 }}>
-        <IconText style={{ color: t.text }}>{label}</IconText>
-        {hint && <Text style={{ color: t.muted, fontSize: 12 }}>{hint}</Text>}
-      </View>
-      <Switch value={value} onValueChange={onChange} />
     </View>
   );
 }

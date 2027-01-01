@@ -14,6 +14,7 @@ import {
   X_KEY,
   accountsHost,
   createAccounts,
+  createSkills,
   createResearchTools,
   formatLocal,
   isPerson,
@@ -220,6 +221,8 @@ async function messagesTool(input: { person?: string; query?: string; app?: stri
 export const accounts = createAccounts(storage);
 export { chatMessages, mailConnect };
 export const appFetch = ((url, init) => expoFetch(url, init)) as FetchLike;
+/** The skills on this phone: the starters and the user's own (shared/src/skills.ts). */
+export const skills = createSkills(storage, appFetch);
 
 /** Signs in through the phone's browser; the website's oauth.html sends the user back here. */
 export const oauthDevice: OAuthDevice = {
@@ -328,6 +331,7 @@ export async function readConnectorState(): Promise<NativeConnectorState> {
     granted("READ_SMS"),
     granted("READ_CONTACTS"),
     accounts.load(),
+    skills.load(),
   ]);
   return { fileCount: files.length, calendar, texts, contacts, chats: chatMessages?.isConnected() ?? false };
 }

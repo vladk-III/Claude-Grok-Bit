@@ -1,25 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../text";
 import {
   CLAUDE_MODELS,
-  SCOUT_HINT,
-  SCOUT_LABEL,
-  blankAgent,
-  connectorsFor,
-  isStepwise,
   listModels,
   newId,
   soloCrew,
-  webSearchHint,
   type Agent,
   type Effort,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedGguf, type GgufModel } from "../local/gguf";
 import type { Intent, Nav } from "../nav";
+import { SkillPicker } from "./SkillPicker";
 import { AgentCreated, AgentWizard } from "../wizard/AgentWizard";
-import { Avatar, Button, Chip, CreateCard, Field, Input, Row, useTheme, IconPicker, IconText, Title } from "../ui";
+import { Button, Chip, Field, Input, Row, useTheme, IconPicker } from "../ui";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 const COLORS = ["#f97316", "#3b82f6", "#a855f7", "#10b981", "#ec4899", "#eab308", "#ef4444", "#64748b"];
@@ -242,53 +237,7 @@ function AgentEditor({
           )}
         </Field>
       )}
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
-        <View style={{ flex: 1 }}>
-          <IconText style={{ color: t.text }}>🌐 Search the web and read pages</IconText>
-          <Text style={{ color: t.muted, fontSize: 12 }}>{webSearchHint(provider)}</Text>
-        </View>
-        <Switch value={a.webSearch} onValueChange={(v) => set("webSearch", v)} />
-      </View>
-      {(a.webSearch || a.connectors?.includes("research")) && (
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
-          <View style={{ flex: 1 }}>
-            <IconText style={{ color: t.text }}>{SCOUT_LABEL}</IconText>
-            <Text style={{ color: t.muted, fontSize: 12 }}>{SCOUT_HINT}</Text>
-          </View>
-          <Switch value={!!a.scout} onValueChange={(v) => set("scout", v)} />
-        </View>
-      )}
-      <Field label="Connectors this Thing may use">
-        {isStepwise(provider) && (
-          <Text style={{ color: t.muted, fontSize: 12 }}>
-            The app looks things up for this model step by step: your own data first, then the web.
-          </Text>
-        )}
-        <Row>
-          {connectorsFor(provider).map((c) => {
-            const on = a.connectors?.includes(c.id) ?? false;
-            return (
-              <Chip
-                key={c.id}
-                label={`${c.icon} ${c.name}`}
-                selected={on}
-                onPress={() =>
-                  set(
-                    "connectors",
-                    on ? (a.connectors ?? []).filter((x) => x !== c.id) : [...(a.connectors ?? []), c.id],
-                  )
-                }
-              />
-            );
-          })}
-        </Row>
-        {(a.connectors?.length ?? 0) > 0 && provider?.kind !== "local" && (
-          <Text style={{ color: provider?.baseUrl.includes("deepseek.com") ? t.accent : t.muted, fontSize: 12 }}>
-            What these connectors read is sent to {provider?.name ?? "this Thing's provider"}. Set them up in Settings →
-            Connectors.
-          </Text>
-        )}
-      </Field>
+      <SkillPicker agent={a} provider={provider} onChange={setA} />
       <View style={{ gap: 10 }}>
         <Button
           title="Save"

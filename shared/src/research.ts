@@ -8,9 +8,10 @@
 import { hostOf, isLocalHost } from "./net";
 import type { ConnectorId, ToolContext, ToolHost } from "./connectors";
 import type { FetchLike } from "./engine/adapter";
+import { ownSearch, siteAddress, type Hit } from "./websearch";
 import { xSearch, type XInput, type XMeter } from "./xsearch";
 
-export type SearchService = "tavily" | "serper" | "brave";
+export type SearchService = "tavily" | "own" | "serper" | "brave";
 
 /** Device-local settings for these tools. Keys never leave the device or sync. */
 export interface ResearchConfig {
@@ -18,6 +19,11 @@ export interface ResearchConfig {
   tavilyKey?: string;
   serperKey?: string;
   braveKey?: string;
+  /** For the app's own search (websearch.ts): sites to look at too, and the user's own SearXNG. */
+  sites?: string[];
+  searx?: string;
+  /** Never ask a search company, not even when the app's own search finds nothing. */
+  ownOnly?: boolean;
   /** Optional free OpenAlex key: a daily budget of its own instead of a shared one. */
   openalexKey?: string;
   /** Optional free Finnhub key for stock prices; needed in the browser, where Yahoo Finance can't be reached. */
@@ -40,6 +46,13 @@ export const SEARCH_SERVICES: { id: SearchService; name: string; needsKey: boole
     browser: true,
     note: "Works without a key (a small shared hourly allowance). A free key gives 1,000 searches a month.",
   },
+  {
+    id: "own",
+    name: "Thingkin Search",
+    needsKey: false,
+    browser: true,
+    note: "Made for this app: it asks Wikipedia, news articles, question-and-answer sites and the sites you pick, and sorts the results on your device. No key and no search company. It knows less of the web than the others.",
+  },
   { id: "serper", name: "Serper (Google results)", needsKey: true, browser: true, note: "2,500 free searches, then paid." },
   {
     id: "brave",
@@ -54,7 +67,7 @@ export function parseResearchConfig(raw: string | null | undefined): ResearchCon
   try {
     const v = raw ? (JSON.parse(raw) as Partial<ResearchConfig>) : {};
     const search = SEARCH_SERVICES.some((s) => s.id === v.search) ? (v.search as SearchService) : "tavily";
-    return { ...v, search };
+    return { ...v, search, ...(v.sites && { sites: v.sites.map((s) => siteAddress(String(s))).filter((s): s is string => !!s).slice(0, 12) }) };
   } catch {
     return { ...DEFAULT_RESEARCH_CONFIG };
   }
@@ -75,7 +88,7 @@ export interface ResearchDeps {
  * Longest wait per lookup. The phone's network layer has no limit of its own,
  * so a site that never answers would otherwise hang the reply for good.
  */
-const TIME_LIMITS: Record<string, number> = { stock_quote: 8_000, web_read: 20_000, x_search: 30_000 };
+const TIME_LIMITS: Record<string, number> = { web_search: 27_000, stock_quote: 8_000, web_read: 20_000, x_search: 30_000 };
 const TIME_LIMIT = 15_000;
 
 /** Runs `work` with a fetch that is cancelled, and gives up, after `ms`. */
@@ -174,13 +187,6 @@ interface SearchInput {
   recent_days?: number;
 }
 
-interface Hit {
-  title: string;
-  url: string;
-  snippet: string;
-  date?: string;
-}
-
 /** When searches were last refused because the allowance was used up; null when they work. For a screen to offer help. */
 export const searchLimit = {
   at: null as number | null,
@@ -221,8 +227,26 @@ async function findPages(deps: ResearchDeps, input: SearchInput, max: number, si
   } else if (cfg.search === "brave" && cfg.braveKey) {
     if (!deps.native) throw new Error("Brave Search only works in the phone app. Pick Tavily or Serper in Settings → Web & research.");
     hits = await braveSearch(deps.fetch, cfg.braveKey, query, max);
-  } else {
+  } else if (site) {
+    if (cfg.search === "own" && cfg.ownOnly) throw new Error(`Thingkin Search can't search inside ${site}.`);
     hits = await tavilySearch(deps.fetch, cfg.tavilyKey, input, max, site);
+  } else {
+    const own = () => ownSearch(deps.fetch, { sites: cfg.sites, searx: cfg.searx, native: deps.native }, input.query, max, input.recent_days);
+    const tavily = () => tavilySearch(deps.fetch, cfg.tavilyKey, input, max);
+    if (cfg.search === "own") {
+      hits = await own().catch((err) => {
+        if (cfg.ownOnly) throw err;
+        return [];
+      });
+      if (!hits.length && !cfg.ownOnly) hits = await tavily();
+    } else {
+      // Out of free searches: the app's own search is better than none.
+      hits = await tavily().catch(async (err) => {
+        const instead = searchLimit.at ? await own().catch(() => []) : [];
+        if (!instead.length) throw err;
+        return instead;
+      });
+    }
   }
   return { hits, answer };
 }
@@ -359,6 +383,12 @@ async function webRead(
       /* fall through to the extractor */
     }
   }
+  // Wikipedia has a door for programs, also from a browser.
+  const article = url.match(/^https:\/\/(\w+)\.(?:m\.)?wikipedia\.org\/wiki\/([^?#]+)/);
+  if (!text && article && cfg.search === "own") {
+    return wikipediaRead(deps, { lang: article[1], title: decodeURIComponent(article[2]).replace(/_/g, " "), offset: input.offset });
+  }
+  if (!text && cfg.search === "own" && cfg.ownOnly) throw new Error("That page couldn't be read directly.");
   if (!text) text = await tavilyExtract(deps.fetch, cfg.tavilyKey, url);
   return paginate(`${title ? `${title}\n` : ""}${url}${published ? `\nPublished: ${published}` : ""}`, text, input.offset ?? 0);
 }

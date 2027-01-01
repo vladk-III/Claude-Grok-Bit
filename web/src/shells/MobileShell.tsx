@@ -7,6 +7,7 @@ import { ChatView } from "../components/ChatView";
 import { CrewsView } from "../components/CrewsView";
 import { GetAppView } from "../components/GetAppView";
 import { Icon } from "../components/Icon";
+import { SkillsView } from "../components/SkillsView";
 import { SettingsView } from "../components/SettingsView";
 import { isInstalled } from "../install";
 import { TeamView } from "../components/TeamView";
@@ -34,7 +35,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
 
   useKeyboardAwareHeight();
 
-  const title = tab === "chat" ? (app.active?.messages.length ? app.active.title : who?.name ?? "New chat") : tab === "agents" ? "Thing" : tab === "crews" ? "Kin" : ALL_TABS.find((t) => t.id === tab)!.label;
+  const title = tab === "chat" ? (app.active?.messages.length ? app.active.title : who?.name ?? "New chat") : tab === "agents" ? "Thing" : tab === "crews" ? "Kin" : tab === "skills" ? "Skills" : ALL_TABS.find((t) => t.id === tab)!.label;
 
   return (
     <div className={`m-app${typing ? " kb-open" : ""}`}>
@@ -68,6 +69,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
         {tab === "team" && <TeamView app={app} nav={nav} />}
         {tab === "agents" && <AgentsView app={app} nav={nav} />}
         {tab === "crews" && <CrewsView app={app} nav={nav} />}
+        {tab === "skills" && <SkillsView app={app} nav={nav} />}
         {tab === "apps" && <AppsView app={app} nav={nav} />}
         {tab === "settings" && <SettingsView app={app} nav={nav} />}
         {tab === "get-app" && <GetAppView />}

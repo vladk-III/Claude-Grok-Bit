@@ -176,16 +176,47 @@ Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-ap
 
 ## Web search and research
 
-Turn on **Search the web** (and **Research papers & Wikipedia**) for a Thing in its setup
-wizard's **Tools** box or under **Team** → the Thing → **Edit**. Settings → **Web & research** picks the service.
+Give a Thing **Web search** (and **Research papers & Wikipedia**) under **Team → Skills**, in its setup
+wizard, or under **Team** → the Thing → **Edit**. Settings → **Web & research** picks the service.
 
 | Tool | How it works |
 |---|---|
-| Web search, read a page | Claude Things: Claude's built-in search and fetch. Other Things: [Tavily](https://tavily.com) by default (works without a key on a small shared hourly allowance; a free key gives 1,000 searches a month), or Serper (Google results) or Brave (phone app only) with your own key. |
+| Web search, read a page | Claude Things: Claude's built-in search and fetch. Other Things: [Tavily](https://tavily.com) by default (works without a key on a small shared hourly allowance; a free key gives 1,000 searches a month), or Serper (Google results) or Brave (phone app only) with your own key. **Thingkin Search** needs no search company; see below. |
 | Stock prices | The Android and iPhone apps and the server ask Yahoo Finance, with no key. It is an unofficial address that could stop working, in which case Things use web search. In the web app, add a free [Finnhub](https://finnhub.io) key (US stocks). |
 | Posts on X | "Top 10 posts on X about …" works for every Thing with **Search the web** on. Without a token, a web search limited to x.com finds posts but can't rank them by likes. With your own X Bearer Token (Settings → Web & research, kept on the device), the app compares the most relevant posts of the last 7 days (30 by default) and ranks them by likes, reposts and replies. X charges per post and account read, about $0.25 for a top 10 at its prices of December 2026; the app stops after 10 searches a day unless you change that. Ranked posts need the phone app or the server if X refuses browsers. |
 | Research papers | [OpenAlex](https://openalex.org): search by topic, year and citations, read abstracts, find open-access PDFs. An optional free key gives you your own daily allowance. |
 | Wikipedia | Search and read articles in any language. |
+
+### Thingkin Search
+
+The app's own search, under Settings → Web & research. It asks open sources at the same time and ranks what
+comes back on your device: Wikipedia, world news ([GDELT](https://www.gdeltproject.org)), Stack Exchange and
+Hacker News. In the phone app you can add up to 12 sites you trust, whose latest headlines the phone reads itself.
+With [SearXNG](https://docs.searxng.org) on a computer at home it also covers what Google and Bing find
+(turn on `json` under `search: formats:` in its `settings.yml`).
+
+It knows less of the web than a search company: a full index is far too big for a phone, and Google, Bing and
+DuckDuckGo don't allow apps to read their result pages. So Tavily helps out when nothing is found, unless you turn on
+**Never use a search company**. It also steps in by itself when Tavily's free allowance is used up.
+
+## Skills
+
+**Team → Skills** is a free store of what Things can learn. A Thing learns what fits its kind (a finder can
+have web search, a planner can't; an all-rounder can have anything), and holds three skills on a small on-device model
+or six on a larger one. What a Thing already had, it keeps.
+
+- **Starter skills:** weather, exchange rates, dictionary, public holidays, recipes, kitchen answers, books and tech news,
+  from free public services that need no key.
+- **Made for small models:** the app spots that a question needs a skill, reads numbers, currencies and countries
+  itself, and lets the model only point at words in your message. The app then asks the service and shows its
+  answer word for word, so the model can't get a figure wrong. If something is missing, it asks you.
+- **Asking a friend:** a Thing without the skill asks another Thing that has it. The friend sees only the question. The app asks
+  you first when the friend reads your own data, or runs online while the asker stays on your devices.
+- **Make your own:** give a web address that answers in JSON, put `{curly brackets}` around what changes, press **Test** and tap what
+  to show. Skills hold no code and can only ask public `https` sites. **Share** copies one as text, without your key.
+
+Your own skills, their keys and your usual answers ("my town") stay on the device and are never synced. Friends and skills work when the
+app runs the Things itself, not with the optional server. The weather service is free for non-commercial use only.
 
 ### On-device and phone-cluster Things
 

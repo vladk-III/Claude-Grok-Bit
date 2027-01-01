@@ -51,6 +51,12 @@ export interface Agent {
   webSearch: boolean;
   /** Connectors (see connectors.ts) whose read-only tools this agent may use. */
   connectors?: string[];
+  /** Recipe skills it has, by id (skills.ts). Ones the user made exist only on their own device. */
+  skills?: string[];
+  /** What kind of Thing it is, which decides the skills it can learn; guessed from its name when not set. */
+  kind?: "helper" | "finder" | "planner" | "writer" | "coder";
+  /** False: it never asks another Thing for a skill it lacks. */
+  friends?: boolean;
   /**
    * Crew researcher: answers first on each message, always searches, and shares
    * numbered sources the rest of the crew can use (so they needn't search again).
@@ -186,6 +192,8 @@ export interface Memory {
 export interface RunRequest {
   /** Agents taking part. Sent in full so the runner stays stateless. */
   agents: Agent[];
+  /** Others it may ask for a skill nobody taking part has. */
+  friends?: Agent[];
   /** Providers those agents use (keys may be blank when a server fills them in). */
   providers: Provider[];
   crew: Pick<Crew, "agentIds" | "mode" | "rounds" | "synthesizerId" | "depth" | "hours"> & {

@@ -1,7 +1,7 @@
 // Connector state the web UI needs (file count, connected accounts), shared via context.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AccountsState, ToolHost } from "@crewbit/shared";
-import { accounts, countFiles, createWebToolHost } from "./host";
+import { accounts, skills, countFiles, createWebToolHost } from "./host";
 
 interface ConnectorsValue {
   host: ToolHost;
@@ -28,8 +28,9 @@ export function ConnectorsProvider({ children }: { children: ReactNode }) {
     void refreshFiles();
     const stop = accounts.subscribe(() => setConnected(accounts.get()));
     void accounts.load();
+    void skills.load();
     // Another tab connected something or renewed a sign-in.
-    const onStorage = (e: StorageEvent) => e.key?.startsWith("crewbit:") && void accounts.load(true);
+    const onStorage = (e: StorageEvent) => e.key?.startsWith("crewbit:") && void (accounts.load(true), skills.load(true));
     window.addEventListener("storage", onStorage);
     return () => {
       stop();

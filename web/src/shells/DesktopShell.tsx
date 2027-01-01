@@ -6,6 +6,7 @@ import { ComputerView } from "../components/ComputerView";
 import { CrewsView } from "../components/CrewsView";
 import { GetAppView } from "../components/GetAppView";
 import { Icon } from "../components/Icon";
+import { SkillsView } from "../components/SkillsView";
 import { SettingsView } from "../components/SettingsView";
 import { TeamView } from "../components/TeamView";
 import { WorkView } from "../components/WorkView";
@@ -90,6 +91,7 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
         {tab === "team" && <TeamView app={app} nav={nav} />}
         {tab === "agents" && <AgentsView app={app} nav={nav} />}
         {tab === "crews" && <CrewsView app={app} nav={nav} />}
+        {tab === "skills" && <SkillsView app={app} nav={nav} />}
         {tab === "apps" && <AppsView app={app} nav={nav} />}
         {tab === "settings" && <SettingsView app={app} nav={nav} onOpenComputer={() => setTab("computer")} />}
         {tab === "computer" && <ComputerView app={app} nav={nav} />}

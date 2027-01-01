@@ -716,6 +716,16 @@ div.person { cursor: default; }
 .person-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .person-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person-text > :nth-child(2) { font-size: 0.9em; }
+.skill-icon { width: 42px; height: 42px; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--rc); background: var(--panel-2); }
+.skill-icon.big { width: 56px; height: 56px; font-size: 1.3em; }
+.form > h1, .form > h1 + p { margin: 0; }
+.skill-who { display: flex; gap: 2px; flex-shrink: 0; }
+.person.still { cursor: default; }
+.person.still:hover { background: none; }
+.person-text > .wrap { white-space: normal; }
+.skill-result { padding: 12px 14px; border-radius: var(--radius); background: var(--panel-2); overflow-wrap: anywhere; }
+.skill-result > :first-child { margin-top: 0; }
+.skill-result > :last-child { margin-bottom: 0; }
 .person-end { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 [data-cards="rule"] :is(.team, .work-team) .person { border-top: 1px solid var(--border); border-radius: 0; padding-inline: 0; }
 .record { display: inline-flex; gap: 3px; }

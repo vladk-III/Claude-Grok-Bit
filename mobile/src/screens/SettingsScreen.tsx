@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Alert, Linking, Pressable, ScrollView, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, Switch, View } from "react-native";
 import { Text } from "../text";
 import {
+  ownSearch,
+  siteAddress,
   GitHubStore,
   PROVIDER_TEMPLATES,
   SEARCH_SERVICES,
@@ -21,7 +23,7 @@ import {
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { ConnectorsHandle } from "../../App";
 import type { Nav } from "../nav";
-import { loadResearchConfig, saveResearchConfig } from "../connectors";
+import { appFetch, loadResearchConfig, saveResearchConfig } from "../connectors";
 import { DeviceSyncSection } from "./DeviceSync";
 import { IncomingSection } from "./Incoming";
 import { ConnectorsSection } from "./ConnectorsSection";
@@ -336,12 +338,12 @@ function RunMode({ app }: { app: CrewbitState }) {
   );
 }
 
-const KEY_FIELD: Record<SearchService, "tavilyKey" | "serperKey" | "braveKey"> = {
+const KEY_FIELD: Record<Exclude<SearchService, "own">, "tavilyKey" | "serperKey" | "braveKey"> = {
   tavily: "tavilyKey",
   serper: "serperKey",
   brave: "braveKey",
 };
-const KEY_LINK: Record<SearchService, string> = {
+const KEY_LINK: Record<Exclude<SearchService, "own">, string> = {
   tavily: "https://app.tavily.com",
   serper: "https://serper.dev",
   brave: "https://api-dashboard.search.brave.com",
@@ -360,7 +362,7 @@ function WebResearch() {
     void saveResearchConfig(next);
   };
   const service = SEARCH_SERVICES.find((s) => s.id === cfg.search)!;
-  const keyField = KEY_FIELD[cfg.search];
+  const keyed = cfg.search === "own" ? null : cfg.search;
   return (
     <Section title="Web & research">
       <Note>
@@ -376,19 +378,24 @@ function WebResearch() {
         </Row>
       </Field>
       <Note>{service.note}</Note>
+      {!keyed && <OwnSearchSettings cfg={cfg} update={update} />}
+      {keyed && (
+        <>
       <Field label={`${service.name} API key${service.needsKey ? "" : " (optional)"}`}>
         <Input
-          value={cfg[keyField] ?? ""}
-          onChangeText={(v) => update({ [keyField]: v.trim() || undefined })}
+          value={cfg[KEY_FIELD[keyed]] ?? ""}
+          onChangeText={(v) => update({ [KEY_FIELD[keyed]]: v.trim() || undefined })}
           placeholder={service.needsKey ? "Required" : "Empty = free shared allowance"}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
         />
       </Field>
-      <Pressable onPress={() => void Linking.openURL(KEY_LINK[cfg.search])}>
-        <Text style={{ color: t.accent, fontSize: 13 }}>Get a key at {KEY_LINK[cfg.search].replace("https://", "")} ›</Text>
+      <Pressable onPress={() => void Linking.openURL(KEY_LINK[keyed])}>
+        <Text style={{ color: t.accent, fontSize: 13 }}>Get a key at {KEY_LINK[keyed].replace("https://", "")} ›</Text>
       </Pressable>
+        </>
+      )}
       <Field label="OpenAlex key for paper search (optional)">
         <Input
           value={cfg.openalexKey ?? ""}
@@ -461,5 +468,88 @@ function WebResearch() {
         </>
       ) : null}
     </Section>
+  );
+}
+
+/** Thingkin Search: the user's own sites and search computer, and a way to try it. */
+function OwnSearchSettings({ cfg, update }: { cfg: ResearchConfig; update: (patch: Partial<ResearchConfig>) => void }) {
+  const t = useTheme();
+  const [site, setSite] = useState("");
+  const [searx, setSearx] = useState(cfg.searx ?? "");
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState("");
+  const sites = cfg.sites ?? [];
+  const plain = { autoCapitalize: "none", autoCorrect: false, inputMode: "url" } as const;
+  return (
+    <>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: t.text }}>Never use a search company</Text>
+          <Text style={{ color: t.muted, fontSize: 12 }}>Otherwise Tavily helps out when nothing is found.</Text>
+        </View>
+        <Switch accessibilityLabel="Never use a search company" value={!!cfg.ownOnly} onValueChange={(v) => update({ ownOnly: v || undefined })} />
+      </View>
+      <Field label="Sites you trust (optional)">
+        {sites.length > 0 && (
+          <Row>
+            {sites.map((s) => (
+              <Chip key={s} label={`${s.replace(/^https?:\/\/(www\.)?|\/$/g, "")} ✕`} onPress={() => update({ sites: sites.filter((x) => x !== s) })} />
+            ))}
+          </Row>
+        )}
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Input value={site} onChangeText={setSite} {...plain} placeholder="bbc.com/news" />
+          </View>
+          <Button
+            title="Add"
+            disabled={!site.trim() || sites.length >= 12}
+            onPress={() => {
+              const address = siteAddress(site);
+              if (!address) return Alert.alert("That isn't a public web address.");
+              update({ sites: [...new Set([...sites, address])] });
+              setSite("");
+            }}
+          />
+        </View>
+        <Note>This phone reads their latest headlines itself and looks through them when you ask something.</Note>
+      </Field>
+      <Field label="Your own SearXNG server (optional)">
+        <Input
+          value={searx}
+          onChangeText={setSearx}
+          {...plain}
+          placeholder="http://192.168.1.20:8888"
+          onEndEditing={() => {
+            const v = searx.trim();
+            if (v && !/^https?:\/\/[^\s/]+/.test(v)) return Alert.alert("Start the address with http:// or https://");
+            update({ searx: v || undefined });
+          }}
+        />
+        <Note>SearXNG is a free program for a computer at home that asks Google, Bing and others for you.</Note>
+        <Pressable onPress={() => void Linking.openURL("https://docs.searxng.org/admin/installation.html")}>
+          <Text style={{ color: t.accent, fontSize: 13 }}>How to install it ›</Text>
+        </Pressable>
+      </Field>
+      <Field label="Try a search">
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Input value={query} onChangeText={setQuery} placeholder="electric cars" />
+          </View>
+          <Button
+            title="Try"
+            disabled={!query.trim()}
+            onPress={() => {
+              setFound("Searching…");
+              ownSearch(appFetch, { sites: cfg.sites, searx: cfg.searx, native: true }, query, 5).then(
+                (hits) => setFound(hits.map((h) => `• ${h.title}`).join("\n") || "Nothing found."),
+                (err) => setFound(err instanceof Error ? err.message : String(err)),
+              );
+            }}
+          />
+        </View>
+        {found ? <Note>{found}</Note> : null}
+      </Field>
+    </>
   );
 }

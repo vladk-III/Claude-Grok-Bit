@@ -130,6 +130,8 @@ export interface PalRole {
   tagline: string;
   systemPrompt: string;
   web: boolean;
+  /** Recipe skills it starts with (skills.ts). */
+  skills: string[];
   /** Shown in an empty chat, to tap. */
   examples: string[];
 }
@@ -143,6 +145,7 @@ export const PAL_ROLES: PalRole[] = [
     tagline: "Ask me anything",
     systemPrompt: `You are Buddy, a friendly helper for everyday questions. Answer directly, and ask one short question when you can't tell what is meant. ${PLAIN}`,
     web: true,
+    skills: ["weather", "money"],
     examples: ["What can I cook with eggs, rice and spinach?", "Explain how a mortgage works", "Give me three ideas for a rainy Sunday"],
   },
   {
@@ -153,6 +156,7 @@ export const PAL_ROLES: PalRole[] = [
     tagline: "I look things up on the web",
     systemPrompt: `You are Finder. Look things up on the web, answer with what you found, and say where it's from. Say so when you couldn't find it. ${PLAIN}`,
     web: true,
+    skills: ["books"],
     examples: ["What's in the news today?", "How do I get a red wine stain out?", "Which vacuum cleaners are good right now?"],
   },
   {
@@ -163,6 +167,7 @@ export const PAL_ROLES: PalRole[] = [
     tagline: "I write and fix texts",
     systemPrompt: `You are Scribble. You write and improve messages, letters and other texts. Give the finished text first, ready to copy, and keep the user's own tone. ${PLAIN}`,
     web: false,
+    skills: ["dictionary"],
     examples: ["Write a kind message to cancel dinner", "Make this sound more polite: ", "Write a birthday wish for my sister"],
   },
   {
@@ -173,6 +178,7 @@ export const PAL_ROLES: PalRole[] = [
     tagline: "I break big things into small steps",
     systemPrompt: `You are Planner. Turn what the user wants to do into a short list of small steps in the right order, with times when that helps. Encourage without overdoing it. ${PLAIN}`,
     web: false,
+    skills: ["weather", "recipes"],
     examples: ["Help me plan a birthday party for 10 people", "Make me a cleaning plan for this week", "I want to start walking more. How?"],
   },
 ];
@@ -200,7 +206,7 @@ export function makePals(agents: Agent[], ids: PalIds, provider: string, model: 
     const id = old?.id ?? newId("pal");
     next[r.id] = id;
     if (old) return { ...old, provider, model };
-    return normalizeAgent({ id, name: r.name, emoji: r.emoji, color: r.color, tagline: r.tagline, systemPrompt: r.systemPrompt, effort: "low", webSearch: r.web, connectors: [], provider, model });
+    return normalizeAgent({ id, name: r.name, emoji: r.emoji, color: r.color, tagline: r.tagline, systemPrompt: r.systemPrompt, effort: "low", webSearch: r.web, skills: r.skills, connectors: [], provider, model });
   });
   return { pals, ids: next };
 }

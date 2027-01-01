@@ -1,0 +1,331 @@
+// The skill store: what Things can learn, who knows it, and making your own.
+import { useState } from "react";
+import { canLearn, hasSkill, newId, readSkill, shareSkill, skillList, withSkill, worksOn, type Recipe, type Skill } from "@crewbit/shared";
+import { newRecipe, useShelf, useSkillDraft, useTry, type CrewbitState } from "@crewbit/shared/react";
+import { skills } from "../connectors/host";
+import type { Nav } from "../shells/common";
+import { Glyph, Icon, IconPicker } from "./Icon";
+import Markdown from "react-markdown";
+import { AgentFace } from "./People";
+
+const Back = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <div className="member-bar">
+    <button className="m-icon" aria-label={`Back to ${label}`} onClick={onClick}>
+      <Icon name="back" size={22} />
+    </button>
+  </div>
+);
+
+export function SkillsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
+  const all = skillList(useShelf(skills)).filter((s) => worksOn(s, "web"));
+  const [open, setOpen] = useState<string | null>(null);
+  const [making, setMaking] = useState<Recipe | null>(null);
+  const [pasting, setPasting] = useState(false);
+
+  if (making) {
+    return (
+      <MakeSkill
+        initial={making}
+        onDone={(saved) => {
+          setMaking(null);
+          if (saved) setOpen(saved.id);
+        }}
+      />
+    );
+  }
+  const skill = all.find((s) => s.id === open);
+  if (skill) return <SkillPage app={app} nav={nav} skill={skill} all={all} onBack={() => setOpen(null)} onEdit={setMaking} />;
+
+  const list = (label: string, which: Skill[]) =>
+    which.length > 0 && (
+      <section>
+        <h2>{label}</h2>
+        {which.map((s) => (
+          <button key={s.id} className="person" onClick={() => setOpen(s.id)}>
+            <span className="skill-icon">
+              <Glyph icon={s.icon} />
+            </span>
+            <span className="person-text">
+              <strong>{s.name}</strong>
+              <span className="muted">{s.about}</span>
+            </span>
+            <span className="skill-who" aria-label={`${app.agents.filter((a) => hasSkill(a, s.id)).length} know it`}>
+              {app.agents
+                .filter((a) => hasSkill(a, s.id))
+                .slice(0, 3)
+                .map((a) => (
+                  <AgentFace key={a.id} agent={a} size={26} />
+                ))}
+            </span>
+          </button>
+        ))}
+      </section>
+    );
+  return (
+    <div className="page team">
+      <Back label="Team" onClick={() => nav.go("team", { kind: "member", key: "" })} />
+      <div className="page-head">
+        <h1>Skills</h1>
+        <div className="team-new">
+          <button className="btn" onClick={() => setPasting(!pasting)}>
+            Add a shared one
+          </button>
+          <button className="btn" onClick={() => setMaking(newRecipe(newId("my")))}>
+            Make your own
+          </button>
+        </div>
+      </div>
+      <p className="muted">Give a Thing the skills that fit its job. For the rest, it asks a friend. All of them are free.</p>
+      {pasting && (
+        <Paste
+          onRead={(r) => {
+            setPasting(false);
+            setMaking(r);
+          }}
+        />
+      )}
+      {list("Yours", all.filter((s) => s.recipe?.made))}
+      {list("Look things up", all.filter((s) => !s.personal && !s.recipe?.made))}
+      {list("Your own data", all.filter((s) => s.personal))}
+    </div>
+  );
+}
+
+function Paste({ onRead }: { onRead: (r: Recipe) => void }) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  return (
+    <div className="form">
+      <label className="field">
+        Paste the skill someone sent you
+        <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="thingkin-skill:…" />
+      </label>
+      {error && <p className="note danger">{error}</p>}
+      <div className="actions">
+        <button
+          className="btn primary"
+          disabled={!text.trim()}
+          onClick={() => {
+            try {
+              onRead(readSkill(text));
+            } catch (err) {
+              setError(err instanceof Error ? err.message : String(err));
+            }
+          }}
+        >
+          Look at it
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState; nav: Nav; skill: Skill; all: Skill[]; onBack: () => void; onEdit: (r: Recipe) => void }) {
+  const r = skill.recipe;
+  const tried = useTry(skills);
+  const [usual, setUsual] = useState(() => skills.usual(skill.id));
+  const [copied, setCopied] = useState(false);
+  const change = (id: string, v: string) => {
+    const next = { ...usual, [id]: v };
+    setUsual(next);
+    void skills.setUsual(skill.id, next);
+  };
+  const filled = Object.fromEntries(Object.entries(usual).filter(([, v]) => v.trim()));
+  return (
+    <div className="page team">
+      <Back label="Skills" onClick={onBack} />
+      <div className="member-head">
+        <span className="skill-icon big">
+          <Glyph icon={skill.icon} />
+        </span>
+        <div>
+          <h1>{skill.name}</h1>
+          <p className="muted">{skill.about}</p>
+        </div>
+      </div>
+      <p className="note">{skill.sees}</p>
+      {skill.setup && (
+        <div className="actions">
+          <button className="btn" onClick={() => nav.go("settings", { kind: "connect" })}>
+            Connect it in Settings
+          </button>
+        </div>
+      )}
+      <section>
+        <h2>Who knows it</h2>
+        {app.agents.map((a) => {
+          const has = hasSkill(a, skill.id);
+          const can = canLearn(a, skill, all, app.providers.find((p) => p.id === a.provider));
+          return (
+            <div key={a.id} className="person still">
+              <AgentFace agent={a} size={38} />
+              <span className="person-text">
+                <strong>{a.name}</strong>
+                {(has || !can.ok) && <span className="muted wrap">{has ? "Knows it" : can.why}</span>}
+              </span>
+              {can.ok && (
+                <button className={has ? "btn" : "btn primary"} aria-label={has ? `Take ${skill.name} from ${a.name}` : `Give ${skill.name} to ${a.name}`} onClick={() => app.saveAgent(withSkill(a, skill, !has))}>
+                  {has ? "Take away" : "Give"}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </section>
+      {r && (
+        <section className="form">
+          {r.asks.some((a) => a.usual) && <h2>Your usual</h2>}
+          <div className="row">
+            {r.asks
+              .filter((a) => a.usual)
+              .map((a) => (
+                <label key={a.id} className="field">
+                  {a.name}
+                  {a.options ? (
+                    <select value={usual[a.id] ?? ""} onChange={(e) => change(a.id, e.target.value)}>
+                      <option value="">Ask me</option>
+                      {a.options.map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input value={usual[a.id] ?? ""} maxLength={100} placeholder={`Ask me, or e.g. ${a.example}`} onChange={(e) => change(a.id, e.target.value)} />
+                  )}
+                </label>
+              ))}
+          </div>
+          {r.asks.some((a) => a.usual) && <p className="muted small">Used when you don't say it in the message. It stays in this browser.</p>}
+          <div className="actions">
+            <button className="btn" disabled={tried.busy} onClick={() => void tried.go(r, filled)}>
+              {tried.busy ? "Asking…" : "Try it"}
+            </button>
+            {r.made && (
+              <>
+                <button className="btn" onClick={() => onEdit(r)}>
+                  Change it
+                </button>
+                <button className="btn" onClick={() => void navigator.clipboard.writeText(shareSkill(r)).then(() => setCopied(true))}>
+                  {copied ? "Copied" : "Copy to share"}
+                </button>
+                <button
+                  className="btn danger push"
+                  onClick={() => {
+                    if (!confirm(`Delete "${r.name}"?`)) return;
+                    void skills.remove(r.id);
+                    onBack();
+                  }}
+                >
+                  Delete
+                </button>
+              </>
+            )}
+          </div>
+          <Tried {...tried} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+const Tried = ({ error, result }: { error: string; result: string }) => (
+  <div aria-live="polite">
+    {error && <p className="note danger">{error}</p>}
+    {result && (
+      <div className="skill-result">
+        <Markdown disallowedElements={["img"]} components={{ a: ({ node: _node, ...p }) => <a {...p} target="_blank" rel="noreferrer" /> }}>{result}</Markdown>
+      </div>
+    )}
+  </div>
+);
+
+function MakeSkill({ initial, onDone }: { initial: Recipe; onDone: (saved?: Recipe) => void }) {
+  const f = useSkillDraft(skills, initial);
+  const d = f.draft;
+  const isNew = !skills.list().some((r) => r.id === initial.id);
+  return (
+    <form
+      className="page form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (f.issue) return;
+        void skills.save(f.ready).then(() => onDone(f.ready));
+      }}
+    >
+      <h1>{isNew ? (initial.name ? "Add this skill" : "Make a skill") : `Change ${initial.name}`}</h1>
+      <p className="muted">A skill asks one website for data and shows what you pick from the answer. Many public services offer this as an “API” that answers in JSON.</p>
+      <label className="field">
+        Name
+        <input value={d.name} maxLength={60} placeholder="Bus times" onChange={(e) => f.set({ name: e.target.value })} />
+      </label>
+      <IconPicker value={d.icon} color="#64748b" onChange={(icon) => f.set({ icon })} />
+      {d.steps.map((s, i) => (
+        <label key={i} className="field">
+          {d.steps.length > 1 ? `Web address ${i + 1}` : "Web address"}
+          <input value={s.url} maxLength={1000} inputMode="url" spellCheck={false} placeholder="https://api.example.com/buses?stop={stop}" onChange={(e) => f.setUrl(i, e.target.value)} />
+        </label>
+      ))}
+      <p className="muted small">Put {"{curly brackets}"} around what changes each time. If the service needs a key, write {"{key}"} where it goes.</p>
+      {d.asks.map((a) => (
+        <div key={a.id} className="row">
+          <label className="field">
+            What is {`{${a.id}}`}?
+            <input value={a.name} maxLength={80} onChange={(e) => f.setAsk(a.id, { name: e.target.value })} />
+          </label>
+          <label className="field">
+            An example
+            <input value={a.example} maxLength={100} onChange={(e) => f.setAsk(a.id, { example: e.target.value })} />
+          </label>
+        </div>
+      ))}
+      {d.steps.some((s) => s.url.includes("{key}")) && (
+        <label className="field">
+          Your key for the service
+          <input type="password" autoComplete="off" value={d.key ?? ""} maxLength={400} onChange={(e) => f.set({ key: e.target.value.trim() || undefined })} />
+        </label>
+      )}
+      <div className="actions">
+        <button type="button" className="btn" disabled={!!f.addressIssue || f.tried.busy} onClick={() => void f.test()}>
+          {f.tried.busy ? "Asking…" : "Test"}
+        </button>
+        {d.steps[0].url && f.addressIssue && <span className="muted small">{f.addressIssue}</span>}
+      </div>
+      {f.parts && (
+        <div className="field">
+          Pick what to show{d.list !== undefined ? " for each result" : ""}
+          <div className="who">
+            {f.parts.map((p) => (
+              <button key={p.path} type="button" className={`chip toggle ${f.picked(p.path) ? "on" : ""}`} aria-pressed={f.picked(p.path)} onClick={() => f.pick(p.path)}>
+                {p.path === "." ? "the value" : p.path}: {p.sample.slice(0, 40)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {(f.parts || d.show) && (
+        <label className="field">
+          What to show
+          <textarea rows={2} value={d.show} maxLength={600} onChange={(e) => f.set({ show: e.target.value })} />
+        </label>
+      )}
+      <Tried {...f.tried} />
+      {f.parts && d.show && !f.tried.result && !f.tried.error && <p className="muted small">Press Test again to see it.</p>}
+      <label className="field">
+        Words that call it, with commas
+        <input value={f.words} maxLength={400} placeholder="bus, next bus, bus times" onChange={(e) => f.setWords(e.target.value)} />
+      </label>
+      <label className="field">
+        What it does, in a line (optional)
+        <input value={d.about} maxLength={200} onChange={(e) => f.set({ about: e.target.value })} />
+      </label>
+      <div className="actions">
+        <button type="submit" className="btn primary" disabled={!!f.issue}>
+          Save
+        </button>
+        <button type="button" className="btn" onClick={() => onDone()}>
+          Cancel
+        </button>
+        {f.issue && <span className="muted small">{f.issue}</span>}
+      </div>
+    </form>
+  );
+}

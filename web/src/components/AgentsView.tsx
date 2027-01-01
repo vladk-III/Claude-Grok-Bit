@@ -1,25 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import {
   CLAUDE_MODELS,
-  CONNECTORS,
-  blankAgent,
   listModels,
   newId,
   soloCrew,
   type Agent,
   type Effort,
   type Provider,
-  connectorsFor,
-  isStepwise,
-  SCOUT_HINT,
-  SCOUT_LABEL,
-  webSearchHint,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedModels } from "../local/runtime";
 import type { Intent, Nav } from "../shells/common";
+import { SkillPicker } from "./SkillPicker";
 import { AgentCreated, AgentWizard } from "./AgentWizard";
-import { tint, Glyph, Label, IconPicker } from "./Icon";
+import { IconPicker } from "./Icon";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -251,60 +245,7 @@ function AgentEditor({
           </select>
         </label>
       )}
-      <label className="check">
-        <input type="checkbox" checked={a.webSearch} onChange={(e) => set("webSearch", e.target.checked)} />
-        <span>
-          <Glyph icon="🌐" /> Search the web and read pages <span className="muted small">{webSearchHint(provider)}</span>
-        </span>
-      </label>
-      {(a.webSearch || a.connectors?.includes("research")) && (
-        <label className="check">
-          <input type="checkbox" checked={!!a.scout} onChange={(e) => set("scout", e.target.checked)} />
-          <span>
-            <Label text={SCOUT_LABEL} /> <span className="muted small">{SCOUT_HINT}</span>
-          </span>
-        </label>
-      )}
-      <fieldset className="field">
-        <legend>Connectors this Thing may use</legend>
-        <>
-          {isStepwise(provider) && (
-            <p className="note">
-              The app looks things up for this model step by step: your own data first, then the web.
-            </p>
-          )}
-          {connectorsFor(provider).map((c) => {
-            const webOk = c.platforms.includes("web");
-            const on = a.connectors?.includes(c.id) ?? false;
-            return (
-              <label key={c.id} className="check">
-                <input
-                  type="checkbox"
-                  checked={on}
-                  onChange={(e) =>
-                    set(
-                      "connectors",
-                      e.target.checked
-                        ? [...(a.connectors ?? []), c.id]
-                        : (a.connectors ?? []).filter((x) => x !== c.id),
-                    )
-                  }
-                />
-                <span>
-                  <Glyph icon={c.icon} /> {c.name} <span className="muted small">{webOk ? c.description : "Android app only"}</span>
-                </span>
-              </label>
-            );
-          })}
-          {(a.connectors?.length ?? 0) > 0 && provider?.kind !== "local" && (
-            <p className={`note ${provider?.baseUrl.includes("deepseek.com") ? "warn" : ""}`}>
-              Data these connectors read (emails, events, texts, file contents) is sent to{" "}
-              <strong>{provider?.name ?? "this Thing's provider"}</strong> so the Thing can answer. Set them up under
-              Settings → Connectors.
-            </p>
-          )}
-        </>
-      </fieldset>
+      <SkillPicker agent={a} provider={provider} onChange={setA} />
       <div className="actions">
         <button type="submit" className="btn primary">
           Save

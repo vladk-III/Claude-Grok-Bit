@@ -1,25 +1,28 @@
 // The web app's ToolHost: which connectors are ready, and how to run their tools.
-import { accountsHost, createAccounts, withResearch, type ToolHost } from "@crewbit/shared";
+import { accountsHost, createAccounts, createSkills, withResearch, type ToolHost } from "@crewbit/shared";
 import { filesTool, listFiles } from "./files";
 import { browserFetch } from "./oauth";
 import { webResearch } from "./research";
 
-export const accounts = createAccounts({
-  getItem: (k) => {
+const storage = {
+  getItem: (k: string) => {
     try {
       return localStorage.getItem(k);
     } catch {
       return null;
     }
   },
-  setItem: (k, v) => {
+  setItem: (k: string, v: string) => {
     try {
       localStorage.setItem(k, v);
     } catch {
       /* private mode: connected for this session only */
     }
   },
-});
+};
+export const accounts = createAccounts(storage);
+/** The skills in this browser: the starters and the user's own (shared/src/skills.ts). */
+export const skills = createSkills(storage, browserFetch);
 
 export function createWebToolHost(state: { fileCount: number }): ToolHost {
   const own = accountsHost(accounts, browserFetch);

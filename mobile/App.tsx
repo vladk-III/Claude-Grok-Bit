@@ -12,13 +12,14 @@ import { CrewsScreen } from "./src/screens/CrewsScreen";
 import { LocalScreen } from "./src/screens/LocalScreen";
 import { RoutinesScreen } from "./src/screens/RoutinesScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
+import { SkillsScreen } from "./src/screens/SkillsScreen";
 import { TeamScreen } from "./src/screens/TeamScreen";
 import { WorkScreen } from "./src/screens/WorkScreen";
 import { backgroundAgents } from "./modules/background-agents";
 import { catchUp, chatWatcher, scheduleRoutines, setReportListener } from "./src/background";
 import { pictures } from "./src/pictures";
 import { localRuntime, storage, streamingFetch } from "./src/runtime";
-import { accounts, createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
+import { accounts, skills, createNativeToolHost, readConnectorState, type NativeConnectorState } from "./src/connectors";
 import { appStore } from "./src/appStore";
 import { deviceSync, SYNC_ROOM } from "./src/deviceSync";
 import { refreshBirthdays } from "./src/birthdays";
@@ -34,7 +35,7 @@ import { Appear, Icon, useTheme } from "./src/ui";
 
 import type { Intent, Nav, Tab } from "./src/nav";
 /** Opened from one of the tabs below; which of them stays marked. */
-const UNDER: Partial<Record<Tab, Tab>> = { agents: "team", crews: "team", routines: "settings", local: "settings" };
+const UNDER: Partial<Record<Tab, Tab>> = { agents: "team", crews: "team", skills: "team", routines: "settings", local: "settings" };
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "work", label: "Work", icon: "work" },
   { id: "team", label: "Team", icon: "crews" },
@@ -78,6 +79,7 @@ function Main() {
     () => ({
       tools: createNativeToolHost(connectorState.current),
       local: localRuntime,
+      skills,
     }),
     [connectorView],
   );
@@ -229,6 +231,7 @@ function Main() {
               {tab === "team" && <TeamScreen app={app} nav={nav} />}
               {tab === "agents" && <AgentsScreen app={app} nav={nav} />}
               {tab === "crews" && <CrewsScreen app={app} nav={nav} />}
+              {tab === "skills" && <SkillsScreen app={app} nav={nav} />}
               {tab === "apps" && <AppsScreen app={app} nav={nav} />}
               {tab === "routines" && <RoutinesScreen app={app} nav={nav} />}
               {tab === "local" && <LocalScreen app={app} nav={nav} />}

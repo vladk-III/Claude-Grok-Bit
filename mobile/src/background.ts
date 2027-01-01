@@ -21,7 +21,7 @@ import {
 } from "@crewbit/shared";
 import { readSavedState, type RunWatcher } from "@crewbit/shared/react";
 import { backgroundAgents } from "../modules/background-agents";
-import { createNativeToolHost, readConnectorState } from "./connectors";
+import { createNativeToolHost, readConnectorState, skills } from "./connectors";
 import { appStore } from "./appStore";
 import { deviceSync } from "./deviceSync";
 import { dayEvents } from "./dayEvents";
@@ -179,7 +179,7 @@ export async function runNow(routine: Routine, data: RoutineData, dueAt: number)
     const found = routine.plan && (await foundInMessages(data, Math.max(before ?? 0, startedAt - (before ? 7 : 1) * 864e5)));
     const report = await runRoutine(routine, data, {
       fetch: streamingFetch,
-      runOptions: { tools, local: localRuntime, storage },
+      runOptions: { tools, local: localRuntime, storage, skills },
       ...(routine.plan && { plan: { apps: appStore, events: await dayEvents().catch(() => undefined), tools, ...(found && { found }), readyAt: dueAt, since: Math.max(before ?? 0, startedAt - (before ? 7 : 1) * 864e5) } }),
       signal: controller.signal,
       onStatus: task.status,

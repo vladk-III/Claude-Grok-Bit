@@ -8,7 +8,7 @@
 // implementations through a ToolHost.
 import { z } from "zod";
 
-export type ConnectorId = "files" | "calendar" | "gmail" | "texts" | "messages" | "drive" | "apps" | "built" | "research" | "web" | "x";
+export type ConnectorId = "files" | "calendar" | "gmail" | "texts" | "messages" | "drive" | "apps" | "built" | "research" | "web" | "x" | "skills";
 export type Platform = "web" | "android" | "ios";
 
 export interface ConnectorInfo {
@@ -18,8 +18,6 @@ export interface ConnectorInfo {
   description: string;
   /** Where the connector can work at all. */
   platforms: Platform[];
-  /** Checkbox text in agent setup (default: "Can read your <name>"). */
-  toggleLabel?: string;
 }
 
 // "x" (x_search) comes with the "Search the web" switch too, for Claude agents as well.
@@ -32,7 +30,6 @@ export const CONNECTORS: ConnectorInfo[] = [
     icon: "📚",
     description: "Search 250M+ scholarly papers (OpenAlex) and Wikipedia, and read abstracts and articles. No setup.",
     platforms: ["web", "android", "ios"],
-    toggleLabel: "Can search research papers & Wikipedia",
   },
   {
     id: "files",
@@ -51,7 +48,6 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     id: "gmail",
     name: "Email",
-    toggleLabel: "Can read your email, and send it after your OK",
     icon: "✉️",
     description: "Search and read your email. Sending always asks you first.",
     platforms: ["web", "android", "ios"],
@@ -66,7 +62,6 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     id: "messages",
     name: "WhatsApp & other chat apps",
-    toggleLabel: "Can read messages from WhatsApp & other chat apps",
     icon: "📨",
     description: "Messages that arrive in WhatsApp, Messenger, Signal, Telegram, Instagram and others (and RCS chats), from the moment you connect them. Android app only.",
     platforms: ["android"],
@@ -74,7 +69,6 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     id: "drive",
     name: "Google Drive",
-    toggleLabel: "Can read your Google Drive, and edit Docs after your OK",
     icon: "🗃️",
     description: "Search and read your Docs, Sheets, Slides and other files. Writing in a Doc always asks you first.",
     platforms: ["web", "android", "ios"],
@@ -82,7 +76,6 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     id: "apps",
     name: "Other apps",
-    toggleLabel: "Can use your other connected apps (Slack, Notion…)",
     icon: "🧩",
     description: "Slack, Notion, Outlook and many more, through a connector service. Changes always ask you first.",
     platforms: ["web", "android", "ios"],
@@ -90,7 +83,6 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     id: "built",
     name: "Data in apps you build",
-    toggleLabel: "Can read and change the data in your own apps",
     icon: "🧱",
     description: "What you store in the apps your Things build for you. Things on your own devices can always use it.",
     platforms: ["web", "android", "ios"],
@@ -534,13 +526,6 @@ export function isStepwise(p: { kind: string; supportsTools?: boolean } | undefi
 /** Connectors that can be switched on for an agent on this provider. */
 export function connectorsFor(p: { kind: string; supportsTools?: boolean } | undefined): ConnectorInfo[] {
   return isStepwise(p) ? CONNECTORS.filter((c) => c.id !== "apps" && c.id !== "built") : CONNECTORS;
-}
-
-/** One-line hint under "Search the web" for this provider. */
-export function webSearchHint(p: { kind: string; supportsTools?: boolean } | undefined): string {
-  if (p?.kind === "anthropic") return "Claude's built-in search";
-  if (isStepwise(p)) return "Step by step: the app searches and reads, your model picks what to open (slower)";
-  return "Uses the service in Settings → Web & research";
 }
 
 export const SCOUT_LABEL = "🔭 Kin scout";

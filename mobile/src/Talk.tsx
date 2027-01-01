@@ -13,7 +13,7 @@ import { homeWidgets } from "../modules/home-widgets";
 import { appStore } from "./appStore";
 import { begin } from "./background";
 import { VoiceAsk } from "./components/VoiceAsk";
-import { createNativeToolHost, readConnectorState } from "./connectors";
+import { createNativeToolHost, readConnectorState, skills } from "./connectors";
 import { syncHomeWidgets } from "./homeWidgets";
 import { useKeyboardInset } from "./keyboard";
 import { localRuntime, storage, streamingFetch } from "./runtime";
@@ -134,7 +134,7 @@ function TalkBox({ appId, run, onClose }: { appId: string; run?: string; onClose
       const deps = helperDeps(who, data, {
         store: appStore,
         fetch: streamingFetch,
-        runOptions: { tools: createNativeToolHost(await readConnectorState()), local: localRuntime, storage },
+        runOptions: { tools: createNativeToolHost(await readConnectorState()), local: localRuntime, storage, skills },
         signal: stop.signal,
         onStatus: (s) => {
           setStatus(s);

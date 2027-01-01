@@ -5,7 +5,6 @@ import {
   AGENT_ROLES,
   AGENT_STEPS,
   CLAUDE_MODELS,
-  CONNECTORS,
   MIN_PROMPT_LENGTH,
   agentStepIssue,
   applyRole,
@@ -16,15 +15,11 @@ import {
   providerNeedsKey,
   type Agent,
   type Effort,
-  connectorsFor,
-  isStepwise,
-  SCOUT_HINT,
-  SCOUT_LABEL,
-  webSearchHint,
 } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { downloadedModels } from "../local/runtime";
 import { Wizard } from "./Wizard";
+import { SkillPicker } from "./SkillPicker";
 import { AgentIcon, tint, Glyph, IconPicker } from "./Icon";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
@@ -290,51 +285,7 @@ export function AgentWizard({
                 Edit
               </button>
             </div>
-            <fieldset className="tools-box">
-              <legend>Tools</legend>
-              <label className="check">
-                <input type="checkbox" checked={a.webSearch} onChange={(e) => set("webSearch", e.target.checked)} />
-                <span>
-                  <Glyph icon="🌐" /> Search the web and read pages
-                  <span className="muted small"> {webSearchHint(provider)}</span>
-                </span>
-              </label>
-              {connectorsFor(provider)
-                .filter((c) => c.platforms.includes("web"))
-                .map((c) => (
-                  <label key={c.id} className="check">
-                    <input
-                      type="checkbox"
-                      checked={a.connectors?.includes(c.id) ?? false}
-                      onChange={(e) =>
-                        set(
-                          "connectors",
-                          e.target.checked
-                            ? [...(a.connectors ?? []), c.id]
-                            : (a.connectors ?? []).filter((x) => x !== c.id),
-                        )
-                      }
-                    />
-                    <span>
-                      {c.icon} {c.toggleLabel ?? `Can read your ${c.name.toLowerCase()}`}
-                    </span>
-                  </label>
-                ))}
-              {(a.webSearch || a.connectors?.includes("research")) && (
-                <label className="check">
-                  <input type="checkbox" checked={!!a.scout} onChange={(e) => set("scout", e.target.checked)} />
-                  <span>
-                    {SCOUT_LABEL}
-                    <span className="muted small"> {SCOUT_HINT}</span>
-                  </span>
-                </label>
-              )}
-              {isStepwise(provider) && (
-                <p className="note small">
-                  The app looks things up for on-device models: your own data first, then the web.
-                </p>
-              )}
-            </fieldset>
+            <SkillPicker agent={a} provider={provider} onChange={setA} />
             {claude && a.model !== "claude-haiku-4-5" && (
               <details className="extras">
                 <summary>Extras (optional)</summary>

@@ -36,7 +36,7 @@ import { peopleOf, touched } from "./apps/people";
 import { splitTask } from "./apps/steps";
 import { boardOf, contacts, type Board, type Contact } from "./board";
 import { bringBack, letGo, withVerdict } from "./team";
-import { soloCrew } from "./wizard";
+import { providerNeedsKey, soloCrew } from "./wizard";
 import { todoOf } from "./apps/todo";
 import { focusNow, learned, nextUp, type Focus, type NextUp } from "./apps/keep";
 import { acceptDraft, clockAt, draftNow, roughly, undoDraft, type DayDraft } from "./apps/schedule";
@@ -677,10 +677,12 @@ export function useCrewbit(options: {
 
       const needed = new Set([...crew.agentIds, ...(crew.synthesizerId ? [crew.synthesizerId] : [])]);
       const agents = s.agents.filter((a) => needed.has(a.id));
-      const usedProviders = new Set(agents.map((a) => a.provider));
+      const friends = s.runMode === "server" ? [] : s.agents.filter((a) => !needed.has(a.id) && !providerNeedsKey(s.providers.find((p) => p.id === a.provider)));
+      const usedProviders = new Set([...agents, ...friends].map((a) => a.provider));
       const request: RunRequest = {
         // What the user thinks of them is nobody else's business.
         agents: agents.map(({ record: _r, spared: _s, ...a }) => a),
+        ...(friends.length > 0 && { friends: friends.map(({ record: _r, spared: _s, ...a }) => a) }),
         providers: s.providers.filter((p) => usedProviders.has(p.id)),
         crew: {
           agentIds: crew.agentIds.filter((id) => agents.some((a) => a.id === id)),
@@ -1242,3 +1244,4 @@ const OFF: SyncState = { state: "off", memories: false, left: 0 };
 export function useSyncState(sync: DeviceSync | undefined): SyncState {
   return useSyncExternalStore(sync?.subscribe ?? (() => () => {}), sync?.get ?? (() => OFF), sync?.get ?? (() => OFF));
 }
+export * from "./skillform";
