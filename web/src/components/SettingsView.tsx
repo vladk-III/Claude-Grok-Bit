@@ -15,11 +15,13 @@ import { DeviceSyncSection } from "./DeviceSyncSection";
 import { ConnectorsSection } from "./ConnectorsSection";
 import { LocalModelsSection } from "./LocalModelsSection";
 import { LookPicker } from "./Looks";
+import { showWhole, useLook } from "../look";
 import { MemorySection } from "./Memory";
 import { ResearchSection } from "./ResearchSection";
 import { Glyph } from "./Icon";
 
 export function SettingsView({ app, nav, onOpenComputer }: { app: CrewbitState; nav?: Nav; onOpenComputer?: () => void }) {
+  const look = useLook();
   // Sent here from a chat to connect something.
   useEffect(() => {
     if (nav?.intent?.kind !== "connect") return;
@@ -31,6 +33,7 @@ export function SettingsView({ app, nav, onOpenComputer }: { app: CrewbitState; 
       <section className="section">
         <h3>Look</h3>
         <LookPicker />
+        {look.characters && <button className="btn" onClick={() => showWhole(false)}>Back to the simple version</button>}
       </section>
       {onOpenComputer && <DeviceSyncSection />}
       <ProvidersSection app={app} />

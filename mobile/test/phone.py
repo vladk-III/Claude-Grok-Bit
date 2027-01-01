@@ -192,6 +192,14 @@ def close_app():
         fail("couldn't close the app")
 
 
+def whole_app():
+    """The message box of the whole app; what the app asks first is answered on the way."""
+    everything = find(text="Show me everything")
+    if everything:
+        tap(everything)
+    return find(**{"class": "android.widget.EditText"})
+
+
 def install(apk):
     """Installs the app and opens it once, so its files exist."""
     adb("root")
@@ -202,7 +210,7 @@ def install(apk):
     print(adb("install", "-r", apk).strip())
     shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     launch()
-    wait_for("the app opens", lambda: find(**{"class": "android.widget.EditText"}), 90)
+    wait_for("the app opens", whole_app, 90)
     time.sleep(3)
 
 

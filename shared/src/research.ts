@@ -181,6 +181,21 @@ interface Hit {
   date?: string;
 }
 
+/** When searches were last refused because the allowance was used up; null when they work. For a screen to offer help. */
+export const searchLimit = {
+  at: null as number | null,
+  listeners: new Set<() => void>(),
+  subscribe(fn: () => void) {
+    searchLimit.listeners.add(fn);
+    return () => void searchLimit.listeners.delete(fn);
+  },
+  get: () => searchLimit.at,
+  set(at: number | null) {
+    searchLimit.at = at;
+    searchLimit.listeners.forEach((fn) => fn());
+  },
+};
+
 async function webSearch(deps: ResearchDeps, input: SearchInput): Promise<string> {
   const { hits, answer } = await findPages(deps, input, input.max ?? 6);
   if (hits.length === 0) return `No web results for "${input.query}".`;
@@ -219,16 +234,33 @@ function timeRange(days?: number): "day" | "week" | "month" | "year" | undefined
 
 async function tavilySearch(fetchImpl: FetchLike, key: string | undefined, input: SearchInput, max: number, site?: string): Promise<Hit[]> {
   const range = timeRange(input.recent_days);
-  const res = await fetchImpl("https://api.tavily.com/search", {
+  const res = await askTavily(fetchImpl, "search", key, {
     method: "POST",
     headers: tavilyHeaders(key),
     body: JSON.stringify({ query: input.query, max_results: max, search_depth: "basic", ...(range && { time_range: range }), ...(site && { include_domains: [site] }) }),
   });
+  if (res.status === 429) searchLimit.set(Date.now());
+  else if (res.ok && searchLimit.at) searchLimit.set(null);
   if (!res.ok) throw new Error(tavilyError(res.status, key, await res.text()));
   const data = (await res.json()) as { results?: { title?: string; url?: string; content?: string; published_date?: string }[] };
   return (data.results ?? [])
     .filter((r) => r.url)
     .map((r) => ({ title: r.title ?? r.url!, url: r.url!, snippet: r.content ?? "", date: r.published_date }));
+}
+
+/**
+ * When the free allowance is used up, Tavily's answer lacks the header that lets a web page
+ * read it, so in a browser it looks like no connection. If another service does answer,
+ * that's what it was. A wrong key can be read fine.
+ */
+async function askTavily(fetchImpl: FetchLike, path: "search" | "extract", key: string | undefined, init: { method: string; headers: Record<string, string>; body: string }) {
+  try {
+    return await fetchImpl(`https://api.tavily.com/${path}`, init);
+  } catch (err) {
+    if (key || !(await fetchImpl("https://huggingface.co/api/models?limit=1").then((r) => r.ok, () => false))) throw err;
+    if (path === "search") searchLimit.set(Date.now());
+    throw new Error(tavilyError(429, key, ""));
+  }
 }
 
 function tavilyHeaders(key: string | undefined): Record<string, string> {
@@ -356,7 +388,7 @@ export function checkReadable(raw: string, context: ToolContext | undefined, see
 }
 
 async function tavilyExtract(fetchImpl: FetchLike, key: string | undefined, url: string): Promise<string> {
-  const res = await fetchImpl("https://api.tavily.com/extract", {
+  const res = await askTavily(fetchImpl, "extract", key, {
     method: "POST",
     headers: tavilyHeaders(key),
     body: JSON.stringify({ urls: [url] }),

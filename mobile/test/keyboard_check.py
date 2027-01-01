@@ -102,6 +102,10 @@ shell(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
 
 box = None
 for _ in range(30):
+    # Asked at the first start.
+    everything = find("Show me everything")
+    if everything:
+        shell(f"input tap {everything[0]} {everything[1]}")
     box = message_box()
     if box:
         break

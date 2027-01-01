@@ -1,7 +1,7 @@
 // Models running on this device (the web app downloads them from Hugging Face
 // and runs them with WebGPU). The engine only sees this small interface.
 import { COMPUTER_PROVIDER, COMPUTER_URL } from "../presets";
-import type { Provider } from "../types";
+import type { Agent, Provider } from "../types";
 import { ProviderError, type FetchLike, type TurnInput, type TurnResult } from "./adapter";
 
 export interface LocalMessage {
@@ -61,11 +61,20 @@ export const NO_RUNTIME =
   "On-device models run in the web app (including when it's installed on your phone) and the Android app. " +
   "Pick a cloud provider for this Thing here.";
 
+/**
+ * Thinking first takes a small device minutes, so a Thing set to little effort goes straight
+ * to the answer. Only the Qwen3 family has a switch for it.
+ */
+export function straight(agent: Pick<Agent, "effort" | "model">, messages: readonly LocalMessage[]): LocalMessage[] {
+  const skip = agent.effort === "low" && /qwen3(?!\.5)/i.test(agent.model);
+  return messages.map(({ role, content }, i) => ({ role, content: skip && i === messages.length - 1 && role === "user" && !content.endsWith("/no_think") ? `${content} /no_think` : content }));
+}
+
 export async function localTurn(input: TurnInput, runtime: LocalRuntime | undefined): Promise<TurnResult> {
   if (!runtime) throw new ProviderError(NO_RUNTIME);
   const usage = await runtime.generate({
     model: input.agent.model,
-    messages: [{ role: "system", content: input.system }, ...input.messages.map(({ role, content }) => ({ role, content }))],
+    messages: [{ role: "system", content: input.system }, ...straight(input.agent, input.messages)],
     signal: input.signal,
     onText: input.onText,
     onThinking: input.onThinking,

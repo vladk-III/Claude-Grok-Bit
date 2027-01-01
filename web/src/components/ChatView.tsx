@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { REVIEW_START, connectorOffer, contactOf, connectorsFor, providerNeedsKey, withConnector } from "@crewbit/shared";
+import { examplesFor, REVIEW_START, connectorOffer, contactOf, connectorsFor, providerNeedsKey, withConnector } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { useConnectors } from "../connectors/context";
 import type { Nav } from "../shells/common";
@@ -7,6 +7,7 @@ import { Icon, Glyph } from "./Icon";
 import { shrinkPicture } from "../pictures";
 import { useVoice } from "../voice";
 import { ContextBar } from "./ContextBar";
+import { MoreSearches } from "./Guide";
 import { MemoryCard } from "./Memory";
 import { MessageBubble } from "./MessageBubble";
 import { Face, WhoPicker } from "./People";
@@ -18,7 +19,10 @@ export function ChatView({
   variant = "desktop",
   onTypingChange,
   nav,
+  simple,
 }: {
+  /** For the simple version of the app. */
+  simple?: { onMoreSearches(): void };
   app: CrewbitState;
   nav?: Nav;
   onOpenSettings: () => void;
@@ -136,7 +140,7 @@ export function ChatView({
         void addPictures(e.dataTransfer.files);
       }}
     >
-      {(variant !== "mobile" || (who && !messages.length)) && (
+      {!simple && (variant !== "mobile" || (who && !messages.length)) && (
         <div className="chat-head">
           {variant !== "mobile" && nav && (
             <button className="m-icon" aria-label="Back" title="Back" onClick={nav.back}>
@@ -160,7 +164,25 @@ export function ChatView({
             <div className="empty-mark">{who ? <Face who={who} size={64} /> : <Icon name="chat" size={30} />}</div>
             <h2>{who ? `Chat with ${who.name}` : "What's on your mind?"}</h2>
             <p className="muted">{who ? who.agent?.tagline || who.members.map((m) => m.name).join(", ") : "First pick who answers you. It takes a few clicks."}</p>
-            {nav && (
+            {simple && (
+              <div className="quick-start">
+                {examplesFor(who).map((text) => (
+                  <button
+                    key={text}
+                    className="quick-card example"
+                    onClick={() => {
+                      // One that ends with a colon is for the user to finish.
+                      if (!text.endsWith(": ")) return void app.send(text);
+                      setDraft(text);
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            )}
+            {nav && !simple && (
               <div className="quick-start">
                 {!crew && (
                   <button className="quick-card primary" onClick={() => nav.go("crews", { kind: "new-crew", draft })}>
@@ -195,7 +217,7 @@ export function ChatView({
             message={m}
             agent={m.agentId ? agentsById.get(m.agentId) : undefined}
             chatId={chatId!}
-            onWeak={(id) => nav?.go("team", { kind: "member", key: `a:${id}` })}
+            onWeak={simple ? undefined : (id) => nav?.go("team", { kind: "member", key: `a:${id}` })}
             streaming={here && i > lastUserIndex}
             onKeepLayout={app.keepLayout}
             madeApp={m.appId ? app.apps.find((a) => a.id === m.appId) : undefined}
@@ -312,6 +334,8 @@ export function ChatView({
         </div>
       )}
 
+      {simple && <MoreSearches onPress={simple.onMoreSearches} />}
+
       {voice.state === "ask" && (
         // Keeping the box focused stops the page from moving under the finger (see Send).
         <div className="banner warn voice-ask" onMouseDown={(e) => e.preventDefault()}>
@@ -333,7 +357,7 @@ export function ChatView({
       )}
       {voice.state === "installing" && <div className="banner warn">Downloading your language for speech recognition…</div>}
 
-      {app.context && messages.length > 0 && <ContextBar use={app.context} />}
+      {!simple && app.context && messages.length > 0 && <ContextBar use={app.context} />}
       {app.attached.length > 0 && (
         <div className="attached" onMouseDown={(e) => e.preventDefault()}>
           {app.attached.map((p) => (

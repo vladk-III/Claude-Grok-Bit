@@ -1,6 +1,6 @@
 // The look the user chose, as CSS variables on the page.
 import { useSyncExternalStore } from "react";
-import { LOOK_KEY, lookOf, soft, type Colors, type Look } from "@crewbit/shared";
+import { LOOK_KEY, lookOf, SIMPLE_KEY, soft, type Colors, type Look } from "@crewbit/shared";
 
 const FONT = {
   sans: "var(--font)",
@@ -34,14 +34,23 @@ ${at}{${colors(l.dark)}--radius:${l.card}px;--rb:${l.button}px;--rc:${Math.min(l
 --font:${FACE[l.font ?? "system"]};--head-font:${FONT[l.head.family]};--head-weight:${l.head.weight};--head-spacing:${l.head.spacing / 20}em;}
 @media (prefers-color-scheme: light){${at}{${colors(l.light)}}}`;
 
-const read = () => {
+const read = (key: string) => {
   try {
-    return localStorage.getItem(LOOK_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 };
-let chosen = read();
+const keep = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Not kept, but shown.
+  }
+};
+let chosen = read(LOOK_KEY);
+/** The user wants the whole app, also in a look that comes with the simple one. */
+let whole = read(SIMPLE_KEY) === "off";
 let look = lookOf(chosen);
 const listeners = new Set<() => void>();
 const sheet = document.createElement("style");
@@ -55,19 +64,18 @@ function apply() {
 document.head.append(sheet);
 apply();
 
-/** Shows a look without settling on it. */
-export function tryLook(id: string) {
-  look = lookOf(id);
+export function showWhole(on: boolean) {
+  whole = on;
+  keep(SIMPLE_KEY, on ? "off" : "on");
   apply();
 }
 export function chooseLook(id: string) {
+  // Another look starts out the way it comes.
+  if (whole && id !== look.id) showWhole(false);
   chosen = id;
-  try {
-    localStorage.setItem(LOOK_KEY, id);
-  } catch {
-    // Not kept, but shown.
-  }
-  tryLook(id);
+  look = lookOf(id);
+  keep(LOOK_KEY, id);
+  apply();
 }
 const subscribe = (fn: () => void) => {
   listeners.add(fn);
@@ -76,3 +84,5 @@ const subscribe = (fn: () => void) => {
 export const useLook = () => useSyncExternalStore(subscribe, () => look);
 /** null while the user hasn't chosen one. */
 export const useChosenLook = () => useSyncExternalStore(subscribe, () => chosen);
+/** The simple version of the app: in a look with characters, unless the user wants all of it. */
+export const useSimple = () => useSyncExternalStore(subscribe, () => !!look.characters && !whole);

@@ -219,7 +219,7 @@ async function messagesTool(input: { person?: string; query?: string; app?: stri
 
 export const accounts = createAccounts(storage);
 export { chatMessages, mailConnect };
-const appFetch = ((url, init) => expoFetch(url, init)) as FetchLike;
+export const appFetch = ((url, init) => expoFetch(url, init)) as FetchLike;
 
 /** Signs in through the phone's browser; the website's oauth.html sends the user back here. */
 export const oauthDevice: OAuthDevice = {
@@ -282,7 +282,7 @@ export async function saveResearchConfig(cfg: ResearchConfig): Promise<void> {
   await storage.setItem(RESEARCH_CONFIG_KEY, JSON.stringify(cfg));
 }
 
-const nativeResearch = createResearchTools({
+export const nativeResearch = createResearchTools({
   fetch: appFetch,
   config: loadResearchConfig,
   // The app's web preview runs in a browser, with the browser's limits.

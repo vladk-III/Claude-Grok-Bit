@@ -6,7 +6,6 @@ import { ago, bestFirst, contactOf, lineOf, moodOf, describeDays, clockTime, nex
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../nav";
 import { Button, Card, Icon, IconButton, Press, Title, useTheme } from "../ui";
-import { LookQuestion } from "./Looks";
 import { Face, standingOf, stateColor, WhoPicker } from "./People";
 
 export function WorkScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
@@ -71,7 +70,6 @@ export function WorkScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
             })}
           </ScrollView>
         )}
-        <LookQuestion />
         {app.error && (
           <Pressable onPress={app.clearError} style={{ padding: 12, borderRadius: t.rb, backgroundColor: t.dangerSoft }}>
             <Text style={{ color: t.danger }}>{app.error}</Text>

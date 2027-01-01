@@ -1,7 +1,7 @@
 // Choosing how Thingkin looks.
 import { LOOKS, type Look } from "@crewbit/shared";
 import { Character } from "./Icon";
-import { chooseLook, lookCss, tryLook, useChosenLook, useLook } from "../look";
+import { chooseLook, lookCss, useLook } from "../look";
 
 const css = LOOKS.map((l) => lookCss(l, `.look-${l.id}`)).join("");
 
@@ -23,37 +23,19 @@ function Sample({ look }: { look: Look }) {
   );
 }
 
-export function LookPicker({ onPick = chooseLook }: { onPick?: (id: string) => void }) {
+export function LookPicker() {
   const look = useLook();
   return (
     <div>
       <style>{css}</style>
       <div className="looks" role="radiogroup" aria-label="Look">
         {LOOKS.map((l) => (
-          <button key={l.id} role="radio" aria-checked={l.id === look.id} aria-label={l.name} className="look-pick" onClick={() => onPick(l.id)}>
+          <button key={l.id} role="radio" aria-checked={l.id === look.id} aria-label={l.name} className="look-pick" onClick={() => chooseLook(l.id)}>
             <Sample look={l} />
           </button>
         ))}
       </div>
       <p className="muted look-about">{look.line}</p>
     </div>
-  );
-}
-
-/** Asks once. Tapping a look shows it right away; the button settles it. */
-export function LookQuestion() {
-  const chosen = useChosenLook();
-  const look = useLook();
-  if (chosen !== null) return null;
-  return (
-    <section className="section">
-      <h3>Pick your look</h3>
-      <LookPicker onPick={tryLook} />
-      <div>
-        <button className="btn primary" onClick={() => chooseLook(look.id)}>
-          Keep {look.name}
-        </button>
-      </div>
-    </section>
   );
 }

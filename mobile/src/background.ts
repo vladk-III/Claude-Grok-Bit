@@ -115,6 +115,19 @@ async function askForNotificationsOnce() {
   await askForNotifications();
 }
 
+/** Keeps something long going while the phone is locked or shows another app. */
+export function keepGoing(title: string, stop: () => void) {
+  const task = begin(title, stop);
+  void askForNotificationsOnce();
+  return {
+    ...task,
+    /** Says so when it's over and the app isn't in front. */
+    done(text: string) {
+      if (AppState.currentState !== "active") backgroundAgents?.notifyAt(0, title, text, null);
+    },
+  };
+}
+
 /** Keeps chats running in the background and says when the answer is there. */
 export const chatWatcher: RunWatcher = {
   start({ title, conversationId, stop }) {

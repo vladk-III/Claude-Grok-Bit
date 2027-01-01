@@ -778,3 +778,44 @@ div.person { cursor: default; }
 .look-face { width: 18px; height: 18px; border-radius: var(--ra); }
 .look-line { flex: 1; height: 5px; border-radius: 3px; background: var(--muted); }
 .look-about { margin: 12px 0 0; }
+
+/* ------------------------------------------------------------------------ */
+/* The simple version (shells/SimpleShell.tsx)                              */
+
+.simple-page { width: 100%; max-width: 620px; margin: 0 auto; padding: 24px 18px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; font-size: 1.1rem; }
+.simple-page h1 { margin: 0; font-size: 2rem; line-height: 1.15; }
+.simple-page h2 { margin: 16px 0 0; font-size: 1.3rem; }
+.simple-page p { margin: 0; }
+.simple-page.middle { margin: auto; gap: 22px; text-align: center; }
+.simple-page > header { display: flex; align-items: center; }
+.simple-page > header h1 { flex: 1; }
+.simple-page .section p { font-size: 1.05rem; }
+.welcome { min-height: 100%; max-width: none; justify-content: center; align-items: center; background: var(--bg); color: var(--text); font-family: var(--font); }
+.welcome > * { width: 100%; max-width: 440px; }
+.pals { display: flex; justify-content: center; gap: 12px; }
+.pals .character { width: 68px; height: 68px; }
+.btn.big { padding: 16px 20px; font-size: 1.2rem; font-weight: 700; }
+.setup-bar { height: 18px; border-radius: 9px; overflow: hidden; background: var(--panel-2); }
+.setup-bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent-fill); transition: width var(--slow); }
+.setup-bar.lost i { background: var(--warn); }
+.setup-app { display: grid; gap: 10px; }
+.link-btn.muted { color: var(--muted); min-height: 44px; }
+.helpers { display: grid; gap: 12px; }
+.helper { display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px; text-align: left; cursor: pointer; }
+.helper > span:not(.avatar, .face-pair) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.helper .title { font-size: 1.3rem; font-weight: var(--head-weight); }
+.helper.line > .icon:first-child { color: var(--accent); }
+.earlier { display: flex; align-items: center; }
+.earlier > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px; background: none; border: 0; text-align: left; cursor: pointer; }
+.earlier > button > span:last-child { min-width: 0; display: flex; flex-direction: column; }
+.state-needs { color: var(--warn); }
+.state-working { color: var(--accent); }
+.state-fresh { color: var(--ok); }
+.state-done, .state-next, .state-empty { color: var(--muted); }
+.quick-card.example { padding: 16px; font-size: 1.1rem; }
+.guide ol { margin: 0; padding: 0 0 0 1.4em; display: grid; gap: 14px; }
+.guide li::marker { color: var(--accent); font-weight: 700; }
+.guide li .btn { display: block; margin: 10px 0 0 -1.4em; text-align: center; text-decoration: none; color: inherit; }
+.guide form { display: grid; gap: 10px; }
+.guide input { padding: 12px; border: 1px solid var(--border); border-radius: var(--rc); background: var(--bg); font-size: 16px; }
+.warn-text { color: var(--warn); }

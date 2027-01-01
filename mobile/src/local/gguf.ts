@@ -2,6 +2,7 @@
 // the list of downloaded models, and the LocalRuntime the engine calls.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FS from "expo-file-system/legacy";
+import { Platform } from "react-native";
 import { HERE, LaneDesk, needMb, planLanes, thinkSplitter, type Lane, type LocalRuntime, type Sharing } from "@crewbit/shared";
 import { llama, PICTURE_MARK, SLOTS } from "../../modules/llama-cluster";
 import { devicesOf, helpersFor, laneKey, noteLostHelper, splitSummary, useLane, type ClusterWorker } from "./cluster";
@@ -88,6 +89,32 @@ export async function ggufFiles(repo: string): Promise<{ file: string; sizeBytes
 }
 
 let active: FS.DownloadResumable | null = null;
+/** The running download was stopped for now: what is here already stays. */
+let paused = false;
+
+const sizeNow = async (path: string) => {
+  const info = await FS.getInfoAsync(path).catch(() => null);
+  return info?.exists ? (info.size ?? 0) : 0;
+};
+/** How much of a model an earlier try left here. */
+export const partOf = (file: string) => sizeNow(modelPath(file));
+
+/** Goes on where an earlier try stopped, when there is one. */
+async function fetchPart(url: string, path: string, sizeBytes: number, onBytes: (n: number) => void) {
+  let from = Platform.OS === "android" ? await sizeNow(path) : 0;
+  if (from === sizeBytes) return;
+  if (from > sizeBytes) {
+    await FS.deleteAsync(path, { idempotent: true });
+    from = 0;
+  }
+  active = FS.createDownloadResumable(url, path, {}, (p) => onBytes(p.totalBytesWritten), from ? String(from) : undefined);
+  const result = await (from ? active.resumeAsync() : active.downloadAsync());
+  // Part of an error page, or of another version of the file, is of no use.
+  const wrong = !!result && (result.status >= 400 || (from > 0 && (await sizeNow(path)) !== sizeBytes));
+  if (wrong || (!result && !paused)) await FS.deleteAsync(path, { idempotent: true });
+  if (!result) throw new Error("Download stopped");
+  if (wrong) throw new Error(result.status >= 400 ? `Download failed (${result.status})` : "The download didn't arrive whole. Try again.");
+}
 
 export async function downloadGguf(
   choice: Pick<GgufChoice, "repo" | "file" | "sizeBytes" | "eyes">,
@@ -95,23 +122,20 @@ export async function downloadGguf(
 ): Promise<void> {
   await FS.makeDirectoryAsync(modelsDir(), { intermediates: true }).catch(() => {});
   const total = choice.sizeBytes + (choice.eyes?.sizeBytes ?? 0);
-  const free = await freeDiskBytes();
-  if (free !== null && free < total * 1.05) {
-    throw new Error(`Not enough storage: ${(total / 1e9).toFixed(1)} GB needed, ${(free / 1e9).toFixed(1)} GB free.`);
-  }
   const parts = [...(choice.eyes ? [choice.eyes] : []), { file: choice.file, sizeBytes: choice.sizeBytes, as: choice.file }];
+  const here = (await Promise.all(parts.map((p) => partOf(p.as)))).reduce((a, b) => a + b, 0);
+  const free = await freeDiskBytes();
+  if (free !== null && free < total * 1.05 - here) {
+    throw new Error(`Not enough storage: ${((total - here) / 1e9).toFixed(1)} GB needed, ${(free / 1e9).toFixed(1)} GB free.`);
+  }
+  paused = false;
   let done = 0;
   try {
     for (const part of parts) {
       const url = `${HF}/${choice.repo}/resolve/main/${encodeURIComponent(part.file)}`;
-      active = FS.createDownloadResumable(url, modelPath(part.as), {}, (p) => onProgress(Math.min(1, (done + p.totalBytesWritten) / total)));
-      const result = await active.downloadAsync();
-      if (!result || result.status >= 400) throw new Error(`Download failed (${result?.status ?? "cancelled"})`);
+      await fetchPart(url, modelPath(part.as), part.sizeBytes, (n) => onProgress(Math.min(1, (done + n) / total)));
       done += part.sizeBytes;
     }
-  } catch (err) {
-    for (const part of parts) await FS.deleteAsync(modelPath(part.as), { idempotent: true });
-    throw err;
   } finally {
     active = null;
   }
@@ -119,7 +143,9 @@ export async function downloadGguf(
   await saveRegistry([...list, { file: choice.file, repo: choice.repo, sizeBytes: total, downloadedAt: Date.now(), ...(choice.eyes && { eyes: choice.eyes.as }) }]);
 }
 
-export async function cancelDownload() {
+/** `keep`: what has arrived stays, for the next try. */
+export async function cancelDownload(keep = false) {
+  paused = keep;
   await active?.cancelAsync().catch(() => {});
 }
 

@@ -66,7 +66,17 @@ save({
         ],
     },
 })
+# The look with characters is the simple version, until the whole app is asked for.
+save({"crewbit:gguf-models": [{"file": "small", "repo": "a/b", "sizeBytes": 3106738272, "downloadedAt": 1}]})
 launch()
+wait_for("the simple version", lambda: find(text="Who can help?"), 90)
+time.sleep(3)
+picture("home")
+tap(find(text="Settings"))
+wait_for("its settings", lambda: find(text="Calendar, mail and files"), 20)
+time.sleep(1)
+picture("simple-settings")
+tap(scroll_to("Show everything"))
 wait_for("the board", lambda: find(text="Plan my week around what's due"), 90)
 time.sleep(3)
 picture("work")

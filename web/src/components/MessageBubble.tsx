@@ -22,7 +22,7 @@ export function MessageBubble({
   app: CrewbitState;
   chatId: string;
   /** Opens the page of an agent that does badly. */
-  onWeak(agentId: string): void;
+  onWeak?(agentId: string): void;
   message: ChatMessage;
   agent?: Agent;
   streaming: boolean;
@@ -65,7 +65,7 @@ export function MessageBubble({
       <div className="msg-body">
         <div className="msg-name">
           {message.agentName ?? agent?.name ?? "Thing"}
-          {message.model && <span className="msg-model">{message.model}</span>}
+          {onWeak && message.model && <span className="msg-model">{message.model}</span>}
         </div>
         {((message.searches?.length ?? 0) > 0 || (message.tools?.length ?? 0) > 0) && (
           <div className="searches">
@@ -145,7 +145,7 @@ export function MessageBubble({
                 {c.label}
               </button>
             ))}
-            {standing(agent).level === "weak" && (
+            {onWeak && standing(agent).level === "weak" && (
               <button className="link-btn accent" onClick={() => onWeak(agent.id)}>
                 {agent.name} isn't doing well. See what you can do
               </button>

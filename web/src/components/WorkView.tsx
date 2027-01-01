@@ -4,7 +4,6 @@ import { ago, bestFirst, contactOf, moodOf, STARTERS, type Job } from "@crewbit/
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../shells/common";
 import { Icon } from "./Icon";
-import { LookQuestion } from "./Looks";
 import { Face, standingOf, stateColor, WhoPicker } from "./People";
 import { PersonRow } from "./TeamView";
 
@@ -52,7 +51,6 @@ export function WorkView({ app, nav, phone, onTypingChange }: { app: CrewbitStat
         ) : (
           <h1>Work</h1>
         )}
-        <LookQuestion />
         {app.error && (
           <div className="banner error" onClick={app.clearError}>
             {app.error} <span className="small">(dismiss)</span>

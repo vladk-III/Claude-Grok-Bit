@@ -27,7 +27,9 @@ import { useHomeWidgets } from "./src/homeWidgets";
 import { useKeyboardInset } from "./src/keyboard";
 import { closeScreen, ScreenOverlay, useScreen } from "./src/Screen";
 import { closeTalk, TalkOverlay, useTalk } from "./src/Talk";
-import { useChosenLook } from "./src/look";
+import { SimpleApp } from "./src/screens/Simple";
+import { Welcome } from "./src/screens/Welcome";
+import { useChosenLook, useSimple } from "./src/look";
 import { Appear, Icon, useTheme } from "./src/ui";
 
 import type { Intent, Nav, Tab } from "./src/nav";
@@ -197,10 +199,14 @@ function Main() {
   const screen = useScreen();
 
   const look = useChosenLook();
+  const simple = useSimple();
 
   if (!app.loaded || look === undefined) {
     return <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: "center", padding: 32 }}>{app.error ? <Text style={{ color: t.text, textAlign: "center" }}>{app.error}</Text> : null}</View>;
   }
+
+  // Asked once; the simple version has no tabs.
+  const own = look === null ? <Welcome /> : simple ? <SimpleApp app={app} nav={nav} tab={tab} connectors={connectors} /> : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -209,8 +215,9 @@ function Main() {
       {/* Measured for the keyboard: always reaches the bottom of the screen, tab bar or not. */}
       <View ref={rootRef} collapsable={false} style={{ flex: 1 }} onLayout={onRootLayout}>
         <View style={{ flex: 1, paddingBottom: keyboard }}>
-          {tab === "chat" && <ChatScreen app={app} nav={nav} connectors={connectors} onOpenSettings={() => setTab("settings")} />}
-          {tab !== "chat" && (
+          {own}
+          {!own && tab === "chat" && <ChatScreen app={app} nav={nav} connectors={connectors} onOpenSettings={() => setTab("settings")} />}
+          {!own && tab !== "chat" && (
             <Appear key={tab} style={{ flex: 1 }}>
               {(tab === "routines" || tab === "local") && (
                 <Pressable onPress={() => nav.go("settings")} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
@@ -230,8 +237,8 @@ function Main() {
           )}
         </View>
         {/* While the keyboard is up, the tab bar steps aside so the screen keeps the room. */}
-        {keyboard === 0 && tab === "chat" && <SafeAreaView edges={["bottom"]} />}
-        {keyboard === 0 && tab !== "chat" && (
+        {keyboard === 0 && (own || tab === "chat") && <SafeAreaView edges={["bottom"]} />}
+        {keyboard === 0 && !own && tab !== "chat" && (
           <SafeAreaView
             edges={["bottom"]}
             style={{

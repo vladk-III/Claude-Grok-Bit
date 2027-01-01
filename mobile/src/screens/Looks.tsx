@@ -2,8 +2,8 @@
 import { ScrollView, View } from "react-native";
 import { Text } from "../text";
 import { LOOKS, type Look } from "@crewbit/shared";
-import { chooseLook, tryLook, useChosenLook, useLook } from "../look";
-import { Button, Card, Character, Press, themeOf, Title, useTheme } from "../ui";
+import { chooseLook, useLook } from "../look";
+import { Character, Press, themeOf, useTheme } from "../ui";
 
 /** A small piece of the app in that look. */
 function Sample({ look, on, wide }: { look: Look; on: boolean; wide?: boolean }) {
@@ -45,36 +45,19 @@ function Sample({ look, on, wide }: { look: Look; on: boolean; wide?: boolean })
   );
 }
 
-export function LookPicker({ onPick = chooseLook }: { onPick?: (id: string) => void }) {
+export function LookPicker() {
   const t = useTheme();
   const look = useLook();
   return (
     <View style={{ gap: 10 }}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
         {LOOKS.map((l) => (
-          <Press key={l.id} onPress={() => onPick(l.id)} label={`Look: ${l.name}`} selected={l.id === look.id}>
+          <Press key={l.id} onPress={() => chooseLook(l.id)} label={`Look: ${l.name}`} selected={l.id === look.id}>
             <Sample look={l} on={l.id === look.id} />
           </Press>
         ))}
       </ScrollView>
       <Text style={{ color: t.muted, fontSize: 14, lineHeight: 20 }}>{look.line}</Text>
     </View>
-  );
-}
-
-/** Asks once. Tapping a look shows it right away; the button settles it. */
-export function LookQuestion() {
-  const chosen = useChosenLook();
-  const look = useLook();
-  if (chosen !== null) return null;
-  return (
-    <Card>
-      <Title size={19}>Pick your look</Title>
-      <View style={{ height: 10 }} />
-      <LookPicker onPick={tryLook} />
-      <View style={{ marginTop: 12 }}>
-        <Button title={`Keep ${look.name}`} kind="primary" onPress={() => chooseLook(look.id)} />
-      </View>
-    </Card>
   );
 }

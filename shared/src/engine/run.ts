@@ -18,7 +18,7 @@ import { clipMiddle, compactTurns, charsFor, SUMMARY_PROMPT, wholeCharacters } f
 import { ACTION_TOOL, actionConnector, actionIn, perform } from "./actions";
 import { asksForSearch, searchIntent, withoutSources, type ChatLine } from "./intent";
 import { aboutTheUser, lookUp, personalPlan, planFor, SOURCE_CONNECTORS, type PersonalPlan, type PersonalSource } from "./personal";
-import { copiesOf, NO_RUNTIME, type LocalRuntime } from "./local";
+import { copiesOf, NO_RUNTIME, straight, type LocalRuntime } from "./local";
 import { afterEmptyThink, fitTurns, scoutTurn, sharedSourcesSince, type Generate } from "./scout";
 import { appAsk, appToolsFor, appToolTarget, performApp, runAppTool, tableText, type AppAccess } from "../apps/build";
 import type { MiniAppStore } from "../apps/store";
@@ -1330,7 +1330,7 @@ function makeGenerate(base: TurnInput, runtime: LocalRuntime | undefined): Gener
       if (!runtime) throw new ProviderError(NO_RUNTIME);
       const u = await runtime.generate({
         model: base.agent.model,
-        messages: [{ role: "system", content: req.system }, ...req.messages.map(({ role, content }) => ({ role, content }))],
+        messages: [{ role: "system", content: req.system }, ...(req.grammar ? req.messages.map(({ role, content }) => ({ role, content })) : straight(base.agent, req.messages))],
         signal: base.signal,
         onText,
         onThinking,

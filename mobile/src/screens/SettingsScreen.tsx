@@ -27,6 +27,7 @@ import { IncomingSection } from "./Incoming";
 import { ConnectorsSection } from "./ConnectorsSection";
 import { MemorySection } from "./Memory";
 import { LookPicker } from "./Looks";
+import { showWhole } from "../look";
 import { PRIVACY_URL, VERSION } from "../store";
 import { Button, Card, Icon, Chip, Field, Input, Row, useTheme, Title } from "../ui";
 
@@ -59,6 +60,7 @@ export function SettingsScreen({ app, nav, connectors }: { app: CrewbitState; na
       ))}
       <Section title="Look">
         <LookPicker />
+        {t.look.characters && <Button title="Back to the simple version" onPress={() => showWhole(false)} />}
       </Section>
       {connectFirst && <ConnectorsSection app={app} connectors={connectors} />}
       <DeviceSyncSection />

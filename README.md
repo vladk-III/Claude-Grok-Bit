@@ -48,6 +48,12 @@ app's first name, Crewbit, so that older versions keep working with newer ones.
 4. When it finishes, the app is live at **`https://<your-username>.github.io/<repo-name>/`**.
    For this repo: <https://vladk-iii.github.io/Claude-Grok-Bit/>.
 
+**The simple way.** The first time it opens, the app asks how you want it. **Keep it simple** gives you one
+button: it picks the AI that suits your device, downloads it, checks web search and shows four Things to
+talk to. No accounts, keys or settings. On an iPhone or iPad, and in browsers without access to the graphics chip, the website
+can't run its own AI well, so there it walks you through a free Google key instead (Google may then use what you write to improve its products).
+**Show me everything** is the whole app, described below. Switch any time under Settings.
+
 ### 2. Add your AI keys
 
 Open the app → **Settings → AI providers**. Edit **Anthropic (Claude)** and paste your key, or
@@ -125,7 +131,7 @@ the change on the next sync. **Settings → Backup** downloads everything as one
   suggests a replacement. It takes over the job, Kins and chats, its instructions include what went
   wrong before, and it uses the model of your best-rated Thing if that one is different. Nothing happens
   without your tap, and you can bring anyone back. Ratings sync between your own devices; AI services never see them.
-- **Look**: five designs, each dark and light, under Settings → Look.
+- **Look**: five designs, each dark and light, under Settings → Look. **Pals** also comes with the simple version of the app.
 
 ## Providers and privacy
 

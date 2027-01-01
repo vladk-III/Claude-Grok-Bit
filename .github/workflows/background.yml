@@ -2,6 +2,7 @@
 # - agents finish their work and routines have their report ready on time (background)
 # - agents find the user's texts, chat messages and email (connect)
 # - two jobs run at once, one of them on a helper's copy of the model (together)
+# - the simple version sets itself up with a real download, and answers (simple)
 # - a phone helps a cluster overnight (helper), and runs its own routine with a helper (main)
 name: Check Android background work
 
@@ -13,6 +14,8 @@ on:
       - "mobile/package.json"
       - "mobile/src/background.ts"
       - "mobile/src/local/**"
+      - "mobile/src/screens/Simple.tsx"
+      - "shared/src/simple.ts"
       - "mobile/src/wizard/ClusterWizard.tsx"
       - "mobile/modules/background-agents/**"
       - "mobile/modules/chat-messages/**"
@@ -108,6 +111,9 @@ jobs:
             run: together_check.py app/app-release.apk tools/smol.gguf tools/thingkin-helper
           - name: split
             run: split_check.py app/app-release.apk tools/smol.gguf tools/thingkin-helper
+          - name: simple
+            run: simple_check.py app/app-release.apk
+            ram: 4096M
     name: ${{ matrix.name }}
     steps:
       # The check itself always comes from this commit, whichever app version it tests.
@@ -129,4 +135,6 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7_pro
+          ram-size: ${{ matrix.ram }}
+          disk-size: 8G
           script: python3 mobile/test/${{ matrix.run }}

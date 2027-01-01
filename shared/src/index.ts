@@ -34,6 +34,7 @@ export * from "./glyphs";
 export { character, moodOf, type Mood, type Shape } from "./characters";
 export * from "./icons";
 export * from "./looks";
+export * from "./simple";
 export * from "./team";
 export * from "./board";
 export * from "./apps/spec";

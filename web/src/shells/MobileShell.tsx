@@ -141,7 +141,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
  * page; this covers the rest (Safari, Samsung Internet, older Chrome), which
  * only shrink the visual viewport and pan the page under the keyboard.
  */
-function useKeyboardAwareHeight() {
+export function useKeyboardAwareHeight() {
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;

@@ -100,6 +100,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
         outputTokens++;
       },
     });
+    const noThink = /\/no_think\s*$/.test(msg.messages[msg.messages.length - 1]?.content ?? "");
     const prompt = pipe.tokenizer.apply_chat_template(msg.messages, { add_generation_prompt: true, tokenize: false });
     const inputTokens = typeof prompt === "string" ? pipe.tokenizer.encode(prompt).length : 0;
     await pipe(msg.messages, {
@@ -107,6 +108,8 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       do_sample: false,
       streamer,
       stopping_criteria: stopper,
+      // Small models overlook the written switch; the template's own one ends the thinking for them.
+      ...(noThink && { tokenizer_encode_kwargs: { enable_thinking: false } }),
     });
     post({ type: "done", id: msg.id, inputTokens, outputTokens });
   } catch (err) {
