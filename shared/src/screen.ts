@@ -6,6 +6,7 @@ import { TODAY } from "./apps/today";
 import type { MiniAppStore } from "./apps/store";
 import { coerce, localDate, type AppField, type AppTable, type MiniApp } from "./apps/spec";
 import { addRow, cap, putTask, titleOf, type Added, type NewEvent } from "./apps/tasks";
+import { accounts, setTotal } from "./apps/account";
 import { balanceOnScreen, cash, ledgerOf, ledgers, setBalance } from "./apps/ledger";
 import { notesOf } from "./apps/keep";
 import { todoOf } from "./apps/todo";
@@ -194,8 +195,9 @@ export async function readScreen(text: string, store: MiniAppStore, o: ScreenOpt
   // What the site itself says the balance is: right, whatever was missed before.
   const shows = o.from ? null : balanceOnScreen(body);
   const balance = async () => {
-    const [mine] = shows === null ? [] : ledgers(store);
-    const set = mine && (await setBalance(store, mine, shows!, now));
+    const [total] = shows === null ? [] : accounts(store);
+    const [mine] = shows === null ? [] : total ? [total] : ledgers(store);
+    const set = total ? await setTotal(store, total, shows!, now) : mine && "l" in mine && (await setBalance(store, mine, shows!, now));
     if (set) out.added.push(set);
     else if (mine) out.already.push(`Balance ${cash(mine.app, shows!)}`);
   };

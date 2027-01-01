@@ -4,6 +4,7 @@
 // Thingkin closed: no browser or device functions here, and nothing but plain values in and out.
 import { newId } from "../ids";
 import { canFilterBy, condition, conditions, filterFor, fits, SPAN, spansFor, type FieldFilter, type Filter, type Span } from "./filter";
+import { accountOf, totalNow } from "./account";
 import { isSettled, ledgerOf, netOf } from "./ledger";
 import { inTurn, isLate, remindersIn, todoOf, withNext, type Reminder } from "./todo";
 import { dayExtras, extraRows, habitsOf, hasExtras, hasPeople } from "./also";
@@ -740,7 +741,9 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   const timer = partOf(data.app as MiniApp, "timer");
   const filter = table ? filterOf(table, place) : {};
   const chosen = table ? conditions(table, filter, number) : [];
-  const canFilter = !calc && !!table && ((data.rows[table.name] ?? []).length > 0 || chosen.length > 0);
+  // Only the total matters there, not how it came about.
+  const account = !calc && table && lists.length === 1 ? accountOf(table) : null;
+  const canFilter = !calc && !account && !!table && ((data.rows[table.name] ?? []).length > 0 || chosen.length > 0);
   const toFilter = forms ? "sheet:filter" : "filter";
   const filterKey: Key = { text: `Filter ${table?.name}`, act: toFilter, icon: "filter", look: chosen.length ? "main" : "quiet" };
   const inHead = env.width >= (small ? 280 : 240);
@@ -780,6 +783,11 @@ export function widgetView(given: WidgetApp, ops: WidgetOp[], saved: WidgetPlace
   if (calc) {
     const inputs = calcInputs(calc, data.kept);
     lines(calc.inputs.map((x): Part => ({ part: "row", title: cap(x.name), sub: "", value: formatNumber(inputs[x.name], data.marks), done: false, act: `calc:${x.name}` })));
+    return view;
+  }
+  if (account) {
+    const last = totalNow(account, data.rows[table!.name] ?? []);
+    if (room >= high.note) put({ part: "note", text: last ? `Updated ${shortDate(dateOf(last.day)!)}` : "Tap + to enter your total." });
     return view;
   }
   if (timer && room >= high.clock) {

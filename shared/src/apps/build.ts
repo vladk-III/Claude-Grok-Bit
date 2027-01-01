@@ -15,6 +15,7 @@ import { calcInputs, calcKey, calcResults, partOf, timerMs, timerRequests, timer
 import { afterEmptyThink, type GenerateRequest } from "../engine/scout";
 import { coerce, describeTable, inOrder, isNumeric, localDate, makeApp, possibleWidgets, widgetTitle, withEdits, type AppDraft, type AppField, type AppTable, type MiniApp, type Row, type Widget } from "./spec";
 import { appMeant, mentions, plainChange, saysNoMore, unnamed, wantsDesign, withoutMention } from "./change";
+import { accountOf, totalNow } from "./account";
 import { ledgerOf, standing } from "./ledger";
 import { byBirthday, inDays, isBirthday, nameIn, nextBirthday, NO_YEAR, peopleOf, touchOf } from "./people";
 import { inTurn, isLate, planningFor, todoOf } from "./todo";
@@ -30,7 +31,7 @@ export const APP_IDEAS: { icon: string; name: string; ask: string; words: RegExp
   { icon: "🏋️", name: "Workout log", ask: "a workout log with exercise, sets, reps, weight and a progress chart", words: /workout|stretch|yoga|gym|exercise|fitness|lift|run|training/, design: "NAME: Workouts\nTABLE workouts: exercise (text); sets (number); reps (number); weight (number); date (date)" },
   { icon: "🛒", name: "Shopping list", ask: "a shopping list app with quantities and things to tick off", words: /shop|grocer|buy|pack/, design: "NAME: Shopping\nTABLE items: item (text); quantity (number); shop (text); bought (yes/no)" },
   { icon: "✅", name: "Task tracker", ask: "a task app with due dates and priorities", words: /task|to-?do|chore|project|homework|assignment/, design: "NAME: Tasks\nTABLE tasks: task (text); due (date); priority (choice: High/Medium/Low); done (yes/no)", ready: "NAME: Task tracker\nTABLE tasks: task (text); due (date); priority (choice: High/Medium/Low); completed (yes/no); time (number); notes (long text)" },
-  { icon: "🎯", name: "Prediction balance", ask: "a sports prediction balance with stakes and results", words: /predict|\bbets?\b|\bbetting\b|wager|sportsbook|parlay|\bodds\b/, design: "NAME: Predictions\nTABLE predictions: prediction (text); stake (money); returned (money); result (choice: Open/Won/Lost/Deposit/Withdrawal); date (date)" },
+  { icon: "🎯", name: "Prediction balance", ask: "the total of my sports prediction account", words: /predict|\bbets?\b|\bbetting\b|wager|sportsbook|parlay|\bodds\b/, design: "NAME: Predictions\nTABLE updates: account total (money); date (date)" },
   { icon: "🎂", name: "People", ask: "a list of birthdays and people to keep in touch with", words: /birthday|in touch|\bfriends?\b|\bfamily\b/, design: "NAME: People\nTABLE people: name (text); birthday (date); keep in touch (choice: Weekly/Every 2 weeks/Monthly/Every 3 months/Twice a year/No); last talked (date); notes (long text)" },
   { icon: "🎓", name: "Study timer", ask: "a study timer that saves minutes per subject", words: /study|focus|timer|time|hours|practice|pomodoro/, design: "NAME: Study time\nTABLE sessions: subject (text); minutes (number); date (date)" },
   { icon: "🧮", name: "Tip calculator", ask: "a tip calculator that splits the bill", words: /tip|calcul/, design: "NAME: Tip calculator\nINPUT bill = 50\nINPUT tip percent = 15\nINPUT people = 2\nRESULT tip = bill * tip percent / 100\nRESULT total = bill + tip\nRESULT each pays = total / people" },
@@ -574,7 +575,9 @@ export function tableText(t: AppTable, rows: Row[], max: number, now = new Date(
   ];
   const fmt = (n: number) => String(Math.round(n * 100) / 100);
   const lines = [`Table ${t.name}: ${rows.length} entries. Today is ${localDate(now)}.`];
-  for (const [label, within] of spans) {
+  const account = accountOf(t);
+  if (account) lines.push(`Account total now: ${(([x]) => (x ? `${fmt(x.total)}, since ${x.day}` : "not entered yet"))([totalNow(account, rows)])}. Each entry is the whole total on that day, so never add them up. When it changes, add an entry with the new total.`);
+  for (const [label, within] of account ? [] : spans) {
     const some = rows.filter((r) => within(when(t, r)));
     const sums = t.fields.filter(isNumeric).map((f) => {
       const v = some.map((r) => r[f.name]).filter((x): x is number => typeof x === "number");
@@ -1081,6 +1084,7 @@ function widgetsFor(request: string, tables: AppTable[]): Widget[] {
     const all = possibleWidgets(tables);
     return inOrder([...all.filter((w) => w.kind === "total").slice(0, 2), ...all.filter((w) => w.kind === "chart").slice(0, 1), ...tables.map((t): Widget => ({ kind: "list", table: t.name }))]);
   }
+  if (tables.length === 1 && accountOf(tables[0])) return [possibleWidgets(tables)[0], { kind: "list", table: tables[0].name }];
   const all = byFit(possibleWidgets(tables), request).map((x) => x.w);
   const some = (kind: Widget["kind"], n: number) => all.filter((w) => w.kind === kind).slice(0, n);
   return inOrder([

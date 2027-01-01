@@ -3,6 +3,7 @@
 import { newId } from "../ids";
 import type { KeyValueStorage } from "../react";
 import type { Conversation, Memory } from "../types";
+import { toAccount } from "./account";
 import { withNext } from "./todo";
 import { DAY_PREFS, type DayEvent, type DayPrefs } from "./today";
 import { coerce, type AppField, type AppHelp, type MiniApp, type Row, type Value } from "./spec";
@@ -56,7 +57,16 @@ export class MiniAppStore {
           this.broken.add(a.id);
         }
       }
-      this.apps = apps;
+      this.apps = apps.map((a) => {
+        const data = this.dataOf(a.id);
+        const now = this.broken.has(a.id) ? null : toAccount(a, data.rows);
+        if (!now) return a;
+        const next = { ...data, rows: now.rows };
+        this.data.set(a.id, next);
+        // The entries first: without them the app would start at nothing.
+        void this.write(dataKey(a.id), JSON.stringify(next)).then(() => this.write(LIST_KEY, JSON.stringify(this.apps))).catch(() => {});
+        return now.app;
+      });
     } catch {
       /* no storage: start empty */
     }

@@ -373,10 +373,9 @@ icon puts Today on the home screen, where you tick, add and change tasks without
   before a birthday and on the day, and when it's time to catch up with someone; Today and its widget show both. *"I called
   Ben"* or a tick counts as being in touch, and so do texts and chats while **Tasks from your messages** is on. Ask
   *"whose birthday is next?"*, *"who should I call?"* or *"when did I last talk to Ben?"*.
-- **Prediction balance.** Add the ready-made app of that name to follow your sports predictions: balance, what you won or
-  lost this month and a chart, also as a home-screen widget. Say *"my prediction balance is 300"*, *"I bet 20 on the
-  Lakers"*, *"Lakers won, paid 45"* or *"the Chiefs lost"*, or share a screenshot of the site to Thingkin to take over its
-  balance. Your Things on the device see it and answer *"how are my predictions doing this month?"* with exact numbers.
+- **Prediction balance.** Add the ready-made app of that name to keep one number: what your sports prediction account
+  holds now, also as a home-screen widget. Tap **+** and type the new total, say *"my prediction balance is 300"*, or share
+  a screenshot of the site to Thingkin to take over its balance. Ask *"what's my account total?"* any time.
   There is no link to a betting site or account, so it knows what you tell it.
 - **My week** shows what you got done each day, your apps' numbers next to the week before, and what is left
   lying. Your routine's report has the short version on Mondays, and *"review my week"* works in a chat.

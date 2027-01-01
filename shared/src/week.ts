@@ -1,6 +1,7 @@
 // The week in numbers, worked out here and not by a model: what got done, what is
 // left lying, money, habits and focus time, from whatever apps the user has.
 import { dueOf, habitsOf } from "./apps/also";
+import { accountOf, totalNow } from "./apps/account";
 import { cash, ledgerOf, standing } from "./apps/ledger";
 import { peopleOf } from "./apps/people";
 import { notesOf } from "./apps/keep";
@@ -71,6 +72,12 @@ export function weekOf(lists: Lists, now = new Date()): Week {
         continue;
       }
       if (dueOf(t) || !dayField || peopleOf(t)) continue;
+      const account = accountOf(t);
+      if (account) {
+        const last = totalNow(account, [...week, ...before]);
+        if (week.length && last) fact(app.name, cash(app, last.total));
+        continue;
+      }
       const ledger = ledgerOf(t);
       if (ledger) {
         const [now, was] = [week, before].map((list) => standing(ledger, list));

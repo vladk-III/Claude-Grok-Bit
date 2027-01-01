@@ -4,18 +4,25 @@ import { askData } from "../ask";
 import { sortOut } from "../capture";
 import { readScreen } from "../screen";
 import { weekOf, weekText } from "../week";
-import { APP_IDEAS, readyApp, tableText } from "./build";
+import { readDesign, tableText } from "./build";
 import { balanceOnScreen, keepLedger, ledgerSaid } from "./ledger";
 import { logSaid } from "./log";
-import { widgetTitle } from "./spec";
+import { makeApp, possibleWidgets, widgetTitle, type MiniApp } from "./spec";
 import { MiniAppStore } from "./store";
 import { chartOf, widgetApp, widgetView } from "./widget";
 
 const NOW = new Date(2026, 11, 29, 12, 0);
+/** The ready-made app as it was when it kept every stake. */
+export function oldApp(): MiniApp {
+  const draft = readDesign("NAME: Predictions\nTABLE predictions: prediction (text); stake (money); returned (money); result (choice: Open/Won/Lost/Deposit/Withdrawal); date (date)");
+  const all = possibleWidgets(makeApp(draft).app.tables);
+  const widgets = [all[0], all[1], all.find((w) => w.kind === "chart")!, { kind: "list", table: "predictions" }];
+  return { ...makeApp({ ...draft, widgets: widgets as never }).app, currency: "$" };
+}
 async function fresh() {
   const m = new Map<string, string>();
   const s = new MiniAppStore({ getItem: async (k) => m.get(k) ?? null, setItem: async (k, v) => void m.set(k, v) });
-  await s.save({ ...readyApp(APP_IDEAS.find((x) => x.name === "Prediction balance")!), currency: "$" });
+  await s.save(oldApp());
   const say = async (text: string) => (await keepLedger(text, s, NOW))?.text ?? null;
   const rows = () => Object.values(s.dataOf(s.list()[0].id).rows).flat();
   return { s, say, rows };

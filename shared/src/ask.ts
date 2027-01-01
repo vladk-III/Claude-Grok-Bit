@@ -4,6 +4,7 @@
 // isn't clearly about something the user keeps, there is no answer and others may try.
 import { agenda } from "./agenda";
 import { notesOf } from "./apps/keep";
+import { accountOf, accounts, totalNow } from "./apps/account";
 import { cash, ledgerOf, ledgers, standing } from "./apps/ledger";
 import { isNumeric, localDate, type AppField, type AppTable, type MiniApp, type Row } from "./apps/spec";
 import type { MiniAppStore } from "./apps/store";
@@ -217,7 +218,7 @@ function placeFor(ask: Ask, store: MiniAppStore, message: string): Place | null 
       if (ask.unit) field = t.fields.find((f) => isNumeric(f) && ask.unit!.test(f.name.replace(/_/g, " ")));
       if (ask.unit && !field) continue;
       // Stakes are no spending, and have their own answers.
-      if (ledgerOf(t)) continue;
+      if (ledgerOf(t) || accountOf(t)) continue;
       if (ask.money) {
         if (!moneyField) continue;
         field = moneyField;
@@ -266,8 +267,13 @@ function balanceAsked(message: string, store: MiniAppStore, now: Date): Answer |
   const text = message.replace(/\s+/g, " ").trim();
   if (text.length > 140 || !ME.test(text) || /\b(?:should|would|could|might|will|tips?|advice|recommend\w*|build|create|add|widget)\b/i.test(text) || /[.!?] \S/.test(text)) return null;
   const about = /\b(?:predict\w*|bets?|betting|wagers?|sportsbook|picks)\b/i.test(text);
-  const balance = /\bbalance\b/i.test(text) && !/\b(?:bank|savings|checking|card|credit|work|life)\b/i.test(text);
+  const balance = /\bbalance\b|\b(?:account|predictions?|betting|sportsbook) total\b/i.test(text) && !/\b(?:bank|savings|checking|card|credit|work|life)\b/i.test(text);
   if (!balance && !(about && /^(?:so |and |hey |ok )?(?:how|what|which|show|tell|am i|are|is|do i)\b|\?$/i.test(text))) return null;
+  const [mine] = accounts(store);
+  if (mine && (balance || /\b(?:how much|total|doing|stand|have)\b/i.test(text))) {
+    const last = totalNow(mine.a, mine.rows);
+    return { head: last ? `Account total: ${cash(mine.app, last.total)}` : "No account total entered yet", lines: [last && `Updated ${sayDay(last.day, now)}`, `From ${mine.app.name}`].filter((x): x is string => !!x), app: mine.app.id };
+  }
   const all = ledgers(store);
   const p = all.find((x) => text.toLowerCase().includes(x.app.name.toLowerCase())) ?? all[0];
   if (!p) return null;

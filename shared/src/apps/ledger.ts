@@ -1,6 +1,7 @@
 // A balance that goes up and down with predictions: what was staked, what came back.
 // The balance is everything that came back less everything staked; money put in counts
 // as come back, money taken out as staked. Worked out here, never by a model.
+import { accounts, setTotal, totalNow } from "./account";
 import { localDate, type AppField, type AppTable, type MiniApp, type Row } from "./spec";
 import type { MiniAppStore } from "./store";
 import type { Added } from "./tasks";
@@ -91,7 +92,8 @@ export type LedgerSaid =
 
 /** "I bet 20 on the Lakers", "Lakers won, paid 45", "my prediction balance is 350". */
 export function ledgerSaid(message: string, now = new Date()): LedgerSaid | null {
-  const text = message.replace(/\s+/g, " ").trim().replace(LEAD, "").replace(/[.!\s]+$/, "");
+  // "My account total is 350" is said like a balance.
+  const text = message.replace(/\s+/g, " ").trim().replace(LEAD, "").replace(/[.!\s]+$/, "").replace(/\b(account|predictions?|betting|sportsbook) total\b/i, "$1 balance");
   if (text.length > 160 || /[.!?] \S/.test(text)) return null;
   const is = (re: string) => text.match(new RegExp(`^(?:${re})$`, "i"));
   const set = is(`(?:my |the )?(?:current |new )?${ABOUT}balance(?: is| =|:| was)?(?: now| at| currently)? ${AMOUNT}(?: now)?`) ?? is(`(?:set|update|change|make|correct) (?:my |the )?${ABOUT}balance (?:to |= ?)?${AMOUNT}`);
@@ -121,6 +123,10 @@ export function ledgerSaid(message: string, now = new Date()): LedgerSaid | null
   return m && !/^(?:i|we|he|she|they|it|you|who)$/i.test(m[1]) ? { do: "settle", won: /won/i.test(m[2]), what: about(m[1]) } : null;
 }
 
+/** "My balance is 350" could be any balance, unless there is a reason to think of this one. */
+const otherBalance = (message: string, name: string) =>
+  !/\b(?:sports?|predict\w*|bet\w*|picks?|wager\w*|sportsbook)\b/i.test(message) && !new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(message) && /\b(?:bank|savings|checking|card|credit)\b/i.test(message);
+
 export interface LedgerDone {
   app: string;
   added?: Added;
@@ -129,6 +135,14 @@ export interface LedgerDone {
 /** Does what was said. Null when it isn't about the user's predictions after all. */
 export async function keepLedger(message: string, store: MiniAppStore, now = new Date()): Promise<LedgerDone | null> {
   const said = ledgerSaid(message, now);
+  const [mine] = said?.do === "balance" || said?.do === "move" ? accounts(store) : [];
+  if (said && mine) {
+    if (said.do === "balance" && otherBalance(message, mine.app.name)) return null;
+    const was = totalNow(mine.a, mine.rows)?.total ?? 0;
+    const to = said.do === "balance" ? said.to : said.do === "move" ? cents(was + said.amount) : was;
+    const added = await setTotal(store, mine, to, now);
+    return { app: mine.app.id, ...(added && { added }), text: `${added ? "Updated." : "That's the total I have as well."}\n\nAccount total: **${cash(mine.app, to)}**` };
+  }
   const all = said ? ledgers(store) : [];
   const p = all[0];
   if (!said || !p) return null;
@@ -140,8 +154,7 @@ export async function keepLedger(message: string, store: MiniAppStore, now = new
     return row && { app: app.id, table: t.name, row: row.id };
   };
   if (said.do === "balance") {
-    // "My balance is 350" could be any balance, unless there is a reason to think of this one.
-    if (!/\b(?:sports?|predict\w*|bet\w*|picks?|wager\w*|sportsbook)\b/i.test(message) && !new RegExp(`\\b${app.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(message) && /\b(?:bank|savings|checking|card|credit)\b/i.test(message)) return null;
+    if (otherBalance(message, app.name)) return null;
     const added = await setBalance(store, p, said.to, now);
     return done(added ? "Your balance is up to date." : "That's the balance I have as well.", added);
   }

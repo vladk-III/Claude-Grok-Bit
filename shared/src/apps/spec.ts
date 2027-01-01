@@ -1,6 +1,7 @@
 // Apps the user's agents build: tables for the data, and widgets wired to them.
 // Whatever a model comes up with goes through makeApp, which only lets through
 // what works.
+import { accountOf } from "./account";
 import { ledgerOf } from "./ledger";
 import { peopleOf } from "./people";
 import { todoOf } from "./todo";
@@ -295,6 +296,7 @@ export function widgetTitle(w: Widget): string {
     case "total":
       if (w.less) return w.when === "all" ? "Balance" : cap(`won or lost ${WHEN[w.when]}`);
       if (w.how === "count") return `${cap(w.table)} ${WHEN[w.when]}`;
+      if (w.how === "latest" && w.field === "account total") return "Account total";
       return cap(`${w.how === "average" ? "average " : w.how === "latest" ? "latest " : ""}${w.field}${w.how === "latest" || (w.how === "average" && w.when === "all") ? "" : ` ${WHEN[w.when]}`}`);
     case "chart":
       if (w.less) return `Balance by ${w.by}`;
@@ -311,6 +313,15 @@ export function possibleWidgets(tables: AppTable[]): Widget[] {
       const net = { table, how: "sum" as const, field: ledger.back.name, less: ledger.stake.name };
       out.push({ kind: "total", ...net, when: "all" }, { kind: "total", ...net, when: "month" }, { kind: "total", ...net, when: "week" }, { kind: "total", ...net, when: "today" });
       out.push({ kind: "chart", ...net, by: "day" }, { kind: "chart", ...net, by: "week" }, { kind: "chart", ...net, by: "month" }, { kind: "chart", table, how: "count", by: ledger.result.name }, { kind: "form", table });
+      continue;
+    }
+    // The newest total counts; adding them up says nothing.
+    const account = accountOf({ fields });
+    if (account) {
+      const of = { table, field: account.total.name };
+      out.push({ kind: "total", ...of, how: "latest", when: "all" });
+      if (account.date) out.push({ kind: "chart", ...of, how: "average", by: "day" }, { kind: "chart", ...of, how: "average", by: "month" });
+      out.push({ kind: "form", table });
       continue;
     }
     // Nothing to add up about people.
