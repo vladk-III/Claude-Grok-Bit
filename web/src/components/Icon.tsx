@@ -22,7 +22,7 @@ export function Glyph({ icon }: { icon: string }) {
 
 export function Character({ emoji, color, mood }: { emoji: string; color: string; mood?: Mood }) {
   return (
-    <svg className={`character ${mood ?? ""}`} viewBox="0 0 48 48" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg className={`character mood-${mood ?? "busy"}`} viewBox="0 0 48 48" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       {character(emoji, color, mood).map((s, i) => (
         <path key={i} className={s.eye ? "eye" : s.light ? "light" : undefined} d={s.d} fill={s.fill} stroke={s.stroke} strokeWidth={s.width} />
       ))}

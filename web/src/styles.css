@@ -29,7 +29,7 @@ h1, h2, h3, .title { font-family: var(--head-font); font-weight: var(--head-weig
 .look-sample .character { width: 30px; height: 30px; }
 @media (prefers-reduced-motion: no-preference) {
   .character .eye { transform-box: fill-box; transform-origin: center; animation: eye-blink 6s infinite; }
-  .character.think .light { animation: glow 1.4s ease-in-out infinite; }
+  .character.mood-think .light { animation: glow 1.4s ease-in-out infinite; }
 }
 @keyframes eye-blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(0.1); } }
 @keyframes glow { 50% { opacity: 0.35; } }
