@@ -1,25 +1,30 @@
 // The skill store: what Things can learn, who knows it, and making your own.
 import { useEffect, useState, type ReactNode } from "react";
 import { Alert, BackHandler, ScrollView, Share, View } from "react-native";
-import { canLearn, hasSkill, newId, readSkill, shareSkill, skillList, withSkill, worksOn, type Recipe, type Skill } from "@crewbit/shared";
+import { canLearn, hasSkill, newId, readSkill, SEARCH_SERVICES, shareSkill, skillList, trySearch, withSkill, worksOn, type Recipe, type ResearchConfig, type SearchService, type Skill } from "@crewbit/shared";
 import { newRecipe, useShelf, useSkillDraft, useTry, type CrewbitState } from "@crewbit/shared/react";
-import { skills } from "../connectors";
+import { appFetch, loadResearchConfig, saveResearchConfig, skills } from "../connectors";
 import { Markdown } from "../Markdown";
 import type { Nav } from "../nav";
 import { Text } from "../text";
 import { Avatar, Button, Chip, Field, Glyph, IconButton, IconPicker, Input, Press, Row, Title, useTheme } from "../ui";
 import { HERE } from "./SkillPicker";
 
-function Page({ back, onBack, children }: { back: string; onBack: () => void; children: ReactNode }) {
+function Page({ back, onBack, children }: { back?: string; onBack?: () => void; children: ReactNode }) {
   useEffect(() => {
+    if (!onBack) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => (onBack(), true));
     return () => sub.remove();
   }, [onBack]);
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 14 }} keyboardShouldPersistTaps="handled">
-      <View style={{ marginLeft: -10, flexDirection: "row" }}>
-        <IconButton name="back" label={back} onPress={onBack} />
-      </View>
+      {onBack && back ? (
+        <View style={{ marginLeft: -10, flexDirection: "row" }}>
+          <IconButton name="back" label={back} onPress={onBack} />
+        </View>
+      ) : (
+        <View />
+      )}
       {children}
     </ScrollView>
   );
@@ -79,8 +84,8 @@ export function SkillsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
       </View>
     );
   return (
-    <Page back="Back to the team" onBack={() => nav.go("team", { kind: "member", key: "" })}>
-      <Title>Skills</Title>
+    <Page>
+      <Title>Store</Title>
       <Text style={{ color: t.muted, lineHeight: 20 }}>Give a Thing the skills that fit its job. For the rest, it asks a friend. All of them are free.</Text>
       <Row>
         <Button title="Make your own" onPress={() => setMaking(newRecipe(newId("my")))} />
@@ -126,7 +131,7 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
   const filled = Object.fromEntries(Object.entries(usual).filter(([, v]) => v.trim()));
   const mine = r?.asks.filter((a) => a.usual) ?? [];
   return (
-    <Page back="Back to the skills" onBack={onBack}>
+    <Page back="Back to the store" onBack={onBack}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
         <SkillIcon icon={skill.icon} size={60} />
         <View style={{ flex: 1, gap: 4 }}>
@@ -157,6 +162,7 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
           );
         })}
       </View>
+      {skill.id === "web" && <SearchEngine onMore={() => nav.go("settings")} />}
       {r && (
         <View>
           {mine.length > 0 && <Title size={17} style={{ marginBottom: 6 }}>Your usual</Title>}
@@ -196,6 +202,53 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
         </View>
       )}
     </Page>
+  );
+}
+
+/** Which search the Things use, and a way to see what it finds. */
+function SearchEngine({ onMore }: { onMore: () => void }) {
+  const t = useTheme();
+  const tried = useTry(skills);
+  const [cfg, setCfg] = useState<ResearchConfig | null>(null);
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState("");
+  useEffect(() => void loadResearchConfig().then(setCfg), []);
+  if (!cfg) return null;
+  const pick = (search: SearchService) => {
+    const next = { ...cfg, search };
+    setCfg(next);
+    setFound("");
+    void saveResearchConfig(next);
+  };
+  const offered = SEARCH_SERVICES.filter((s) => s.id === "own" || s.id === "tavily" || s.id === cfg.search);
+  return (
+    <View>
+      <Title size={17} style={{ marginBottom: 6 }}>Search with</Title>
+      <Row>
+        {offered.map((s) => (
+          <Chip key={s.id} label={s.name} selected={cfg.search === s.id} onPress={() => pick(s.id)} />
+        ))}
+      </Row>
+      <Text style={{ color: t.muted, lineHeight: 20, marginTop: 8, marginBottom: 12 }}>{SEARCH_SERVICES.find((s) => s.id === cfg.search)!.note}</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Input accessibilityLabel="Search words" value={query} onChangeText={setQuery} placeholder="Best time to plant garlic" />
+        </View>
+        <Button
+          title={tried.busy ? "Searching…" : "Search"}
+          kind="primary"
+          disabled={!query.trim() || tried.busy}
+          onPress={() => {
+            setFound("");
+            void tried.run(async () => setFound(await trySearch({ fetch: appFetch, native: true }, cfg, query)));
+          }}
+        />
+      </View>
+      <Tried error={tried.error} result={found} />
+      <Row>
+        <Button title="More search settings" onPress={onMore} />
+      </Row>
+    </View>
   );
 }
 

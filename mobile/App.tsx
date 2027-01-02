@@ -35,10 +35,11 @@ import { Appear, Icon, useTheme } from "./src/ui";
 
 import type { Intent, Nav, Tab } from "./src/nav";
 /** Opened from one of the tabs below; which of them stays marked. */
-const UNDER: Partial<Record<Tab, Tab>> = { agents: "team", crews: "team", skills: "team", routines: "settings", local: "settings" };
+const UNDER: Partial<Record<Tab, Tab>> = { agents: "team", crews: "team", routines: "settings", local: "settings" };
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "work", label: "Work", icon: "work" },
   { id: "team", label: "Team", icon: "crews" },
+  { id: "skills", label: "Store", icon: "store" },
   { id: "apps", label: "Today", icon: "today" },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
@@ -101,6 +102,8 @@ function Main() {
     defaultServerUrl: process.env.EXPO_PUBLIC_CREWBIT_SERVER_URL ?? "",
   });
   const [tab, setTab] = useState<Tab>("work");
+  /** Counts taps on the Store tab while it is open: each goes back to its first page. */
+  const [again, setAgain] = useState(0);
   /** The tab to go back to from a chat. */
   const from = useRef<Tab>("work");
   if (tab !== "chat") from.current = UNDER[tab] ?? tab;
@@ -231,7 +234,7 @@ function Main() {
               {tab === "team" && <TeamScreen app={app} nav={nav} />}
               {tab === "agents" && <AgentsScreen app={app} nav={nav} />}
               {tab === "crews" && <CrewsScreen app={app} nav={nav} />}
-              {tab === "skills" && <SkillsScreen app={app} nav={nav} />}
+              {tab === "skills" && <SkillsScreen key={again} app={app} nav={nav} />}
               {tab === "apps" && <AppsScreen app={app} nav={nav} />}
               {tab === "routines" && <RoutinesScreen app={app} nav={nav} />}
               {tab === "local" && <LocalScreen app={app} nav={nav} />}
@@ -256,7 +259,7 @@ function Main() {
               return (
               <Pressable
                 key={x.id}
-                onPress={() => nav.go(x.id, x.id === "team" ? { kind: "member", key: "" } : undefined)}
+                onPress={() => x.id === "skills" && tab === "skills" ? setAgain((n) => n + 1) : nav.go(x.id, x.id === "team" ? { kind: "member", key: "" } : undefined)}
                 accessibilityRole="tab"
                 accessibilityLabel={waiting ? `${x.label}, ${waiting} ${waiting === 1 ? "needs" : "need"} you` : x.label}
                 accessibilityState={{ selected: on }}

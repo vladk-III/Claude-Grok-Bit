@@ -1,0 +1,28 @@
+# Asks the app's own web search and Tavily the same questions over the real internet.
+name: Compare the web search
+
+on:
+  push:
+    paths:
+      - "shared/src/websearch.ts"
+      - "shared/test/search_compare.mts"
+      - ".github/workflows/search.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx tsx shared/test/search_compare.mts
+        env:
+          BOTH: "1"

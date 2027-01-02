@@ -2,8 +2,10 @@
 // asks several open sources at once, each through the door it offers for
 // programs, and ranks what comes back on the device:
 //   Wikipedia, news articles (GDELT), question-and-answer sites (Stack Exchange),
-//   technology news (Hacker News), the sites the user picked, and, if they run
-//   one, their own SearXNG. Nobody sees all of what is asked, and no key is needed.
+//   technology news (Hacker News), Purili's index of the whole web, the sites
+//   the user picked, and, if they run one, their own SearXNG.
+// Then it does what a search company does for its customers: opens the best pages,
+// takes the passages that answer the question, and ranks again by what they say.
 // It never reads Google's or Bing's result pages: their rules forbid it.
 import type { FetchLike } from "./engine/adapter";
 import { appHeaders, wikiHeaders, hostOf, isLocalHost } from "./net";
@@ -13,6 +15,8 @@ export interface Hit {
   url: string;
   snippet: string;
   date?: string;
+  /** How well it fits the question, 0 to 1. */
+  score?: number;
 }
 
 interface Found extends Hit {
@@ -29,6 +33,10 @@ export interface OwnSearch {
   searx?: string;
   /** False in a browser, which can't open other sites. */
   native: boolean;
+  /** Ask Purili, an independent index of the whole web (puri.li): no key, no profiles, for personal use. */
+  web?: boolean;
+  /** Opens a page that was found. Without it, results keep the few words their source gave. */
+  read?(url: string): Promise<{ text: string; date?: string } | null>;
 }
 
 const FILLER = new Set(
@@ -142,6 +150,58 @@ async function searxng(fetchImpl: FetchLike, address: string, text: string, days
   return (data.results ?? []).filter((r) => r.url).slice(0, 12).map((r, i) => ({ title: plain(r.title ?? r.url!), url: r.url!, snippet: plain(r.content ?? "").slice(0, 500), date: day(r.publishedDate ?? undefined), bonus: 1 - i * 0.05, need: 0 }));
 }
 
+/** Purili's index of the whole web, or its pages of one site. */
+export async function wholeWeb(fetchImpl: FetchLike, text: string, site?: string): Promise<Found[]> {
+  const data = await json<{ results?: { title?: string; url?: string; description?: string }[] }>(fetchImpl, `https://puri.li/api/search?${query({ q: `${site ? `site:${site} ` : ""}${text}`.slice(0, 400) })}`);
+  return (data.results ?? [])
+    .filter((r) => r.url && siteAddress(r.url))
+    .slice(0, 10)
+    .map((r, i) => ({ title: plain(r.title || r.url!), url: r.url!, snippet: plain(r.description ?? ""), bonus: 0.5 - i * 0.04, need: site ? 0 : 0.4 }));
+}
+
+/** The text Purili kept of a page, for where the page itself can't be opened. */
+export async function storedPage(fetchImpl: FetchLike, url: string): Promise<string> {
+  const data = await json<{ content?: string }>(fetchImpl, `https://puri.li/api/context?${query({ url })}`);
+  return data.content?.trim() ?? "";
+}
+
+/** The parts of a page that say most about the question, in the page's order. */
+export function passagesOf(text: string, question: string, max = 480): string {
+  const words = [...new Set(keyWords(question).map(stem))];
+  const pieces: string[] = [];
+  for (const line of text.split(/\n+/)) {
+    let piece = "";
+    for (const s of line.replace(/^[#•|\s]+/, "").split(/(?<=[.!?])\s+/)) {
+      if (piece && piece.length + s.length > 230) {
+        pieces.push(piece);
+        piece = "";
+      }
+      piece += `${piece ? " " : ""}${s.slice(0, 400)}`;
+    }
+    if (piece) pieces.push(piece);
+  }
+  const has = pieces.slice(0, 600).map((p) => {
+    const in_ = new Set(wordsOf(p).map(stem));
+    return words.filter((w) => in_.has(w));
+  });
+  // A word found everywhere on the page says little about where the answer is.
+  const often = new Map(words.map((w) => [w, has.filter((h) => h.includes(w)).length]));
+  const worth = has.map((h, i) => h.reduce((n, w) => n + 1 / (1 + Math.log(often.get(w)!)), 0) * (pieces[i].length < 40 ? 0.3 : 1));
+  const order = worth.map((w, i) => ({ w, i })).filter((x) => x.w > 0).sort((a, b) => b.w - a.w || a.i - b.i);
+  const picked: number[] = [];
+  let room = max;
+  for (const { i } of order) {
+    // The line after a heading or a question is where the answer starts.
+    for (const k of pieces[i].length < 90 && pieces[i + 1] ? [i, i + 1] : [i]) {
+      if (picked.includes(k) || (picked.length && pieces[k].length + 3 > room)) continue;
+      picked.push(k);
+      room -= pieces[k].length + 3;
+    }
+    if (room < 80) break;
+  }
+  return picked.sort((a, b) => a - b).map((i) => pieces[i]).join(" … ").slice(0, max);
+}
+
 // ---- the user's own sites ---------------------------------------------------------
 
 /** "bbc.com/news" as a full address, or null when it isn't one on the internet. */
@@ -218,12 +278,16 @@ function match(words: string[], hit: Hit): { part: number; score: number } {
   return { part: inBody, score: inBody + 0.5 * (stems.filter((w) => title.has(w)).length / stems.length) };
 }
 
+/** How many pages are opened for one search. */
+const READ = 5;
+
 /** Searches the open sources at the same time. Fails only when every one of them did. */
 export async function ownSearch(fetchImpl: FetchLike, how: OwnSearch, text: string, max: number, recentDays?: number): Promise<Hit[]> {
   const words = keyWords(text).slice(0, 10);
   if (!words.length) return [];
   const fresh = !!recentDays || NEWS.test(text);
   const asks: Promise<Found[]>[] = [wikipedia(fetchImpl, words)];
+  if (how.web) asks.push(wholeWeb(fetchImpl, text));
   if (fresh) asks.push(news(fetchImpl, words, recentDays ?? 14));
   if (TECH.test(text)) asks.push(techNews(fetchImpl, words, recentDays ?? (fresh ? 30 : undefined)));
   const site = ASK_SITES.find(([topic]) => topic.test(text));
@@ -244,14 +308,16 @@ export async function ownSearch(fetchImpl: FetchLike, how: OwnSearch, text: stri
     found = more;
   }
   const oldest = recentDays ? Date.now() - (recentDays + 1) * 86_400_000 : 0;
-  const ranked = found
-    .map((h, i) => ({ h, ...match(words, h), i }))
-    .filter((x) => x.part >= x.h.need && !(x.h.date && Date.parse(x.h.date) < oldest))
-    // An encyclopedia rarely has this week's news.
-    .sort((a, b) => b.score + b.h.bonus - (fresh && !b.h.date ? 0.5 : 0) - (a.score + a.h.bonus - (fresh && !a.h.date ? 0.5 : 0)) || a.i - b.i);
+  const rank = (all: Found[]) =>
+    all
+      .map((h, i) => ({ h, ...match(words, h), i }))
+      .filter((x) => x.part >= x.h.need && !(x.h.date && Date.parse(x.h.date) < oldest))
+      // An encyclopedia rarely has this week's news.
+      .map((x) => ({ ...x, total: x.score + x.h.bonus - (fresh && !x.h.date ? 0.5 : 0) }))
+      .sort((a, b) => b.total - a.total || a.i - b.i)
+      .map(({ h, total }) => ({ ...h, score: Math.round(Math.max(0, Math.min(1, total / 2.5)) * 100) / 100 }));
   const seen = new Set<string>();
-  const hits = ranked
-    .map(({ h: { bonus: _b, need: _n, ...h } }) => h)
+  let best = rank(found)
     .filter((h) => {
       const key = `${h.title.toLowerCase()}`;
       const url = h.url.replace(/^https?:\/\/(www\.)?|[#?].*$|\/$/g, "");
@@ -261,6 +327,19 @@ export async function ownSearch(fetchImpl: FetchLike, how: OwnSearch, text: stri
     });
   // Say why the user's own server gave nothing, rather than hide it.
   const mine = how.searx ? all[asks.length - 1 - (how.native ? (how.sites ?? []).length : 0)] : null;
-  if (!hits.length && mine?.status === "rejected") throw mine.reason;
-  return hits.slice(0, max);
+  if (!best.length && mine?.status === "rejected") throw mine.reason;
+  if (how.read) {
+    const read = how.read;
+    const opened = await Promise.all(
+      best.slice(0, READ).map(async (h) => {
+        const page = await Promise.race([read(h.url), new Promise<null>((r) => setTimeout(() => r(null), 7_000))]).catch(() => null);
+        const said = page ? passagesOf(page.text, text) : "";
+        // A page that no longer has what was found keeps the words it was found by.
+        const better = said && match(words, { ...h, snippet: said }).part >= match(words, h).part;
+        return { ...h, ...(better && { snippet: said, bonus: h.bonus + 0.2 }), ...(page?.date && !h.date && { date: page.date }) };
+      }),
+    );
+    best = rank([...opened, ...best.slice(READ)]);
+  }
+  return best.slice(0, max).map(({ bonus: _b, need: _n, ...h }) => h);
 }

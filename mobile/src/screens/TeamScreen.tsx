@@ -58,7 +58,6 @@ export function TeamScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
     <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Title style={{ flex: 1 }}>Team</Title>
-        <Button title="Skills" onPress={() => nav.go("skills")} />
         <Button title="New Thing" onPress={() => nav.go("agents", { kind: "new-agent" })} />
         <Button title="New Kin" onPress={() => nav.go("crews", { kind: "new-crew" })} />
       </View>

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ownSearch, SEARCH_SERVICES, siteAddress, X_COMPARE, X_DEFAULTS, X_PER_DAY, X_STEPS, xCost, type ResearchConfig, type SearchService } from "@crewbit/shared";
-import { loadResearchConfig, saveResearchConfig } from "../connectors/research";
+import { asksWholeWeb, SEARCH_SERVICES, siteAddress, trySearch, X_COMPARE, X_DEFAULTS, X_PER_DAY, X_STEPS, xCost, type ResearchConfig, type SearchService } from "@crewbit/shared";
+import { loadResearchConfig, saveResearchConfig, webFetch } from "../connectors/research";
 import { Glyph } from "./Icon";
 
 const KEY_FIELD: Record<Exclude<SearchService, "own">, keyof ResearchConfig> = {
@@ -175,6 +175,16 @@ function OwnSearchSettings({ cfg, update }: { cfg: ResearchConfig; update: (patc
           Never use a search company <span className="muted small">Otherwise Tavily helps out when nothing is found.</span>
         </span>
       </label>
+      <label className="check">
+        <input type="checkbox" checked={asksWholeWeb(cfg)} onChange={(e) => update({ wholeWeb: e.target.checked })} />
+        <span>
+          Search the whole web{" "}
+          <span className="muted small">
+            Asks <a href="https://puri.li/privacy" target="_blank" rel="noreferrer">Purili</a>, a small European search engine with its own index. It builds no profiles and deletes its logs, which hold your
+            internet address and the search, after 7 days.
+          </span>
+        </span>
+      </label>
       <label className="field">
         Your own SearXNG server (optional)
         <input
@@ -200,8 +210,8 @@ function OwnSearchSettings({ cfg, update }: { cfg: ResearchConfig; update: (patc
           e.preventDefault();
           setError("");
           setFound(null);
-          ownSearch(((url, init) => fetch(url, init)) as Parameters<typeof ownSearch>[0], { sites: cfg.sites, searx: cfg.searx, native: false }, query, 5).then(
-            (hits) => setFound(hits.map((h) => h.title)),
+          trySearch({ fetch: webFetch, native: false }, cfg, query).then(
+            (text) => setFound([...text.matchAll(/^\*\*\[(.*?)\]\(/gm)].map((m) => m[1])),
             (err) => setError(err instanceof Error ? err.message : String(err)),
           );
         }}

@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Linking, Pressable, ScrollView, Switch, View } from "react-native";
 import { Text } from "../text";
 import {
-  ownSearch,
+  asksWholeWeb,
+  trySearch,
   siteAddress,
   GitHubStore,
   PROVIDER_TEMPLATES,
@@ -489,6 +490,13 @@ function OwnSearchSettings({ cfg, update }: { cfg: ResearchConfig; update: (patc
         </View>
         <Switch accessibilityLabel="Never use a search company" value={!!cfg.ownOnly} onValueChange={(v) => update({ ownOnly: v || undefined })} />
       </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: t.text }}>Search the whole web</Text>
+          <Text style={{ color: t.muted, fontSize: 12 }}>Asks Purili, a small European search engine with its own index. It builds no profiles and deletes its logs, which hold your internet address and the search, after 7 days.</Text>
+        </View>
+        <Switch accessibilityLabel="Search the whole web" value={asksWholeWeb(cfg)} onValueChange={(v) => update({ wholeWeb: v })} />
+      </View>
       <Field label="Sites you trust (optional)">
         {sites.length > 0 && (
           <Row>
@@ -541,8 +549,8 @@ function OwnSearchSettings({ cfg, update }: { cfg: ResearchConfig; update: (patc
             disabled={!query.trim()}
             onPress={() => {
               setFound("Searching…");
-              ownSearch(appFetch, { sites: cfg.sites, searx: cfg.searx, native: true }, query, 5).then(
-                (hits) => setFound(hits.map((h) => `• ${h.title}`).join("\n") || "Nothing found."),
+              trySearch({ fetch: appFetch, native: true }, cfg, query).then(
+                (text) => setFound([...text.matchAll(/^\*\*\[(.*?)\]\(/gm)].map((m) => `• ${m[1]}`).join("\n") || "Nothing found."),
                 (err) => setFound(err instanceof Error ? err.message : String(err)),
               );
             }}

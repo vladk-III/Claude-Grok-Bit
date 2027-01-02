@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FetchLike } from "./engine/adapter";
 import { createResearchTools, parseResearchConfig, searchLimit, type ResearchConfig } from "./research";
-import { ownSearch, readFeed, siteAddress } from "./websearch";
+import { ownSearch, passagesOf, readFeed, siteAddress } from "./websearch";
 
 // Answers as the services gave them on January 1, 2027, shortened.
 const WIKI = { query: { pages: [{ title: "Club soda", index: 2, extract: "Club soda is a form of carbonated water." }, { title: "Stain removal", index: 1, extract: "Stain removal is the process of removing a mark such as red wine." }] } };
@@ -64,4 +64,32 @@ test("every request says an app is asking, but names nobody", async () => {
   await ownSearch(fetchImpl, { native: true }, "latest electric cars", 5);
   assert.ok(seen.length >= 2);
   for (const h of seen) assert.match(h["User-Agent"], /^AssistantApp\/[\d.]+$/);
+});
+
+const PURILI = { results: [
+  { title: "How to clean a cast iron pan", url: "https://pans.example/clean", description: "Cast iron tips" },
+  { title: "Cast iron pan shop", url: "https://shop.example/pan", description: "Buy a cast iron pan to clean" },
+  { title: "Cast iron pan, clean", url: "http://192.168.1.1/admin", description: "cast iron pan clean" },
+] };
+const PAGE = `<html><head><title>x</title><meta property="article:published_time" content="2026-11-02"></head><body><p>Welcome to our kitchen blog, where we talk about everything we love to cook.</p><h2>How do you clean a cast iron pan?</h2><p>Scrub it with coarse salt and hot water, dry it on the stove, then rub in a thin layer of oil.</p><p>${"Our story began long ago in a small town by the sea. ".repeat(12)}</p></body></html>`;
+
+test("like a search company: finds pages on the whole web, opens them and takes out what answers the question", async () => {
+  const calls: string[] = [];
+  const f = net([[/puri\.li\/api\/search/, PURILI], [/pans\.example/, PAGE], [/shop\.example/, "", 404], [/puri\.li\/api\/context/, { content: "" }], [/wikipedia/, { query: {} }], [/stackexchange/, { items: [] }]], calls);
+  const run = (cfg: ResearchConfig, native = true) => createResearchTools({ fetch: f, config: () => cfg, native })("web_search", { query: "how to clean a cast iron pan" });
+  const out = await run({ search: "own" });
+  assert.match(out, /1\. How to clean a cast iron pan\n   https:\/\/pans\.example\/clean\n   2026-11-02\n   .*coarse salt and hot water/);
+  assert.match(out, /2\. Cast iron pan shop\n.*\n   Buy a cast iron pan/, "a page that can't be opened keeps its description");
+  assert.doesNotMatch(out, /Our story/);
+  assert.ok(!calls.some((u) => /192\.168|tavily/.test(u)), "never opens something at home, nor asks a search company");
+  calls.length = 0;
+  await run({ search: "own", ownOnly: true });
+  assert.ok(!calls.some((u) => u.includes("puri.li")), "off for who turned search companies off");
+  await run({ search: "own", ownOnly: true, wholeWeb: true });
+  assert.ok(calls.some((u) => u.includes("puri.li/api/search")));
+  calls.length = 0;
+  await run({ search: "own" }, false);
+  assert.ok(calls.some((u) => u.includes("puri.li/api/context")) && !calls.some((u) => u.includes("pans.example/clean") && !u.includes("puri.li")), "a browser asks for the stored text");
+  assert.equal(passagesOf("Nothing here.", "cast iron"), "");
+  assert.ok(passagesOf(PAGE.repeat(50), "clean cast iron pan").length <= 480);
 });

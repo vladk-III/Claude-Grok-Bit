@@ -17,8 +17,10 @@ export function saveResearchConfig(cfg: ResearchConfig) {
   }
 }
 
+export const webFetch = ((url, init) => fetch(url, init)) as FetchLike;
+
 export const webResearch = createResearchTools({
-  fetch: ((url, init) => fetch(url, init)) as FetchLike,
+  fetch: webFetch,
   config: loadResearchConfig,
   native: false,
   xMeter: {

@@ -63,9 +63,8 @@ export function SkillsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
     );
   return (
     <div className="page team">
-      <Back label="Team" onClick={() => nav.go("team", { kind: "member", key: "" })} />
       <div className="page-head">
-        <h1>Skills</h1>
+        <h1>Store</h1>
         <div className="team-new">
           <button className="btn" onClick={() => setPasting(!pasting)}>
             Add a shared one

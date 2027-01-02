@@ -8,7 +8,7 @@
 import { wikiHeaders, hostOf, isLocalHost } from "./net";
 import type { ConnectorId, ToolContext, ToolHost } from "./connectors";
 import type { FetchLike } from "./engine/adapter";
-import { ownSearch, siteAddress, type Hit } from "./websearch";
+import { ownSearch, siteAddress, storedPage, wholeWeb, type Hit, type OwnSearch } from "./websearch";
 import { xSearch, type XInput, type XMeter } from "./xsearch";
 
 export type SearchService = "tavily" | "own" | "serper" | "brave";
@@ -24,6 +24,8 @@ export interface ResearchConfig {
   searx?: string;
   /** Never ask a search company, not even when the app's own search finds nothing. */
   ownOnly?: boolean;
+  /** Ask Purili, an independent index of the whole web. Unset: unless search companies are turned off. */
+  wholeWeb?: boolean;
   /** Optional free OpenAlex key: a daily budget of its own instead of a shared one. */
   openalexKey?: string;
   /** Optional free Finnhub key for stock prices; needed in the browser, where Yahoo Finance can't be reached. */
@@ -51,7 +53,7 @@ export const SEARCH_SERVICES: { id: SearchService; name: string; needsKey: boole
     name: "Thingkin Search",
     needsKey: false,
     browser: true,
-    note: "Made for this app: it asks Wikipedia, news articles, question-and-answer sites and the sites you pick, and sorts the results on your device. No key and no search company. It knows less of the web than the others.",
+    note: "Made for this app: it searches the whole web, news, Wikipedia and the sites you pick, opens the best pages and takes out the parts that answer your question, all on your device. No key and no account.",
   },
   { id: "serper", name: "Serper (Google results)", needsKey: true, browser: true, note: "2,500 free searches, then paid." },
   {
@@ -216,6 +218,32 @@ async function xPosts(deps: ResearchDeps, input: XInput): Promise<string> {
   return xSearch({ fetch: deps.fetch, config: await deps.config(), meter: deps.xMeter, web }, input);
 }
 
+export const asksWholeWeb = (cfg: ResearchConfig): boolean => cfg.wholeWeb ?? !cfg.ownOnly;
+
+/** What the app's own search may use, with these settings on this device. */
+function ownWay(deps: Pick<ResearchDeps, "fetch" | "native">, cfg: ResearchConfig): OwnSearch {
+  const web = asksWholeWeb(cfg);
+  return {
+    sites: cfg.sites,
+    searx: cfg.searx,
+    native: deps.native,
+    web,
+    read: async (url) => {
+      const page = await openPage(deps, url);
+      if (page) return { text: page.text, date: page.published || undefined };
+      return web ? { text: await storedPage(deps.fetch, url) } : null;
+    },
+  };
+}
+
+/** One search with only the chosen service, as Markdown for a screen to show. */
+export async function trySearch(deps: Pick<ResearchDeps, "fetch" | "native">, cfg: ResearchConfig, query: string, max = 5): Promise<string> {
+  const only: ResearchConfig = { ...cfg, ownOnly: true, wholeWeb: asksWholeWeb(cfg) };
+  const { hits } = await withTimeLimit(deps.fetch, TIME_LIMITS.web_search, (fetch) => findPages({ native: deps.native, fetch, config: () => only }, { query }, max));
+  const plain = (s: string) => s.replace(/\s+/g, " ").replace(/[[\]*_`<>]/g, "");
+  return hits.map((h) => `**[${plain(h.title)}](${h.url.replace(/[()\s]/g, encodeURIComponent)})**  \n${hostOf(h.url).replace(/^www\./, "")}${h.date ? `, ${h.date.slice(0, 10)}` : ""}  \n${plain(h.snippet).slice(0, 500)}`).join("\n\n") || "Nothing found.";
+}
+
 /** Results of the chosen search service, from the whole web or from one site. */
 async function findPages(deps: ResearchDeps, input: SearchInput, max: number, site?: string): Promise<{ hits: Hit[]; answer?: string }> {
   const cfg = await deps.config();
@@ -228,10 +256,12 @@ async function findPages(deps: ResearchDeps, input: SearchInput, max: number, si
     if (!deps.native) throw new Error("Brave Search only works in the phone app. Pick Tavily or Serper in Settings → Web & research.");
     hits = await braveSearch(deps.fetch, cfg.braveKey, query, max);
   } else if (site) {
-    if (cfg.search === "own" && cfg.ownOnly) throw new Error(`Thingkin Search can't search inside ${site}.`);
-    hits = await tavilySearch(deps.fetch, cfg.tavilyKey, input, max, site);
+    const own = cfg.search === "own" && asksWholeWeb(cfg) ? await wholeWeb(deps.fetch, input.query, site).catch(() => []) : [];
+    hits = own.slice(0, max).map(({ title, url, snippet }) => ({ title, url, snippet }));
+    if (!hits.length && cfg.search === "own" && cfg.ownOnly) throw new Error(`Thingkin Search found nothing inside ${site}.`);
+    if (!hits.length) hits = await tavilySearch(deps.fetch, cfg.tavilyKey, input, max, site);
   } else {
-    const own = () => ownSearch(deps.fetch, { sites: cfg.sites, searx: cfg.searx, native: deps.native }, input.query, max, input.recent_days);
+    const own = () => ownSearch(deps.fetch, ownWay(deps, cfg), input.query, max, input.recent_days);
     const tavily = () => tavilySearch(deps.fetch, cfg.tavilyKey, input, max);
     if (cfg.search === "own") {
       hits = await own().catch((err) => {
@@ -354,6 +384,23 @@ async function braveSearch(fetchImpl: FetchLike, key: string, input: SearchInput
 
 // ---- reading pages ------------------------------------------------------------
 
+/** A page as text, opened by this device itself (private, no rate limit). Null in a browser, and for PDFs and pages built by scripts. */
+async function openPage(deps: Pick<ResearchDeps, "fetch" | "native">, url: string): Promise<{ title: string; text: string; published: string } | null> {
+  if (!deps.native || !siteAddress(url)) return null;
+  try {
+    const res = await deps.fetch(url, { headers: { "User-Agent": UA, Accept: "text/html,text/plain,*/*" } });
+    // A public page may send the phone on to something on the home network.
+    const landed = (res as { url?: string }).url;
+    if (!res.ok || (landed && isLocalHost(hostOf(landed)))) return null;
+    const raw = await res.text();
+    if (raw.startsWith("%PDF") || raw.includes("\u0000")) return null;
+    const page = /<html|<body|<head/i.test(raw.slice(0, 5000)) ? htmlToText(raw) : { title: "", text: raw };
+    return page.text.length > 300 ? { ...page, published: publishedDate(raw) } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function webRead(
   deps: ResearchDeps,
   input: { url: string; offset?: number },
@@ -362,32 +409,16 @@ async function webRead(
 ): Promise<string> {
   const url = checkReadable(input.url, context, seen);
   const cfg = await deps.config();
-  let title = "";
-  let text = "";
-  let published = "";
-  if (deps.native) {
-    // Fetch directly (private, no rate limit); fall back to Tavily for PDFs and script-built pages.
-    try {
-      const res = await deps.fetch(url, { headers: { "User-Agent": UA, Accept: "text/html,text/plain,*/*" } });
-      // A public page may send the phone on to something on the home network.
-      const landed = (res as { url?: string }).url;
-      if (res.ok && !(landed && isLocalHost(hostOf(landed)))) {
-        const raw = await res.text();
-        if (!raw.startsWith("%PDF") && !raw.includes("\u0000")) {
-          const page = /<html|<body|<head/i.test(raw.slice(0, 5000)) ? htmlToText(raw) : { title: "", text: raw };
-          if (page.text.length > 300) ({ title, text } = page);
-          published = publishedDate(raw);
-        }
-      }
-    } catch {
-      /* fall through to the extractor */
-    }
-  }
+  // Tavily reads what this device can't: PDFs and script-built pages.
+  const page = await openPage(deps, url);
+  const { title, published } = page ?? { title: "", published: "" };
+  let text = page?.text ?? "";
   // Wikipedia has a door for programs, also from a browser.
   const article = url.match(/^https:\/\/(\w+)\.(?:m\.)?wikipedia\.org\/wiki\/([^?#]+)/);
   if (!text && article && cfg.search === "own") {
     return wikipediaRead(deps, { lang: article[1], title: decodeURIComponent(article[2]).replace(/_/g, " "), offset: input.offset });
   }
+  if (!text && cfg.search === "own" && asksWholeWeb(cfg)) text = await storedPage(deps.fetch, url).catch(() => "");
   if (!text && cfg.search === "own" && cfg.ownOnly) throw new Error("That page couldn't be read directly.");
   if (!text) text = await tavilyExtract(deps.fetch, cfg.tavilyKey, url);
   return paginate(`${title ? `${title}\n` : ""}${url}${published ? `\nPublished: ${published}` : ""}`, text, input.offset ?? 0);

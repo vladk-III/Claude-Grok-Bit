@@ -10,7 +10,7 @@ export type Tab = "work" | "team" | "chat" | "agents" | "crews" | "skills" | "ap
 export type Intent = { kind: "new-agent" } | { kind: "new-crew"; agentIds?: string[]; draft?: string } | { kind: "draft"; text: string; send?: boolean } | { kind: "app"; id: string } | { kind: "connect" } | { kind: "edit-agent" | "edit-crew"; id: string } | { kind: "member"; /** Empty for the whole team. */ key: string };
 
 /** The screen a page belongs to, when it has no entry of its own. */
-export const UNDER: Partial<Record<Tab, Tab>> = { agents: "team", crews: "team", skills: "team" };
+export const UNDER: Partial<Record<Tab, Tab>> = { agents: "team", crews: "team" };
 
 export function useNav(first: Tab) {
   const [tab, setTab] = useState<Tab>(first);

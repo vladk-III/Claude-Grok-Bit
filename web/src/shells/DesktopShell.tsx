@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
 import { AppsView } from "../components/AppsView";
@@ -16,6 +17,7 @@ import { SyncBadge, UNDER, initialTab, useNav } from "./common";
 export function DesktopShell({ app }: { app: CrewbitState }) {
   const { tab, setTab, nav } = useNav(initialTab());
   const at = UNDER[tab] ?? tab;
+  const [again, setAgain] = useState(0);
   const waiting = app.board.needs.length;
 
   return (
@@ -39,6 +41,9 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
           </button>
           <button className={at === "team" ? "active" : ""} onClick={() => nav.go("team", { kind: "member", key: "" })}>
             <Icon name="crews" /> Team <span className="count">{app.agents.length}</span>
+          </button>
+          <button className={tab === "skills" ? "active" : ""} onClick={() => (tab === "skills" ? setAgain((n) => n + 1) : nav.go("skills"))}>
+            <Icon name="store" /> Store
           </button>
           <button className={tab === "apps" ? "active" : ""} onClick={() => nav.go("apps")}>
             <Icon name="today" /> Today
@@ -91,7 +96,7 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
         {tab === "team" && <TeamView app={app} nav={nav} />}
         {tab === "agents" && <AgentsView app={app} nav={nav} />}
         {tab === "crews" && <CrewsView app={app} nav={nav} />}
-        {tab === "skills" && <SkillsView app={app} nav={nav} />}
+        {tab === "skills" && <SkillsView key={again} app={app} nav={nav} />}
         {tab === "apps" && <AppsView app={app} nav={nav} />}
         {tab === "settings" && <SettingsView app={app} nav={nav} onOpenComputer={() => setTab("computer")} />}
         {tab === "computer" && <ComputerView app={app} nav={nav} />}
