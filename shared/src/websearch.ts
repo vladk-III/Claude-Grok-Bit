@@ -8,7 +8,7 @@
 // takes the passages that answer the question, and ranks again by what they say.
 // It never reads Google's or Bing's result pages: their rules forbid it.
 import type { FetchLike } from "./engine/adapter";
-import { appHeaders, wikiHeaders, hostOf, isLocalHost } from "./net";
+import { appHeaders, decodeEntities, wikiHeaders, hostOf, isLocalHost } from "./net";
 
 export interface Hit {
   title: string;
@@ -69,15 +69,7 @@ const ASK_SITES: [RegExp, string, string][] = [
 ];
 
 const plain = (html: string) =>
-  html
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&(amp|lt|gt|quot|apos|nbsp|#\d+|#x[0-9a-f]+);/gi, (m, e: string) => {
-      const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-      if (named[e.toLowerCase()]) return named[e.toLowerCase()];
-      const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
-      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
-    })
+  decodeEntities(html.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]*>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
 const day = (v: string | number | undefined) => {
@@ -100,7 +92,7 @@ async function wikipedia(fetchImpl: FetchLike, words: string[]): Promise<Found[]
   );
   return (data.query?.pages ?? [])
     .sort((a, b) => a.index - b.index)
-    .map((p) => ({ title: `${p.title} - Wikipedia`, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}`, snippet: plain(p.extract ?? ""), bonus: 0.25, need: 0.5 }));
+    .map((p) => ({ title: `${p.title} - Wikipedia`, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}`, snippet: plain(p.extract ?? ""), bonus: 0.4, need: 0.5 }));
 }
 
 // GDELT asks for at most one request every five seconds.
@@ -152,6 +144,17 @@ async function searxng(fetchImpl: FetchLike, address: string, text: string, days
 
 /** Purili's index of the whole web, or its pages of one site. */
 export async function wholeWeb(fetchImpl: FetchLike, text: string, site?: string): Promise<Found[]> {
+  const found = await onePage(fetchImpl, text, site);
+  if (found.length > 2) return found;
+  // It wants every word to be there, so ask again with one word less: "who wrote the novel Piranesi" is "novel piranesi".
+  const words = keyWords(text);
+  if (words.length < 3) return found;
+  const wider = await Promise.all([words.slice(1), words.slice(0, -1)].map((w) => onePage(fetchImpl, w.join(" "), site).catch(() => [])));
+  const seen = new Set(found.map((h) => h.url));
+  return [...found, ...wider[0].flatMap((h, i) => [h, wider[1][i]]).concat(wider[1].slice(wider[0].length))].filter((h, i) => h && (i < found.length || (!seen.has(h.url) && !!seen.add(h.url))));
+}
+
+async function onePage(fetchImpl: FetchLike, text: string, site?: string): Promise<Found[]> {
   const data = await json<{ results?: { title?: string; url?: string; description?: string }[] }>(fetchImpl, `https://puri.li/api/search?${query({ q: `${site ? `site:${site} ` : ""}${text}`.slice(0, 400) })}`);
   return (data.results ?? [])
     .filter((r) => r.url && siteAddress(r.url))
@@ -166,19 +169,26 @@ export async function storedPage(fetchImpl: FetchLike, url: string): Promise<str
 }
 
 /** The parts of a page that say most about the question, in the page's order. */
-export function passagesOf(text: string, question: string, max = 480): string {
+export function passagesOf(text: string, question: string, max = 640): string {
   const words = [...new Set(keyWords(question).map(stem))];
+  const amount = /\b(how (long|many|much|tall|high|far|old|big|heavy|often|fast|hot|cold|deep)|what (temperature|year|time|price|size|date)|when|cost|price|capacity|deduction)\b/i.test(question);
+  const todo = /\bhow (to|do|can|should)\b/i.test(question);
   const pieces: string[] = [];
+  const had = new Set<string>();
+  const add = (p: string) => {
+    const key = p.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    if (key && !had.has(key) && had.add(key)) pieces.push(p);
+  };
   for (const line of text.split(/\n+/)) {
     let piece = "";
     for (const s of line.replace(/^[#•|\s]+/, "").split(/(?<=[.!?])\s+/)) {
       if (piece && piece.length + s.length > 230) {
-        pieces.push(piece);
+        add(piece);
         piece = "";
       }
       piece += `${piece ? " " : ""}${s.slice(0, 400)}`;
     }
-    if (piece) pieces.push(piece);
+    if (piece) add(piece);
   }
   const has = pieces.slice(0, 600).map((p) => {
     const in_ = new Set(wordsOf(p).map(stem));
@@ -186,13 +196,19 @@ export function passagesOf(text: string, question: string, max = 480): string {
   });
   // A word found everywhere on the page says little about where the answer is.
   const often = new Map(words.map((w) => [w, has.filter((h) => h.includes(w)).length]));
-  const worth = has.map((h, i) => h.reduce((n, w) => n + 1 / (1 + Math.log(often.get(w)!)), 0) * (pieces[i].length < 40 ? 0.3 : 1));
+  const worth = has.map((h, i) => {
+    const p = pieces[i];
+    const said = h.reduce((n, w) => n + 1 / (1 + Math.log(often.get(w)!)), 0);
+    // A heading repeats the question; what answers it is a sentence, a number or a step.
+    const sentence = /[.!:]/.test(p) ? 1 : p.length < 40 ? 0.3 : 0.6;
+    return said * sentence * (/\?\s*$/.test(p) ? 0.5 : 1) * (amount && /\d/.test(p) ? 1.6 : 1) * (todo && /^(\d+[.)]|step|first|then|next|use|mix|apply|press|blot|add|open|turn|put|pour|rinse|hold)\b/i.test(p) ? 1.5 : 1);
+  });
   const order = worth.map((w, i) => ({ w, i })).filter((x) => x.w > 0).sort((a, b) => b.w - a.w || a.i - b.i);
   const picked: number[] = [];
   let room = max;
   for (const { i } of order) {
     // The line after a heading or a question is where the answer starts.
-    for (const k of pieces[i].length < 90 && pieces[i + 1] ? [i, i + 1] : [i]) {
+    for (const k of pieces[i].length < 110 && !/[.!]$/.test(pieces[i]) && pieces[i + 1] ? [i, i + 1] : [i]) {
       if (picked.includes(k) || (picked.length && pieces[k].length + 3 > room)) continue;
       picked.push(k);
       room -= pieces[k].length + 3;
@@ -317,8 +333,13 @@ export async function ownSearch(fetchImpl: FetchLike, how: OwnSearch, text: stri
       .sort((a, b) => b.total - a.total || a.i - b.i)
       .map(({ h, total }) => ({ ...h, score: Math.round(Math.max(0, Math.min(1, total / 2.5)) * 100) / 100 }));
   const seen = new Set<string>();
+  const perSite = new Map<string, number>();
   let best = rank(found)
     .filter((h) => {
+      // Two pages of a site at most, unless the user picked it.
+      const n = (perSite.get(hostOf(h.url)) ?? 0) + 1;
+      perSite.set(hostOf(h.url), n);
+      if (n > 2 && !how.sites?.some((s) => hostOf(s) === hostOf(h.url))) return false;
       const key = `${h.title.toLowerCase()}`;
       const url = h.url.replace(/^https?:\/\/(www\.)?|[#?].*$|\/$/g, "");
       if (seen.has(key) || seen.has(url)) return false;

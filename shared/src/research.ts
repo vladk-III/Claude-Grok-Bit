@@ -5,7 +5,7 @@
 // Every service here was picked because it answers browser requests (CORS):
 // Tavily, Serper, OpenAlex and Wikipedia. Brave doesn't, so it's offered only
 // where there's no browser in the way (the phone app and the server).
-import { wikiHeaders, hostOf, isLocalHost } from "./net";
+import { decodeEntities, wikiHeaders, hostOf, isLocalHost } from "./net";
 import type { ConnectorId, ToolContext, ToolHost } from "./connectors";
 import type { FetchLike } from "./engine/adapter";
 import { ownSearch, siteAddress, storedPage, wholeWeb, type Hit, type OwnSearch } from "./websearch";
@@ -208,7 +208,7 @@ async function webSearch(deps: ResearchDeps, input: SearchInput): Promise<string
   const { hits, answer } = await findPages(deps, input, input.max ?? 6);
   if (hits.length === 0) return `No web results for "${input.query}".`;
   const lines = hits.map(
-    (h, n) => `${n + 1}. ${h.title}\n   ${h.url}${h.date ? `\n   ${h.date}` : ""}\n   ${h.snippet.replace(/\s+/g, " ").trim().slice(0, 500)}`,
+    (h, n) => `${n + 1}. ${h.title}\n   ${h.url}${h.date ? `\n   ${h.date}` : ""}\n   ${h.snippet.replace(/\s+/g, " ").trim().slice(0, 650)}`,
   );
   return `${answer ? `Quick answer: ${answer}\n\n` : ""}Web results for "${input.query}":\n\n${lines.join("\n\n")}`;
 }
@@ -794,17 +794,6 @@ function normalizeUrl(u: string): string {
 
 function stripTags(s: string): string {
   return s.replace(/<[^>]*>/g, "");
-}
-
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
-
-function decodeEntities(s: string): string {
-  return s.replace(/&(#x?[0-9a-f]+|[a-z]+\d*);/gi, (m, e: string) => {
-    const k = e.toLowerCase();
-    if (k.startsWith("#x")) return String.fromCodePoint(parseInt(k.slice(2), 16) || 32);
-    if (k.startsWith("#")) return String.fromCodePoint(parseInt(k.slice(1), 10) || 32);
-    return ENTITIES[k] ?? m;
-  });
 }
 
 /** Readable text from an HTML page: drops scripts, styles and page chrome, keeps paragraphs and links' text. */

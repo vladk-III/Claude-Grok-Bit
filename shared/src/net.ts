@@ -26,6 +26,20 @@ export function keyInTheOpen(url: string): string | null {
     : null;
 }
 
+const NAMED: Record<string, string> = Object.fromEntries(
+  "amp=& lt=< gt=> quot=\" apos=' rsquo=’ lsquo=‘ ldquo=“ rdquo=” sbquo=‚ bdquo=„ mdash=— ndash=– hellip=… deg=° middot=· bull=• copy=© reg=® trade=™ times=× divide=÷ plusmn=± frac12=½ frac14=¼ frac34=¾ euro=€ pound=£ yen=¥ cent=¢ sect=§ para=¶ laquo=« raquo=» prime=′ Prime=″ micro=µ sup2=² sup3=³ eacute=é egrave=è ecirc=ê aacute=á agrave=à acirc=â auml=ä ouml=ö uuml=ü Auml=Ä Ouml=Ö Uuml=Ü szlig=ß ccedil=ç ntilde=ñ oacute=ó iacute=í uacute=ú ocirc=ô icirc=î aring=å oslash=ø aelig=æ"
+    .split(" ")
+    .map((x) => [x.slice(0, x.indexOf("=")), x.slice(x.indexOf("=") + 1)]),
+);
+/** "&rsquo;" and "&#8217;" as the letters they stand for. */
+export const decodeEntities = (s: string): string =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*);/gi, (m, e: string) => {
+    if (e === "nbsp" || /^(en|em|thin)sp$/.test(e)) return " ";
+    if (e[0] !== "#") return NAMED[e] ?? NAMED[e.toLowerCase()] ?? m;
+    const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+    return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
+  });
+
 const APP = "AssistantApp/1.0";
 /** Says that an app is asking, without naming anybody: Wikimedia refuses requests that don't. Browsers don't let a page say it in the usual header. */
 export const appHeaders = (): Record<string, string> => (typeof document === "undefined" ? { "User-Agent": APP, "Api-User-Agent": APP } : {});

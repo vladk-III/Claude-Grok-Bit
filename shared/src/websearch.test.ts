@@ -91,5 +91,5 @@ test("like a search company: finds pages on the whole web, opens them and takes 
   await run({ search: "own" }, false);
   assert.ok(calls.some((u) => u.includes("puri.li/api/context")) && !calls.some((u) => u.includes("pans.example/clean") && !u.includes("puri.li")), "a browser asks for the stored text");
   assert.equal(passagesOf("Nothing here.", "cast iron"), "");
-  assert.ok(passagesOf(PAGE.repeat(50), "clean cast iron pan").length <= 480);
+  assert.ok(passagesOf(PAGE.repeat(50), "clean cast iron pan").length <= 640);
 });

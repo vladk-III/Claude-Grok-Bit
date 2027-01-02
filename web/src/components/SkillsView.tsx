@@ -133,7 +133,7 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
   const filled = Object.fromEntries(Object.entries(usual).filter(([, v]) => v.trim()));
   return (
     <div className="page team">
-      <Back label="Skills" onClick={onBack} />
+      <Back label="Store" onClick={onBack} />
       <div className="member-head">
         <span className="skill-icon big">
           <Glyph icon={skill.icon} />
