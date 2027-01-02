@@ -582,7 +582,7 @@ const fromRecipe = (r: Recipe): Skill => ({
 /** Everything in the store. */
 export function skillList(recipes: Recipe[]): Skill[] {
   return [
-    { id: "web", name: "Web search", icon: "🌐", about: "Searches the whole web, reads the best pages and says where the answer is from.", sees: "Sends the search words to your search service.", kinds: ["finder", "coder"], personal: false },
+    { id: "web", name: "Web search", icon: "🌐", about: "Searches the whole web, reads the best pages and says where the answer is from.", sees: "Sends the search words to the services it searches, and opens the pages it finds.", kinds: ["finder", "coder"], personal: false },
     ...recipes.map(fromRecipe),
     ...CONNECTORS.filter((c) => OWN[c.id]).map((c) => ({ id: c.id, name: c.name, icon: c.icon, about: c.description, platforms: c.platforms, setup: !["research", "built"].includes(c.id), ...OWN[c.id]! })),
   ];

@@ -53,7 +53,7 @@ export const SEARCH_SERVICES: { id: SearchService; name: string; needsKey: boole
     name: "Thingkin Search",
     needsKey: false,
     browser: true,
-    note: "Made for this app: it searches the whole web, news, Wikipedia and the sites you pick, opens the best pages and takes out the parts that answer your question, all on your device. No key and no account.",
+    note: "Made for this app: it searches the whole web, news, Wikipedia and the sites you pick, opens the best pages and takes out the parts that answer your question. Your device does the reading and picking; the sources see the search words. No key and no account.",
   },
   { id: "serper", name: "Serper (Google results)", needsKey: true, browser: true, note: "2,500 free searches, then paid." },
   {
