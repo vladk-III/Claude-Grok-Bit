@@ -1,4 +1,4 @@
-// The cards of the Kin House: a Thing with its model and three skill spots, a Kin as a room
+// The cards of the Den: a Thing with its model and three skill spots, a Kin as a room
 // with its members in it, and the little shop that opens from a spot.
 import { useEffect, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, useWindowDimensions, View, type ViewStyle } from "react-native";
@@ -82,8 +82,24 @@ function BrainLine({ brain, where }: { brain: Brain; where?: boolean }) {
 const spotStyle = (t: Theme, full: boolean): ViewStyle => ({ alignItems: "center", justifyContent: "center", borderRadius: Math.min(t.r, 14), borderWidth: 1, ...(full ? { backgroundColor: t.panel2, borderColor: t.panel2 } : { borderStyle: "dashed", borderColor: t.muted }) });
 const spotLabel = (a: Agent, s: Skill | null) => (s ? `${s.name}, a skill of ${a.name}` : `Give ${a.name} a skill`);
 
+/** Whether a card is picked: with its place in the row, or a tick when the order doesn't matter. */
+export interface Pick {
+  at: number;
+  toggle: () => void;
+  tick?: boolean;
+}
+function Mark({ pick }: { pick: Pick }) {
+  const t = useTheme();
+  const on = pick.at >= 0;
+  return (
+    <View style={{ position: "absolute", top: 8, right: 8, width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.accentFill : t.panel }}>
+      {on ? pick.tick ? <Icon name="check" color={t.onAccent} size={16} /> : <Text style={{ color: t.onAccent, fontWeight: "700" }}>{pick.at + 1}</Text> : !pick.tick && <Icon name="plus" color={t.muted} size={16} />}
+    </View>
+  );
+}
+
 /** A Thing. With `pick`, the whole card chooses it. */
-export function ThingCard({ app, nav, who, models, pick, onOpen, onSpot }: { app: CrewbitState; nav: Nav; who: Contact; models: string[] | null; pick?: { at: number; toggle: () => void }; onOpen: () => void; onSpot: (skill: Skill | null) => void }) {
+export function ThingCard({ app, nav, who, models, pick, onOpen, onHold, onSpot }: { app: CrewbitState; nav: Nav; who: Contact; models: string[] | null; pick?: Pick; onOpen: () => void; onHold?: () => void; onSpot: (skill: Skill | null) => void }) {
   const t = useTheme();
   const a = who.agent!;
   const line = cardLine(who, app);
@@ -93,11 +109,7 @@ export function ThingCard({ app, nav, who, models, pick, onOpen, onSpot }: { app
   const inside = (
     <>
       <Stage agent={a} state={line.state} height={96} size={86}>
-        {pick && (
-          <View style={{ position: "absolute", top: 8, right: 8, width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: picked ? t.accentFill : t.panel }}>
-            {picked ? <Text style={{ color: t.onAccent, fontWeight: "700" }}>{pick.at + 1}</Text> : <Icon name="plus" color={t.muted} size={16} />}
-          </View>
-        )}
+        {pick && <Mark pick={pick} />}
       </Stage>
       <View style={{ paddingHorizontal: 12, paddingTop: 10, gap: 3 }}>
         <Title size={17}>{who.name}</Title>
@@ -120,7 +132,7 @@ export function ThingCard({ app, nav, who, models, pick, onOpen, onSpot }: { app
     );
   return (
     <View style={{ ...frame(t), paddingBottom: 12 }}>
-      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Open ${who.name}`} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+      <Pressable onPress={onOpen} onLongPress={onHold} accessibilityRole="button" accessibilityLabel={`Open ${who.name}`} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
         {inside}
       </Pressable>
       <View style={row}>
@@ -159,18 +171,30 @@ export function Room({ who, state = "empty", big }: { who: Contact; state?: JobS
   );
 }
 
-export function KinCard({ app, nav, who, onOpen }: { app: CrewbitState; nav: Nav; who: Contact; onOpen: () => void }) {
+export function KinCard({ app, nav, who, pick, onOpen, onHold }: { app: CrewbitState; nav: Nav; who: Contact; pick?: Pick; onOpen: () => void; onHold?: () => void }) {
   const t = useTheme();
   const line = cardLine(who, app);
   const known = knownBy(who.members, useSkills());
+  const top = (
+    <>
+      <Room who={who} state={line.state} />
+      <View style={{ paddingHorizontal: 12, paddingTop: 10, gap: 3 }}>
+        <Title size={17}>{who.name}</Title>
+        <Text numberOfLines={1} style={{ color: toneOf(t, line.state), fontSize: 13 }}>{line.text}</Text>
+      </View>
+    </>
+  );
+  if (pick)
+    return (
+      <Press onPress={pick.toggle} label={who.name} selected={pick.at >= 0} style={{ ...frame(t), borderColor: pick.at >= 0 ? t.accent : frame(t).borderColor, paddingBottom: 12 }}>
+        {top}
+        <Mark pick={pick} />
+      </Press>
+    );
   return (
     <View style={frame(t)}>
-      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Open ${who.name}`} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
-        <Room who={who} state={line.state} />
-        <View style={{ paddingHorizontal: 12, paddingTop: 10, gap: 3 }}>
-          <Title size={17}>{who.name}</Title>
-          <Text numberOfLines={1} style={{ color: toneOf(t, line.state), fontSize: 13 }}>{line.text}</Text>
-        </View>
+      <Pressable onPress={onOpen} onLongPress={onHold} accessibilityRole="button" accessibilityLabel={`Open ${who.name}`} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+        {top}
       </Pressable>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 12 }}>
         <Text style={{ color: t.muted, fontSize: 13 }}>{CREW_MODES.find((m) => m.id === who.crew!.mode)?.label}</Text>
@@ -218,7 +242,7 @@ export function BigCard({ app, nav, who, models, onSpot }: { app: CrewbitState; 
   );
 }
 
-/** What the picked ones become, at the foot of the house. */
+/** What the picked ones become, at the foot of the Den. */
 export function GatherBar({ agents, saves, onCancel, onDone }: { agents: Agent[]; saves: boolean; onCancel: () => void; onDone: () => void }) {
   const t = useTheme();
   return (
@@ -233,6 +257,32 @@ export function GatherBar({ agents, saves, onCancel, onDone }: { agents: Agent[]
       </View>
       <Button title="Cancel" onPress={onCancel} />
       <Button title={saves ? "Save" : "Next"} kind="primary" disabled={agents.length < 2} onPress={onDone} />
+    </View>
+  );
+}
+
+const bar = (t: Theme): ViewStyle => ({ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderColor: t.border, backgroundColor: t.panel });
+
+/** How many go, at the foot of the Den. */
+export function DeleteBar({ count, onCancel, onDelete }: { count: number; onCancel: () => void; onDelete: () => void }) {
+  const t = useTheme();
+  return (
+    <View style={bar(t)}>
+      <Text style={{ flex: 1, color: t.muted }}>{count ? "" : "Tap who should go"}</Text>
+      <Button title="Cancel" onPress={onCancel} />
+      <Button title={count ? `Delete ${count}` : "Delete"} kind="primary" disabled={!count} onPress={onDelete} />
+    </View>
+  );
+}
+
+/** What just went, with the way back. */
+export function UndoBar({ text, onUndo, onClose }: { text: string; onUndo: () => void; onClose: () => void }) {
+  const t = useTheme();
+  return (
+    <View accessibilityLiveRegion="polite" style={bar(t)}>
+      <Text style={{ flex: 1, color: t.text, lineHeight: 20 }}>{text}</Text>
+      <Button title="Undo" kind="primary" onPress={onUndo} />
+      <IconButton name="close" label="Close" onPress={onClose} />
     </View>
   );
 }

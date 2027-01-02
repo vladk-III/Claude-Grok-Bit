@@ -166,7 +166,7 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
       )}
       <View>
         <Title size={17} style={{ marginBottom: 4 }}>Who knows it</Title>
-        {!app.agents.length && <Text style={{ color: t.muted }}>Make a Thing in the house first.</Text>}
+        {!app.agents.length && <Text style={{ color: t.muted }}>Make a Thing in the Den first.</Text>}
         {who.knows.map((a) => line(a, "Knows it", <Button title="Take away" label={`Take ${skill.name} from ${a.name}`} onPress={() => app.saveAgent(withSkill(a, skill, false))} />))}
         {who.can.map((a) => line(a, room(a), <Button title="Give" kind="primary" label={`Give ${skill.name} to ${a.name}`} onPress={() => app.saveAgent(withSkill(a, skill, true))} />))}
         {who.full.map((a) => line(a, "No spot left", <Button title="Swap" label={`Swap a skill of ${a.name} for ${skill.name}`} onPress={() => setSwap(a)} />))}

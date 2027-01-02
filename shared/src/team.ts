@@ -101,6 +101,32 @@ export function bringBack<S extends Staff>(s: S, id: string): S {
   return { ...s, crews, agents: [...s.agents, { ...agent, spared: Date.now() }], former: s.former.filter((x) => x.id !== id) };
 }
 
+/** Things and Kins, by id. */
+export interface Picked {
+  agents: string[];
+  crews: string[];
+}
+/** Deletes Things and Kins at once. Kins go on without the Things that went, unless nobody is left in them. */
+export const removeAll = <S extends Staff>(s: S, ids: Picked): S => ids.agents.reduce((x, id) => letGo(x, id), { ...s, crews: s.crews.filter((c) => !ids.crews.includes(c.id)) });
+
+/** Undoes that. `was` is the team from before; what was changed in the others since then stays. */
+export function putBack<S extends Staff>(s: S, was: Staff, ids: Picked): S {
+  const fill = <T extends { id: string }>(now: T[], before: T[], own: (x: T) => boolean) => [
+    ...before.flatMap((x) => (own(x) ? [x] : now.filter((n) => n.id === x.id))),
+    ...now.filter((n) => !before.some((x) => x.id === n.id)),
+  ];
+  const touched = (c: Crew) => ids.crews.includes(c.id) || ids.agents.some((id) => c.agentIds.includes(id) || c.synthesizerId === id);
+  return { ...s, agents: fill(s.agents, was.agents, (a) => ids.agents.includes(a.id)), crews: fill(s.crews, was.crews, touched), former: s.former.filter((f) => !ids.agents.includes(f.id)) };
+}
+
+/** What to say after deleting, with the routines that have nobody left. */
+export function goneText(was: Staff & { routines?: { name: string; crewId: string }[] }, ids: Picked): string {
+  const names = [...was.agents.filter((a) => ids.agents.includes(a.id)), ...was.crews.filter((c) => ids.crews.includes(c.id))].map((x) => x.name);
+  const left = removeAll(was, ids).crews.map((c) => c.id);
+  const stops = (was.routines ?? []).filter((r) => was.crews.some((c) => c.id === r.crewId) && !left.includes(r.crewId)).map((r) => r.name);
+  return `Deleted ${names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(" and ")}.${stops.length ? ` Nobody is left for ${stops.join(", ")}.` : ""}`;
+}
+
 const LESSONS = "What those before you got wrong, so do better:";
 
 /** Someone new for the same job: told what went wrong, and on the model of the best agent if that one does clearly better. */

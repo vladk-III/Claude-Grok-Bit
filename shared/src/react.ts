@@ -35,7 +35,7 @@ import { dayExtras, habitsOf, type Extra } from "./apps/also";
 import { peopleOf, touched } from "./apps/people";
 import { splitTask } from "./apps/steps";
 import { boardOf, contacts, type Board, type Contact } from "./board";
-import { bringBack, letGo, withVerdict } from "./team";
+import { bringBack, letGo, putBack, removeAll, withVerdict, type Picked, type Staff } from "./team";
 import { providerNeedsKey, soloCrew } from "./wizard";
 import { todoOf } from "./apps/todo";
 import { focusNow, learned, nextUp, type Focus, type NextUp } from "./apps/keep";
@@ -931,6 +931,9 @@ export function useCrewbit(options: {
       }),
     former: state.former,
     letGo: (id: string, next?: Agent) => setState((s) => letGo(s, id, next)),
+    /** Deletes Things and Kins at once; `putBack` with the team from before undoes it. */
+    removeAll: (ids: Picked) => setState((s) => removeAll(s, ids)),
+    putBack: (was: Staff, ids: Picked) => setState((s) => putBack(s, was, ids)),
     bringBack: (id: string) => setState((s) => bringBack(s, id)),
     /** Removes a former agent for good. */
     forget: (id: string) => setState((s) => ({ ...s, former: s.former.filter((f) => f.id !== id) })),

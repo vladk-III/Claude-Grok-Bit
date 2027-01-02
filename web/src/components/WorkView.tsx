@@ -88,7 +88,7 @@ export function WorkView({ app, nav, phone, onTypingChange }: { app: CrewbitStat
           )}
           {!phone && !quiet && everyone.length > 0 && (
             <aside className="work-team">
-              <h2>In the house</h2>
+              <h2>In the Den</h2>
               {everyone.map((x) => (
                 <PersonRow key={x.key} app={app} who={x} onOpen={() => nav.go("team", { kind: "member", key: x.key })} />
               ))}

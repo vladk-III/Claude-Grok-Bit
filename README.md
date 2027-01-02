@@ -60,7 +60,7 @@ Open the app → **Settings → AI providers**. Edit **Anthropic (Claude)** and 
 **Add a provider** for any other service. Keys are stored **only in that browser** and are sent
 only to that provider. They are never uploaded to GitHub. Each device needs its own keys.
 
-Then go to the **House**, tap a Thing, click **Edit**, and pick its **provider** and **model**. For non-Claude
+Then go to the **Den**, tap a Thing, click **Edit**, and pick its **provider** and **model**. For non-Claude
 providers, **Load list** fetches the provider's available models.
 
 ### 3. Sync your phone and computer, without a cloud
@@ -117,9 +117,9 @@ crewbit/
 You can edit these files on GitHub (for example, to tweak a personality) and the app picks up
 the change on the next sync. **Settings → Backup** downloads everything as one JSON file.
 
-## The Kin House and Work
+## The Den and Work
 
-- **The House** is where the app opens. Every Thing has a card: its name, what it is doing, the model it runs on
+- **The Den** is where the app opens. Every Thing has a card: its name, what it is doing, the model it runs on
   (or the online service it uses), and three spots for skills.
   - **Talk** starts a chat. When the model isn't on the device or a key is missing, the button says what to do instead.
   - Tap an **empty spot** to give the Thing a skill that suits it; tap a full one to swap it or take it away. The
@@ -133,8 +133,11 @@ the change on the next sync. **Settings → Backup** downloads everything as one
   same time: jobs for online Things side by side, jobs for models on your own devices one per device that has a
   copy (see [Phone cluster](#phone-cluster)). The rest wait in line and start by themselves.
 - **Chat** keeps a conversation separate from the board. Switch the box from *Job* to *Chat*, or tap
-  **Talk** in the House. All chats with someone are listed on their page.
-- **Letting someone go**: once half or more of a Thing's recent answers are rated bad (after at least four), Thingkin
+  **Talk** in the Den. All chats with someone are listed on their page.
+- **Deleting**: the trash can in the Den lets you tap several Things and Kins and delete them at once (on the phone you
+  can also hold a card). Each page has its own trash can. **Undo** brings them back as they were; Things also wait under
+  **Deleted** at the bottom of the Den. Your chats stay.
+- **Replacing someone**: once half or more of a Thing's recent answers are rated bad (after at least four), Thingkin
   suggests a replacement. It takes over the job, Kins and chats, its instructions include what went
   wrong before, and it uses the model of your best-rated Thing if that one is different. Nothing happens
   without your tap, and you can bring anyone back. Ratings sync between your own devices; AI services never see them.
@@ -185,7 +188,7 @@ Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-ap
 ## Web search and research
 
 Give a Thing **Web search** (and **Research papers & Wikipedia**) in the **Store** tab, in its setup
-wizard, or in the **House** → the Thing → **Edit**. Settings → **Web & research** picks the service.
+wizard, or in the **Den** → the Thing → **Edit**. Settings → **Web & research** picks the service.
 
 | Tool | How it works |
 |---|---|
@@ -253,13 +256,13 @@ can't get it wrong. The web app can't enforce one, so it reads the reply loosely
 to searching the words of your message. The same loop serves providers marked as having no tool
 support, such as PrivateLM.
 
-**Helper chain.** One of the ways a Kin can work together (House → New Kin → **Research team**, or choose
+**Helper chain.** One of the ways a Kin can work together (Den → New Kin → **Research team**, or choose
 **Helper chain** under Teamwork). Each Thing does one step: one asks what's unclear and plans, others look things up, one finds
 gaps by [a checklist](docs/long-tasks.md#how-gaps-are-found) and sends them out again, one writes the answer, and it is checked against
 the notes. **Thorough** (the default) does several rounds and writes a detailed report, good for overnight; **Quick** does one. Works with online models, on-device
 models and a mix. [How it works](docs/long-tasks.md#helper-chains).
 
-**Director Kin.** For big jobs that may take hours (House → New Kin → **Project Kin**, or choose **Director** under Teamwork). One Thing plans
+**Director Kin.** For big jobs that may take hours (Den → New Kin → **Project Kin**, or choose **Director** under Teamwork). One Thing plans
 the job and makes up a helper for each piece of it. The helpers work one after another, so a phone can keep up; a checker looks at every result, and
 the director decides what happens with work that is sent back. Say how long it may take, such as *work on this for 3 hours* or *until 7 am*. It saves
 after every step, so **continue** picks up where it was. [How it works](docs/long-tasks.md#director-crews).

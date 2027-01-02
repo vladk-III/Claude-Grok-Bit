@@ -171,7 +171,7 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
       )}
       <section>
         <h2>Who knows it</h2>
-        {!app.agents.length && <p className="muted">Make a Thing in the house first.</p>}
+        {!app.agents.length && <p className="muted">Make a Thing in the Den first.</p>}
         {who.knows.map((a) =>
           line(
             a,

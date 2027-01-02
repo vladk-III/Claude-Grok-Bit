@@ -1,4 +1,4 @@
-// The cards of the Kin House: a Thing with its model and three skill spots, a Kin as a room
+// The cards of the Den: a Thing with its model and three skill spots, a Kin as a room
 // with its members in it, and the little shop that opens from a spot.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BRAIN_PROBLEMS, brainOf, cardLine, CREW_MODES, fitsSpot, hasSkill, isStepwise, knownBy, moodOf, skillList, skillsOf, spotsIn, swapSkill, withSkill, type Agent, type Brain, type Contact, type JobState, type Skill } from "@crewbit/shared";
@@ -41,7 +41,7 @@ function Spot({ agent, skill, onPress }: { agent: Agent; skill: Skill | null; on
 }
 
 /** A Thing. With `pick`, the whole card chooses it. */
-export function ThingCard({ app, nav, who, pick, onOpen, onSpot }: { app: CrewbitState; nav: Nav; who: Contact; pick?: { at: number; toggle: () => void }; onOpen: () => void; onSpot: (skill: Skill | null) => void }) {
+export function ThingCard({ app, nav, who, pick, onOpen, onSpot }: { app: CrewbitState; nav: Nav; who: Contact; pick?: Pick; onOpen: () => void; onSpot: (skill: Skill | null) => void }) {
   const a = who.agent!;
   const all = useSkills();
   const line = cardLine(who, app);
@@ -51,7 +51,7 @@ export function ThingCard({ app, nav, who, pick, onOpen, onSpot }: { app: Crewbi
     <>
       <span className="thing-stage" style={tint(a.color)}>
         <AgentIcon emoji={a.emoji} color={a.color} mood={moodIn(line.state)} />
-        {pick && <span className="thing-pick">{pick.at >= 0 ? pick.at + 1 : <Icon name="plus" size={16} />}</span>}
+        {pick && <Mark pick={pick} />}
       </span>
       <span className="thing-text">
         <strong className="title">{who.name}</strong>
@@ -99,6 +99,14 @@ export function ThingCard({ app, nav, who, pick, onOpen, onSpot }: { app: Crewbi
   );
 }
 
+/** Whether a card is picked: with its place in the row, or a tick when the order doesn't matter. */
+export interface Pick {
+  at: number;
+  toggle: () => void;
+  tick?: boolean;
+}
+const Mark = ({ pick }: { pick: Pick }) => <span className="thing-pick">{pick.at < 0 ? !pick.tick && <Icon name="plus" size={16} /> : pick.tick ? <Icon name="check" size={16} /> : pick.at + 1}</span>;
+
 /** The members of a Kin, side by side in their room. */
 export function Room({ who, state = "empty", big }: { who: Contact; state?: JobState; big?: boolean }) {
   const shown = who.members.slice(0, big ? 8 : 5);
@@ -113,9 +121,20 @@ export function Room({ who, state = "empty", big }: { who: Contact; state?: JobS
   );
 }
 
-export function KinCard({ app, who, onOpen, onTalk }: { app: CrewbitState; who: Contact; onOpen: () => void; onTalk: () => void }) {
+export function KinCard({ app, who, pick, onOpen, onTalk }: { app: CrewbitState; who: Contact; pick?: Pick; onOpen: () => void; onTalk: () => void }) {
   const line = cardLine(who, app);
   const known = knownBy(who.members, useSkills());
+  if (pick)
+    return (
+      <button className={`thing kin ${pick.at >= 0 ? "picked" : ""}`} aria-pressed={pick.at >= 0} aria-label={who.name} onClick={pick.toggle}>
+        <Room who={who} state={line.state} />
+        <Mark pick={pick} />
+        <span className="thing-text">
+          <strong className="title">{who.name}</strong>
+          <span className={`thing-line ${toneOf(line.state)}`}>{line.text}</span>
+        </span>
+      </button>
+    );
   return (
     <article className="thing kin">
       <button className="thing-open" onClick={onOpen} aria-label={`Open ${who.name}`}>
@@ -142,7 +161,7 @@ export function KinCard({ app, who, onOpen, onTalk }: { app: CrewbitState; who: 
   );
 }
 
-/** What the picked ones become, at the foot of the house. */
+/** What the picked ones become, at the foot of the Den. */
 export function GatherBar({ agents, saves, onCancel, onDone }: { agents: Agent[]; saves: boolean; onCancel: () => void; onDone: () => void }) {
   return (
     <div className="gather" role="region" aria-label="Your Kin">
@@ -159,6 +178,36 @@ export function GatherBar({ agents, saves, onCancel, onDone }: { agents: Agent[]
       </button>
       <button className="btn primary" disabled={agents.length < 2} onClick={onDone}>
         {saves ? "Save" : "Next"}
+      </button>
+    </div>
+  );
+}
+
+/** How many go, at the foot of the Den. */
+export function DeleteBar({ count, onCancel, onDelete }: { count: number; onCancel: () => void; onDelete: () => void }) {
+  return (
+    <div className="gather" role="region" aria-label="Delete">
+      <span className="gather-who">{count === 0 && <span className="muted">Tap who should go</span>}</span>
+      <button className="btn" onClick={onCancel}>
+        Cancel
+      </button>
+      <button className="btn primary" disabled={!count} onClick={onDelete}>
+        Delete{count ? ` ${count}` : ""}
+      </button>
+    </div>
+  );
+}
+
+/** What just went, with the way back. */
+export function UndoBar({ text, onUndo, onClose }: { text: string; onUndo: () => void; onClose: () => void }) {
+  return (
+    <div className="gather" role="status">
+      <span className="gather-who">{text}</span>
+      <button className="btn primary" onClick={onUndo}>
+        Undo
+      </button>
+      <button className="m-icon" aria-label="Close" onClick={onClose}>
+        <Icon name="close" size={18} />
       </button>
     </div>
   );

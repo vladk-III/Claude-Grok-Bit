@@ -57,7 +57,7 @@ export function CrewsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
     );
   }
 
-  // The list is the house.
+  // The list is the Den.
   return null;
 }
 

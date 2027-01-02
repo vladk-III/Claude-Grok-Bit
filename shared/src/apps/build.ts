@@ -404,7 +404,7 @@ export function appToolsFor(access: AppAccess, mayRead: boolean): { tools: ToolS
     (mayRead && apps.some((a) => a.tables.length > 0) ? " When they mention something they did or need that belongs in one of their apps (a workout, a habit, money spent, groceries to buy), write it down with app_add by yourself and say so in half a sentence; it can be undone." : "") +
     (access.store.homeScreen ? " Every app can also be a home-screen widget the user works right there: list, add, tick, timer, calculator." : "") +
     (apps.length > 0 ? `\nThe user's apps:\n${apps.slice(0, 30).map((a) => `- ${a.name} (id ${a.id})${a.tables.length ? `: ${a.tables.map(describeTable).join(" | ")}` : ""}`).join("\n")}` : "") +
-    (!mayRead && access.store.list().length > 0 ? "\nWhat's stored in the user's apps is off for you; they can switch it on in your settings in the House." : "");
+    (!mayRead && access.store.list().length > 0 ? "\nWhat's stored in the user's apps is off for you; they can switch it on in your settings in the Den." : "");
   return { tools, prompt };
 }
 

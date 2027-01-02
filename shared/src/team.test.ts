@@ -3,7 +3,7 @@ import test from "node:test";
 import { boardOf, chatsWith, contacts, jobOf, lineOf, type Live } from "./board";
 import { LOOKS, soft, type Colors } from "./looks";
 import { blankAgent } from "./presets";
-import { bestFirst, bringBack, crewStanding, letGo, replacement, standing, withVerdict } from "./team";
+import { bestFirst, bringBack, crewStanding, goneText, letGo, putBack, removeAll, replacement, standing, withVerdict } from "./team";
 import type { Agent, ChatMessage, Conversation, Crew } from "./types";
 
 const agent = (id: string, name: string, more: Partial<Agent> = {}): Agent => ({ ...blankAgent(id), name, model: "small", systemPrompt: `You are ${name}.`, ...more });
@@ -64,6 +64,24 @@ test("letting go empties the places; coming back fills them again", () => {
   assert.deepEqual(swapped.crews[1], { ...team, agentIds: ["b", "n"], synthesizerId: "n" });
   // The replacement keeps the places when the first one returns.
   assert.deepEqual(bringBack(swapped, "a").crews, swapped.crews);
+});
+
+test("Things and Kins are deleted together, and come back as they were", () => {
+  const [a, b, c] = [agent("a", "Scout"), agent("b", "Chef"), agent("c", "Buddy")];
+  const kin = (id: string, agentIds: string[], more = {}): Crew => ({ id, name: id, agentIds, mode: "relay", rounds: 1, ...more });
+  const s = { agents: [a, b, c], crews: [solo("s", a), kin("Desk", ["b", "a"], { synthesizerId: "a" }), kin("Night", ["b", "c"])], former: [], routines: [{ name: "News", crewId: "Night" }, { name: "Mail", crewId: "s" }] };
+  const ids = { agents: ["a"], crews: ["Night"] };
+  const after = removeAll(s, ids);
+  assert.deepEqual(after.agents.map((x) => x.id), ["b", "c"]);
+  assert.deepEqual(after.crews, [kin("Desk", ["b"])]);
+  assert.equal(goneText(s, ids), "Deleted Scout and Night. Nobody is left for News, Mail.");
+  assert.equal(goneText(s, { agents: ["a", "b", "c"], crews: [] }), "Deleted Scout and 2 more. Nobody is left for News, Mail.");
+  // Someone else changed and someone new came in between: both stay.
+  const since = { ...after, agents: [b, { ...c, name: "Bud" }, agent("d", "New")] };
+  const back = putBack(since, s, ids);
+  assert.deepEqual(back.agents.map((x) => x.name), ["Scout", "Chef", "Bud", "New"]);
+  assert.deepEqual(back.crews, s.crews);
+  assert.equal(back.former.length, 0);
 });
 
 const msg = (role: "user" | "agent", more: Partial<ChatMessage> = {}): ChatMessage => ({ id: Math.random().toString(), role, text: "text", createdAt: 1, ...(role === "agent" && { agentName: "Scout" }), ...more });

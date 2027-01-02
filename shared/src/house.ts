@@ -1,4 +1,4 @@
-// The Kin House: what the card of a Thing says, which skills fit its spots, and who a skill suits.
+// The Den: what the card of a Thing says, which skills fit its spots, and who a skill suits.
 import { chatsWith, jobOf, lineOf, type Contact, type JobState, type Live } from "./board";
 import { openModelOf } from "./models";
 import { CLAUDE_MODELS, COMPUTER_PROVIDER } from "./presets";
@@ -6,7 +6,7 @@ import { canLearn, hasSkill, skillsOf, SPOTS, withSkill, worksOn, type Skill } f
 import type { Agent, Provider } from "./types";
 import { providerNeedsKey } from "./wizard";
 
-export const HOUSE = { tab: "House", title: "Kin House" };
+export const HOUSE = { tab: "Den", title: "The Den" };
 
 export interface Brain {
   /** "Llama 3.2 3B" */

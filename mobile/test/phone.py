@@ -197,11 +197,11 @@ def whole_app():
     everything = find(text="Show me everything")
     if everything:
         tap(everything)
-    return find(text="Kin House")
+    return find(text="The Den")
 
 
 def message_box():
-    """The box on the Work tab. The app opens in the house."""
+    """The box on the Work tab. The app opens in the Den."""
     tap(wait_for("the Work tab", lambda: find(text="Work"), 60))
     return wait_for("the message box", lambda: find(**{"class": "android.widget.EditText"}), 60)
 

@@ -1,4 +1,4 @@
-"""The Kin House on an Android emulator: cards, giving and swapping a skill, putting a Kin together, and talking.
+"""The Den on an Android emulator: cards, giving and swapping a skill, putting a Kin together, and talking.
 
 Usage: house_check.py path/to/app.apk
 """
@@ -38,7 +38,7 @@ state_now.update({
 })
 save({"crewbit:v1": state_now, "crewbit:gguf-models": [{"file": MODEL, "repo": "a/b", "sizeBytes": 2019377696, "downloadedAt": 1}]})
 launch()
-wait_for("the house, first thing", lambda: find(text="Talk to Chef"), 90)
+wait_for("the Den, first thing", lambda: find(text="Talk to Chef"), 90)
 time.sleep(2)
 screenshot("house")
 if not find(text="Llama 3.2 3B"):
@@ -90,10 +90,32 @@ wait_for("the large card", lambda: find(text="Put in a Kin"), 20)
 time.sleep(1)
 screenshot("thing")
 shell("input keyevent KEYCODE_BACK")
-tap(wait_for("back in the house", lambda: find(text="Talk to Chef"), 20))
+tap(wait_for("back in the Den", lambda: find(text="Talk to Chef"), 20))
 wait_for("a chat with Chef", lambda: find(text="Chat with Chef") or find(text="Chef"), 20)
 time.sleep(1)
 screenshot("chat")
 shell("input keyevent KEYCODE_BACK")
 wait_for("and back again", lambda: find(text="Talk to Chef"), 20)
+
+# Deleting: one from its page, and back; then a Thing and a Kin at once, and back.
+tap(scroll_to("Open Chef", up=True))
+tap(wait_for("the trash can", lambda: find(text="Delete Chef"), 20))
+wait_for("Chef is gone", lambda: "meal" not in [a["id"] for a in state().get("agents", [])], 20)
+screenshot("deleted")
+before = ["meal", "find", "bud", "lost"]
+tap(wait_for("the way back", lambda: find(text="Undo"), 10))
+wait_for("Chef is back", lambda: [a["id"] for a in state().get("agents", [])] == before, 20)
+for _ in range(4):
+    shell("input swipe 500 900 500 2300 200")
+tap(wait_for("deleting several", lambda: find(text="Delete Things or Kins"), 20))
+wait_for("choosing who goes", lambda: find(text="Who should go?"), 20)
+tap(scroll_to("Scribble"))
+time.sleep(1)
+tap(scroll_to("Finder & Chef"))
+time.sleep(1)
+screenshot("delete")
+tap(wait_for("the button", lambda: find(text="Delete 2"), 10))
+wait_for("both are gone", lambda: len(state().get("agents", [])) == 3 and not any(len(c["agentIds"]) > 1 for c in state().get("crews", [])), 20)
+tap(wait_for("the way back again", lambda: find(text="Undo"), 10))
+wait_for("both are back", lambda: [a["id"] for a in state().get("agents", [])] == before and any(c["agentIds"] == ["find", "meal"] for c in state().get("crews", [])), 20)
 print("PASS")

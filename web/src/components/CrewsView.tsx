@@ -52,7 +52,7 @@ export function CrewsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
     return <CrewEditor app={app} initial={editing} isNew={false} onDone={() => setEditing(null)} />;
   }
 
-  // The list is the house.
+  // The list is the Den.
   return null;
 }
 
