@@ -1,30 +1,49 @@
-// Everyone who works for the user: how they do, what they're on, their chats, and who has to go.
-import { useEffect, useState } from "react";
+// The Kin House: everyone who works for the user. Here you talk to one, put a few together as
+// a Kin and hand out skills. Behind each card: how they do, their chats, and who has to go.
+import { useEffect, useState, type ReactNode } from "react";
 import { Alert, BackHandler, ScrollView, View } from "react-native";
 import { Text } from "../text";
-import { ago, bestFirst, chatsWith, COMPLAINTS, CREW_MODES, jobOf, lineOf, newId, placesOf, isSolo, replacement, standing, standingText, type Agent, type Contact, type Live } from "@crewbit/shared";
+import { ago, bestFirst, chatsWith, COMPLAINTS, CREW_MODES, HOUSE, jobOf, lineOf, newId, placesOf, isSolo, replacement, standing, standingText, type Agent, type Contact, type Live, type Skill } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import type { Nav } from "../nav";
 import { Avatar, Button, Card, Icon, IconButton, Press, Title, useTheme } from "../ui";
-import { Face, Record, standingOf, stateColor } from "./People";
+import { BigCard, GatherBar, Grid, KinCard, Room, SpotSheet, talkTo, ThingCard, toneOf, useModels } from "./House";
+import { Record, standingOf } from "./People";
+
+interface Gather {
+  ids: string[];
+  crewId?: string;
+}
 
 export function TeamScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const t = useTheme();
   const [open, setOpen] = useState<string | null>(nav.intent?.kind === "member" ? nav.intent.key : null);
   const [leaving, setLeaving] = useState<string | null>(null);
   const [former, setFormer] = useState(false);
+  /** The ones picked for a new Kin, in order, or for the Kin that is being changed. */
+  const [gather, setGather] = useState<Gather | null>(nav.intent?.kind === "gather" ? { ids: nav.intent.agentIds, crewId: nav.intent.crewId } : null);
+  const [spot, setSpot] = useState<{ agentId: string; skill: Skill | null } | null>(null);
+  const models = useModels();
   useEffect(() => {
     if (nav.intent?.kind === "member") {
       setOpen(nav.intent.key);
       setLeaving(null);
+      setGather(null);
+      nav.clearIntent();
+    } else if (nav.intent?.kind === "gather") {
+      setGather({ ids: nav.intent.agentIds, crewId: nav.intent.crewId });
       nav.clearIntent();
     }
   }, [nav]);
   useEffect(() => {
-    if (!open && !leaving) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => (leaving ? setLeaving(null) : setOpen(null), true));
+    if (!open && !leaving && !gather) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => (gather ? setGather(null) : leaving ? setLeaving(null) : setOpen(null), true));
     return () => sub.remove();
-  }, [open, leaving]);
+  }, [open, leaving, gather]);
+  const spotted = app.agents.find((a) => a.id === spot?.agentId);
+  const sheet = spot && spotted && <SpotSheet app={app} nav={nav} agent={spotted} skill={spot.skill} onClose={() => setSpot(null)} />;
+  const thing = (x: Contact) => <ThingCard key={x.key} app={app} nav={nav} who={x} models={models} onOpen={() => setOpen(x.key)} onSpot={(skill) => setSpot({ agentId: x.agent!.id, skill })} />;
+  const best = (people: Contact[]) => bestFirst(people, (x) => standingOf(x, app));
 
   const live: Live = app;
   const leaver = app.agents.find((a) => a.id === leaving);
@@ -40,29 +59,62 @@ export function TeamScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
       />
     );
   }
-  const who = [...app.people.crews, ...app.people.agents].find((x) => x.key === open);
-  if (who) return <Member app={app} nav={nav} who={who} live={live} onBack={() => setOpen(null)} onOpen={setOpen} onLetGo={setLeaving} />;
-
-  const weak = app.agents.filter((a) => standing(a).level === "weak");
-  const list = (label: string, people: Contact[]) =>
-    people.length > 0 && (
-      <View style={{ marginTop: 10 }}>
-        <Title size={17} style={{ marginBottom: 4 }}>{label}</Title>
-        {bestFirst(people, (x) => standingOf(x, app)).map((x) => (
-          <Row key={x.key} app={app} who={x} live={live} onPress={() => setOpen(x.key)} />
-        ))}
+  if (gather) {
+    const crew = app.crews.find((c) => c.id === gather.crewId);
+    const picked = gather.ids.flatMap((id) => app.agents.find((a) => a.id === id) ?? []);
+    const toggle = (id: string) => setGather((g) => g && { ...g, ids: g.ids.includes(id) ? g.ids.filter((x) => x !== id) : [...g.ids, id] });
+    return (
+      <View style={{ flex: 1 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: 12, gap: 12 }}>
+          <View style={{ gap: 4 }}>
+            <Title>{crew ? `Who's in ${crew.name}?` : "Who works together?"}</Title>
+            <Text style={{ color: t.muted }}>Tap them in the order they take their turn.</Text>
+          </View>
+          {!crew && (
+            <Press onPress={() => nav.go("crews", { kind: "new-crew" })} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 46 }}>
+              <Icon name="crews" color={t.accent} />
+              <Text style={{ color: t.text, fontSize: 16 }}>Start from an idea instead</Text>
+            </Press>
+          )}
+          <Grid>
+            {best(app.people.agents).map((x) => (
+              <ThingCard key={x.key} app={app} nav={nav} who={x} models={models} pick={{ at: gather.ids.indexOf(x.agent!.id), toggle: () => toggle(x.agent!.id) }} onOpen={() => {}} onSpot={() => {}} />
+            ))}
+          </Grid>
+        </ScrollView>
+        <GatherBar
+          agents={picked}
+          saves={!!crew}
+          onCancel={() => setGather(null)}
+          onDone={() => {
+            const agentIds = picked.map((a) => a.id);
+            if (!crew) return nav.go("crews", { kind: "new-crew", agentIds });
+            app.saveCrew({ ...crew, agentIds });
+            setGather(null);
+          }}
+        />
       </View>
     );
+  }
+  const who = [...app.people.crews, ...app.people.agents].find((x) => x.key === open);
+  if (who)
+    return (
+      <>
+        <Member app={app} nav={nav} who={who} live={live} models={models} thing={thing} onBack={() => setOpen(null)} onLetGo={setLeaving} onSpot={(skill) => setSpot({ agentId: who.agent!.id, skill })} onGather={setGather} />
+        {sheet}
+      </>
+    );
 
+  const weak = app.agents.filter((a) => standing(a).level === "weak");
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 12 }}>
+    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 12, gap: 14 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Title style={{ flex: 1 }}>Team</Title>
+        <Title style={{ flex: 1 }}>{HOUSE.title}</Title>
         <Button title="New Thing" onPress={() => nav.go("agents", { kind: "new-agent" })} />
-        <Button title="New Kin" onPress={() => nav.go("crews", { kind: "new-crew" })} />
+        {app.agents.length > 1 && <Button title="New Kin" onPress={() => setGather({ ids: [] })} />}
       </View>
       {weak.map((a) => (
-        <View key={a.id} style={{ marginTop: 14 }}>
+        <View key={a.id}>
           <Card mark={t.warn}>
             <Text style={{ color: t.text, fontSize: 16, fontWeight: "600" }}>{a.name} isn't doing well</Text>
             <Text style={{ color: t.muted, lineHeight: 20, marginTop: 4 }}>{standingText(standing(a))}. You can replace {a.name} with one that learns from this.</Text>
@@ -73,11 +125,30 @@ export function TeamScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
           </Card>
         </View>
       ))}
-      {!app.people.crews.length && <Text style={{ color: t.muted, lineHeight: 20, marginTop: 12 }}>A Thing is a helper with one job. A Kin is a few of them working together.</Text>}
-      {list("Kins", app.people.crews)}
-      {list("Things", app.people.agents)}
+      <View style={{ gap: 10 }}>
+        <Title size={17}>Things</Title>
+        {!app.agents.length && <Text style={{ color: t.muted, lineHeight: 20 }}>A Thing is a helper with one job. Make your first one.</Text>}
+        <Grid>{best(app.people.agents).map(thing)}</Grid>
+      </View>
+      {app.agents.length > 1 && (
+        <View style={{ gap: 10 }}>
+          <Title size={17}>Kins</Title>
+          <Grid min={300}>
+            {[
+              ...best(app.people.crews).map((x) => <KinCard key={x.key} app={app} nav={nav} who={x} onOpen={() => setOpen(x.key)} />),
+              <Press key="new" onPress={() => setGather({ ids: [] })} style={{ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 84, padding: 16, borderRadius: t.r, borderWidth: 1, borderStyle: "dashed", borderColor: t.muted }}>
+                <Icon name="plus" color={t.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>Put a Kin together</Text>
+                  <Text style={{ color: t.muted, fontSize: 14, lineHeight: 19 }}>A few Things that work on your question as a team</Text>
+                </View>
+              </Press>,
+            ]}
+          </Grid>
+        </View>
+      )}
       {app.former.length > 0 && (
-        <View style={{ marginTop: 18 }}>
+        <View>
           <Press onPress={() => setFormer(!former)} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 }}>
             <Text style={{ flex: 1, color: t.muted, fontWeight: "600" }}>Let go ({app.former.length})</Text>
             <Icon name={former ? "choose" : "next"} color={t.muted} size={18} />
@@ -103,94 +174,57 @@ export function TeamScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
             ))}
         </View>
       )}
+      {sheet}
     </ScrollView>
   );
 }
 
-function Row({ app, who, live, onPress }: { app: CrewbitState; who: Contact; live: Live; onPress: () => void }) {
-  const t = useTheme();
-  const line = lineOf(who, live);
-  return (
-    <Press onPress={onPress} label={`Open ${who.name}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 66, ...(t.look.cards === "rule" && { borderTopWidth: 1, borderColor: t.border }) }}>
-      <View>
-        <Face who={who} size={44} />
-        {(line.state === "needs" || line.state === "working") && <View style={{ position: "absolute", right: -2, bottom: -2, width: 13, height: 13, borderRadius: 7, borderWidth: 2, borderColor: t.bg, backgroundColor: stateColor(t, line.state) }} />}
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{who.name}</Text>
-        <Text numberOfLines={1} style={{ color: line.state === "needs" ? t.warn : line.state === "working" ? t.accent : t.muted, fontSize: 14 }}>{line.text}</Text>
-      </View>
-      <View style={{ alignItems: "flex-end", gap: 6 }}>
-        {line.at ? <Text style={{ color: t.muted, fontSize: 13 }}>{ago(line.at)}</Text> : null}
-        <Record s={standingOf(who, app)} />
-      </View>
-    </Press>
-  );
-}
-
 /** One agent or crew: how they do, and every chat with them. */
-function Member({ app, nav, who, live, onBack, onOpen, onLetGo }: { app: CrewbitState; nav: Nav; who: Contact; live: Live; onBack: () => void; onOpen: (key: string) => void; onLetGo: (id: string) => void }) {
+function Member({ app, nav, who, live, models, thing, onBack, onLetGo, onSpot, onGather }: { app: CrewbitState; nav: Nav; who: Contact; live: Live; models: string[] | null; thing: (x: Contact) => ReactNode; onBack: () => void; onLetGo: (id: string) => void; onSpot: (skill: Skill | null) => void; onGather: (g: Gather) => void }) {
   const t = useTheme();
   const s = standingOf(who, app);
   const chats = chatsWith(who, live);
   const crews = who.agent ? placesOf(who.agent.id, app.crews).filter((c) => !isSolo(c)) : [];
   const line = lineOf(who, live);
-  const provider = who.agent && app.providers.find((p) => p.id === who.agent!.provider);
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 14 }}>
       <View style={{ flexDirection: "row", alignItems: "center", marginLeft: -10 }}>
-        <IconButton name="back" label="Back to the team" onPress={onBack} />
+        <IconButton name="back" label="Back to the house" onPress={onBack} />
         <View style={{ flex: 1 }} />
         <Button title="Edit" onPress={() => (who.agent ? nav.go("agents", { kind: "edit-agent", id: who.agent.id }) : nav.go("crews", { kind: "edit-crew", id: who.crew!.id }))} />
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-        <Face who={who} size={64} />
-        <View style={{ flex: 1, gap: 4 }}>
-          <Title>{who.name}</Title>
-          <Text style={{ color: line.state === "needs" ? t.warn : line.state === "working" ? t.accent : t.muted, lineHeight: 20 }}>{line.text}</Text>
-        </View>
-      </View>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 1 }}>
-          <Button
-            title="New chat"
-            kind="primary"
-            onPress={() => {
-              app.chatWith(who);
-              nav.go("chat");
-            }}
-          />
-        </View>
-        {who.agent && (
-          <View style={{ flex: 1 }}>
-            <Button title="Let go" kind="danger" onPress={() => onLetGo(who.agent!.id)} />
+      {who.agent ? (
+        <BigCard app={app} nav={nav} who={who} models={models} onSpot={onSpot} />
+      ) : (
+        <>
+          <View style={{ borderRadius: t.r, overflow: "hidden" }}>
+            <Room who={who} state={line.state} big />
           </View>
-        )}
-      </View>
+          <View style={{ gap: 4 }}>
+            <Title>{who.name}</Title>
+            <Text style={{ color: toneOf(t, line.state), lineHeight: 20 }}>{line.text}</Text>
+            <Text style={{ color: t.muted, fontSize: 13, lineHeight: 18 }}>{CREW_MODES.find((m) => m.id === who.crew!.mode)?.help}</Text>
+          </View>
+          <Button title="Talk" kind="primary" onPress={() => talkTo(who, app, nav)} />
+          <Button title="Change who's in it" onPress={() => onGather({ ids: who.crew!.agentIds, crewId: who.crew!.id })} />
+          <Title size={17}>Who's in it</Title>
+          <Grid>{who.members.flatMap((m) => app.people.agents.filter((x) => x.agent!.id === m.id)).map(thing)}</Grid>
+        </>
+      )}
 
       <Card>
         <Text style={{ color: t.text, fontWeight: "600", marginBottom: 10 }}>{standingText(s)}</Text>
         <Record s={s} wide />
         <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19, marginTop: 10 }}>
           {s.of === 0 ? "Rate answers with the thumbs under them. The last ten count." : "From your thumbs under the last ten answers."}
-          {who.agent ? ` Runs on ${who.agent.model || "no model yet"}${provider ? `, ${provider.name}` : ""}.` : ""}
         </Text>
       </Card>
 
-      {who.crew && (
-        <View>
-          <Title size={17}>Members</Title>
-          <Text style={{ color: t.muted, fontSize: 13, marginTop: 2 }}>{CREW_MODES.find((m) => m.id === who.crew!.mode)?.help}</Text>
-          {who.members.map((m) => {
-            const x = app.people.agents.find((c) => c.agent!.id === m.id);
-            return x && <Row key={m.id} app={app} who={x} live={live} onPress={() => onOpen(x.key)} />;
-          })}
+      {who.agent && app.agents.length > 1 && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Text style={{ flex: 1, color: t.muted, lineHeight: 20 }}>{crews.length ? `In ${crews.map((c) => c.name).join(", ")}` : "Works alone so far"}</Text>
+          <Button title="Put in a Kin" onPress={() => onGather({ ids: [who.agent!.id] })} />
         </View>
-      )}
-      {crews.length > 0 && (
-        <Text style={{ color: t.muted, lineHeight: 20 }}>
-          Also in {crews.map((c) => c.name).join(", ")}
-        </Text>
       )}
 
       <View>
@@ -225,6 +259,7 @@ function Member({ app, nav, who, live, onBack, onOpen, onLetGo }: { app: Crewbit
           );
         })}
       </View>
+      {who.agent && <Button title={`Let ${who.name} go`} kind="danger" onPress={() => onLetGo(who.agent!.id)} />}
     </ScrollView>
   );
 }
@@ -282,7 +317,7 @@ function LettingGo({ app, agent, onDone }: { app: CrewbitState; agent: Agent; on
       <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19 }}>
         {shared.length > 0 ? `Without a replacement, ${shared.map((c) => c.name).join(", ")} ${shared.length === 1 ? "goes" : "go"} on without ${agent.name}. ` : ""}
         {routines.length > 0 ? `Nobody would be left for ${routines.map((r) => r.name).join(", ")}. ` : ""}
-        Chats stay, and you can bring {agent.name} back from the bottom of the Team tab on this phone.
+        Chats stay, and you can bring {agent.name} back from the bottom of the house, on this phone.
       </Text>
     </ScrollView>
   );

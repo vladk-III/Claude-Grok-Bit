@@ -48,7 +48,7 @@ export function AppHelpers({ mini, app, store }: { mini: MiniApp; app: CrewbitSt
       <View style={{ gap: 6 }}>
         <Text style={{ color: t.muted, fontSize: 13 }}>Who helps</Text>
         {agents.length === 0 ? (
-          <Text style={{ color: t.text }}>Create a Thing first, under Team.</Text>
+          <Text style={{ color: t.text }}>Make a Thing first, in the House.</Text>
         ) : (
           <Row>
             {agents.map((a) => (

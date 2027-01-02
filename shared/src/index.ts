@@ -11,6 +11,7 @@ export * from "./pairing";
 export * from "./research";
 export { siteAddress } from "./websearch";
 export * from "./skills";
+export * from "./house";
 export { X_COMPARE, X_DEFAULTS, X_KEY, X_PER_DAY, X_PRICE, X_STEPS, xCost } from "./xsearch";
 export * from "./routines";
 export * from "./google";

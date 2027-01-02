@@ -1,6 +1,6 @@
 // The skills of one Thing, in its editor and in the wizard: its spots, and what it can learn.
 import { Platform, Switch, View } from "react-native";
-import { canLearn, hasSkill, isStepwise, KINDS, kindOf, SCOUT_HINT, SCOUT_LABEL, skillList, skillsOf, spotsOf, withSkill, worksOn, type Agent, type Provider } from "@crewbit/shared";
+import { canLearn, hasSkill, isStepwise, KINDS, kindOf, SCOUT_HINT, SCOUT_LABEL, skillList, skillsOf, SPOTS, withSkill, worksOn, type Agent, type Provider } from "@crewbit/shared";
 import { useShelf } from "@crewbit/shared/react";
 import { skills } from "../connectors";
 import { Text } from "../text";
@@ -13,7 +13,6 @@ export function SkillPicker({ agent: a, provider, onChange }: { agent: Agent; pr
   const all = skillList(useShelf(skills));
   const kind = kindOf(a);
   const mine = skillsOf(a, all);
-  const spots = spotsOf(provider);
   const shown = all.filter((s) => hasSkill(a, s.id) || (worksOn(s, HERE) && (kind === "helper" || !s.kinds.length || s.kinds.includes(kind))));
   const line = (key: string, icon: string, name: string, hint: string, value: boolean, change: (v: boolean) => void, disabled = false) => (
     <View key={key} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, opacity: disabled ? 0.55 : 1 }}>
@@ -27,7 +26,7 @@ export function SkillPicker({ agent: a, provider, onChange }: { agent: Agent; pr
   return (
     <View style={{ gap: 4, padding: 12, marginBottom: 16, borderRadius: t.r, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
       <Text style={{ color: t.text, fontWeight: "600" }}>
-        Skills <Text style={{ color: t.muted, fontWeight: "400", fontSize: 13 }}>{mine.length} of {Math.max(spots, mine.length)}</Text>
+        Skills <Text style={{ color: t.muted, fontWeight: "400", fontSize: 13 }}>{mine.length} of {Math.max(SPOTS, mine.length)}</Text>
       </Text>
       <Text style={{ color: t.muted, fontSize: 13, marginTop: 4 }}>Kind of Thing: {KINDS.find((k) => k.id === kind)!.about.toLowerCase()}</Text>
       <Row>

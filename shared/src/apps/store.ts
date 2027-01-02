@@ -224,7 +224,10 @@ export class MiniAppStore {
       if (there) return there;
       const checked = this.check(table.fields, values, true);
       if (Object.values(checked).every((v) => v === null || v === false)) throw new Error("Fill in something first.");
-      const row = { ...checked, id: given ?? newId("row"), at: given && Number.isFinite(req.at) ? req.at : Date.now() } as Row;
+      // Two in the same millisecond still come one after the other, or "the newest" could be the wrong one.
+      const next = Math.max(Date.now(), (rows.at(-1)?.at ?? 0) + 1);
+      const at = given && Number.isFinite(req.at) ? req.at : next < Date.now() + 1000 ? next : Date.now();
+      const row = { ...checked, id: given ?? newId("row"), at } as Row;
       await put([...rows, row]);
       return row;
     }

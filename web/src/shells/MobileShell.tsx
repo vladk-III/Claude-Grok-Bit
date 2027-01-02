@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ago, contactOf, type IconName } from "@crewbit/shared";
+import { ago, contactOf, HOUSE, type IconName } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
 import { AppsView } from "../components/AppsView";
@@ -15,8 +15,8 @@ import { WorkView } from "../components/WorkView";
 import { SyncBadge, UNDER, initialTab, useNav, type Tab } from "./common";
 
 const ALL_TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "team", label: HOUSE.tab, icon: "house" },
   { id: "work", label: "Work", icon: "work" },
-  { id: "team", label: "Team", icon: "crews" },
   { id: "skills", label: "Store", icon: "store" },
   { id: "apps", label: "Today", icon: "today" },
   { id: "settings", label: "Settings", icon: "settings" },
@@ -37,7 +37,7 @@ export function MobileShell({ app }: { app: CrewbitState }) {
 
   useKeyboardAwareHeight();
 
-  const title = tab === "chat" ? (app.active?.messages.length ? app.active.title : who?.name ?? "New chat") : tab === "agents" ? "Thing" : tab === "crews" ? "Kin" : ALL_TABS.find((t) => t.id === tab)!.label;
+  const title = tab === "chat" ? (app.active?.messages.length ? app.active.title : who?.name ?? "New chat") : tab === "agents" ? "Thing" : tab === "crews" ? "Kin" : tab === "team" ? HOUSE.title : ALL_TABS.find((t) => t.id === tab)!.label;
 
   return (
     <div className={`m-app${typing ? " kb-open" : ""}`}>
@@ -100,8 +100,8 @@ export function MobileShell({ app }: { app: CrewbitState }) {
           <button
             className="btn primary m-wide"
             onClick={() => {
-              app.newConversation();
               setChatsOpen(false);
+              nav.go("team", { kind: "member", key: "" });
             }}
           >
             New chat

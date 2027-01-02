@@ -258,7 +258,7 @@ export function crewStepIssue(step: string, c: Crew, agents: Agent[]): string | 
 }
 
 /** A sensible crew name from its members, e.g. "Researcher & Critic". */
-export function suggestCrewName(c: Crew, agents: Agent[]): string {
+export function suggestCrewName(c: Pick<Crew, "agentIds">, agents: Agent[]): string {
   const names = c.agentIds.map((id) => agents.find((a) => a.id === id)?.name).filter(Boolean) as string[];
   if (names.length === 0) return "";
   if (names.length === 1) return `Just ${names[0]}`;

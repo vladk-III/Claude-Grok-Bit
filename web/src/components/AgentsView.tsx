@@ -62,7 +62,7 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
         }}
         onCrew={() => {
           setCreated(null);
-          nav.go("crews", { kind: "new-crew", agentIds: [created.id] });
+          nav.go("team", { kind: "gather", agentIds: [created.id] });
         }}
         onDone={() => setCreated(null)}
       />
@@ -84,7 +84,7 @@ export function AgentsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
     );
   }
 
-  // The list is the Team page.
+  // The list is the house.
   return null;
 }
 

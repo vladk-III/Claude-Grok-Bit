@@ -86,7 +86,7 @@ save({
 launch()
 
 print("== A chat with the phone locked")
-box = wait_for("the message box", lambda: find(**{"class": "android.widget.EditText"}), 60)
+box = message_box()
 if requests:
     fail("the routine started before its time")
 tap(box)

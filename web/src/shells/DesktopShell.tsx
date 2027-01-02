@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HOUSE } from "@crewbit/shared";
 import type { CrewbitState } from "@crewbit/shared/react";
 import { AgentsView } from "../components/AgentsView";
 import { AppsView } from "../components/AppsView";
@@ -28,19 +29,16 @@ export function DesktopShell({ app }: { app: CrewbitState }) {
         </div>
         <button
           className="btn primary wide new-chat"
-          onClick={() => {
-            app.newConversation();
-            setTab("chat");
-          }}
+          onClick={() => nav.go("team", { kind: "member", key: "" })}
         >
           <Icon name="compose" size={18} /> New chat
         </button>
         <div className="side-nav main-nav">
+          <button className={at === "team" ? "active" : ""} onClick={() => nav.go("team", { kind: "member", key: "" })}>
+            <Icon name="house" /> {HOUSE.title} <span className="count">{app.agents.length}</span>
+          </button>
           <button className={at === "work" ? "active" : ""} onClick={() => setTab("work")}>
             <Icon name="work" /> Work {waiting > 0 && <span className="badge" aria-label={`${waiting} waiting for you`}>{waiting}</span>}
-          </button>
-          <button className={at === "team" ? "active" : ""} onClick={() => nav.go("team", { kind: "member", key: "" })}>
-            <Icon name="crews" /> Team <span className="count">{app.agents.length}</span>
           </button>
           <button className={tab === "skills" ? "active" : ""} onClick={() => (tab === "skills" ? setAgain((n) => n + 1) : nav.go("skills"))}>
             <Icon name="store" /> Store

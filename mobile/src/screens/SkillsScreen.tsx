@@ -1,13 +1,14 @@
 // The skill store: what Things can learn, who knows it, and making your own.
 import { useEffect, useState, type ReactNode } from "react";
 import { Alert, BackHandler, ScrollView, Share, View } from "react-native";
-import { canLearn, hasSkill, newId, readSkill, SEARCH_SERVICES, shareSkill, skillList, trySearch, withSkill, worksOn, type Recipe, type ResearchConfig, type SearchService, type Skill } from "@crewbit/shared";
+import { hasSkill, newId, readSkill, SEARCH_SERVICES, shareSkill, skillList, SPOTS, skillsOf, trySearch, whoCould, withSkill, worksOn, type Agent, type Recipe, type ResearchConfig, type SearchService, type Skill } from "@crewbit/shared";
 import { newRecipe, useShelf, useSkillDraft, useTry, type CrewbitState } from "@crewbit/shared/react";
 import { appFetch, loadResearchConfig, saveResearchConfig, skills } from "../connectors";
 import { Markdown } from "../Markdown";
 import type { Nav } from "../nav";
 import { Text } from "../text";
-import { Avatar, Button, Chip, Field, Glyph, IconButton, IconPicker, Input, Press, Row, Title, useTheme } from "../ui";
+import { Avatar, Button, Chip, Field, Glyph, Icon, IconButton, IconPicker, Input, Press, Row, Title, useTheme } from "../ui";
+import { Grid, SwapSheet } from "./House";
 import { HERE } from "./SkillPicker";
 
 function Page({ back, onBack, children }: { back?: string; onBack?: () => void; children: ReactNode }) {
@@ -63,24 +64,25 @@ export function SkillsScreen({ app, nav }: { app: CrewbitState; nav: Nav }) {
   const list = (label: string, which: Skill[]) =>
     which.length > 0 && (
       <View>
-        <Title size={17} style={{ marginBottom: 4 }}>{label}</Title>
-        {which.map((s) => (
-          <Press key={s.id} onPress={() => setOpen(s.id)} label={`Open ${s.name}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 66, ...(t.look.cards === "rule" && { borderTopWidth: 1, borderColor: t.border }) }}>
-            <SkillIcon icon={s.icon} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{s.name}</Text>
-              <Text numberOfLines={2} style={{ color: t.muted, fontSize: 14 }}>{s.about}</Text>
-            </View>
-            <View style={{ flexDirection: "row", gap: 2 }}>
-              {app.agents
-                .filter((a) => hasSkill(a, s.id))
-                .slice(0, 3)
-                .map((a) => (
-                  <Avatar key={a.id} emoji={a.emoji} color={a.color} size={26} />
-                ))}
-            </View>
-          </Press>
-        ))}
+        <Title size={17} style={{ marginBottom: 10 }}>{label}</Title>
+        <Grid>
+          {which.map((s) => {
+            const knows = app.agents.filter((a) => hasSkill(a, s.id));
+            return (
+              <Press key={s.id} onPress={() => setOpen(s.id)} label={`Open ${s.name}`} style={{ minHeight: 204, gap: 6, padding: 12, borderRadius: t.r, borderWidth: 1, borderColor: t.look.cards === "fill" ? t.panel : t.border, backgroundColor: t.panel }}>
+                <SkillIcon icon={s.icon} size={50} />
+                <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{s.name}</Text>
+                <Text numberOfLines={3} style={{ flex: 1, color: t.muted, fontSize: 13, lineHeight: 18 }}>{s.about}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 2, minHeight: 26 }}>
+                  {knows.slice(0, 4).map((a) => (
+                    <Avatar key={a.id} emoji={a.emoji} color={a.color} size={26} />
+                  ))}
+                  {!knows.length && <Text style={{ color: t.muted, fontSize: 12 }}>Nobody knows it yet</Text>}
+                </View>
+              </Press>
+            );
+          })}
+        </Grid>
       </View>
     );
   return (
@@ -130,6 +132,23 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
   };
   const filled = Object.fromEntries(Object.entries(usual).filter(([, v]) => v.trim()));
   const mine = r?.asks.filter((a) => a.usual) ?? [];
+  const who = whoCould(skill, app.agents, all, app.providers);
+  const [swap, setSwap] = useState<Agent | null>(null);
+  const [others, setOthers] = useState(false);
+  const room = (a: Agent) => {
+    const left = SPOTS - skillsOf(a, all).length;
+    return left === 1 ? "1 spot left" : `${left} spots left`;
+  };
+  const line = (a: Agent, text: string, button?: ReactNode) => (
+    <View key={a.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60 }}>
+      <Avatar emoji={a.emoji} color={a.color} size={40} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{a.name}</Text>
+        <Text style={{ color: t.muted, fontSize: 13 }}>{text}</Text>
+      </View>
+      {button}
+    </View>
+  );
   return (
     <Page back="Back to the store" onBack={onBack}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
@@ -147,20 +166,18 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
       )}
       <View>
         <Title size={17} style={{ marginBottom: 4 }}>Who knows it</Title>
-        {app.agents.map((a) => {
-          const has = hasSkill(a, skill.id);
-          const can = canLearn(a, skill, all, app.providers.find((p) => p.id === a.provider));
-          return (
-            <View key={a.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60 }}>
-              <Avatar emoji={a.emoji} color={a.color} size={40} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }}>{a.name}</Text>
-                {(has || !can.ok) && <Text style={{ color: t.muted, fontSize: 13 }}>{has ? "Knows it" : can.why}</Text>}
-              </View>
-              {can.ok && <Button title={has ? "Take away" : "Give"} kind={has ? "default" : "primary"} onPress={() => app.saveAgent(withSkill(a, skill, !has))} />}
-            </View>
-          );
-        })}
+        {!app.agents.length && <Text style={{ color: t.muted }}>Make a Thing in the house first.</Text>}
+        {who.knows.map((a) => line(a, "Knows it", <Button title="Take away" label={`Take ${skill.name} from ${a.name}`} onPress={() => app.saveAgent(withSkill(a, skill, false))} />))}
+        {who.can.map((a) => line(a, room(a), <Button title="Give" kind="primary" label={`Give ${skill.name} to ${a.name}`} onPress={() => app.saveAgent(withSkill(a, skill, true))} />))}
+        {who.full.map((a) => line(a, "No spot left", <Button title="Swap" label={`Swap a skill of ${a.name} for ${skill.name}`} onPress={() => setSwap(a)} />))}
+        {who.not.length > 0 && (
+          <Press onPress={() => setOthers(!others)} style={{ flexDirection: "row", alignItems: "center", minHeight: 46 }}>
+            <Text style={{ flex: 1, color: t.muted }}>Doesn't suit {who.not.length === 1 ? who.not[0].agent.name : `${who.not.length} others`}</Text>
+            <Icon name={others ? "choose" : "next"} color={t.muted} size={18} />
+          </Press>
+        )}
+        {others && who.not.map((x) => line(x.agent, x.why))}
+        {swap && <SwapSheet app={app} agent={swap} skill={skill} onClose={() => setSwap(null)} />}
       </View>
       {skill.id === "web" && <SearchEngine onMore={() => nav.go("settings")} />}
       {r && (

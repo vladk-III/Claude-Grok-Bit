@@ -193,11 +193,17 @@ def close_app():
 
 
 def whole_app():
-    """The message box of the whole app; what the app asks first is answered on the way."""
+    """The whole app is open; what it asks first is answered on the way."""
     everything = find(text="Show me everything")
     if everything:
         tap(everything)
-    return find(**{"class": "android.widget.EditText"})
+    return find(text="Kin House")
+
+
+def message_box():
+    """The box on the Work tab. The app opens in the house."""
+    tap(wait_for("the Work tab", lambda: find(text="Work"), 60))
+    return wait_for("the message box", lambda: find(**{"class": "android.widget.EditText"}), 60)
 
 
 def install(apk):

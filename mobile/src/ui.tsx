@@ -202,8 +202,11 @@ export function Button({
   onPress,
   kind = "default",
   disabled,
+  label,
 }: {
   title: string;
+  /** What a screen reader says, when the title alone isn't clear. */
+  label?: string;
   onPress: () => void;
   kind?: "default" | "primary" | "danger";
   disabled?: boolean;
@@ -213,7 +216,7 @@ export function Button({
   const bg = main ? t.accentFill : kind === "danger" ? "transparent" : t.panel2;
   const color = main ? t.onAccent : kind === "danger" ? t.danger : disabled ? t.muted : t.text;
   return (
-    <Press onPress={onPress} disabled={disabled} style={[styles.button, { backgroundColor: bg }]}>
+    <Press onPress={onPress} disabled={disabled} label={label} style={[styles.button, { backgroundColor: bg }]}>
       <Text style={{ color, fontWeight: "600" }}>{title}</Text>
     </Press>
   );

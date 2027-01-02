@@ -94,7 +94,7 @@ def ask(question, expected, seconds=60):
     shell(f"am force-stop {PKG}")
     before = len(requests)
     launch()
-    box = wait_for("the message box", lambda: find(**{"class": "android.widget.EditText"}), 60)
+    box = message_box()
     time.sleep(2)
     tap(box)
     time.sleep(2)

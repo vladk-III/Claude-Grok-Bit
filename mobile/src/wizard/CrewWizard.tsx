@@ -97,8 +97,8 @@ export function CrewWizard({
   onNewAgent: () => void;
 }) {
   const t = useTheme();
-  const [c, setC] = useState<Crew>(() => ({ id: newId("crew"), name: "", agentIds: initialAgentIds, mode: suggestMode(initialAgentIds.length), rounds: 2 }));
-  const [step, setStep] = useState(initialAgentIds.length ? 2 : 0);
+  const [c, setC] = useState<Crew>(() => ({ id: newId("crew"), name: suggestCrewName({ agentIds: initialAgentIds }, app.agents), agentIds: initialAgentIds, mode: suggestMode(initialAgentIds.length), rounds: 2 }));
+  const [step, setStep] = useState(initialAgentIds.length > 1 ? CREW_STEPS.length - 1 : initialAgentIds.length ? 1 : 0);
   const [idea, setIdea] = useState<string | null>(null);
   const [touchedMode, setTouchedMode] = useState(false);
   const [touchedName, setTouchedName] = useState(false);
@@ -243,7 +243,15 @@ export function CrewWizard({
       default:
         return (
           <View style={{ padding: 16, gap: 6, borderRadius: t.r, borderWidth: 1, borderColor: t.border, backgroundColor: t.panel }}>
-            <Text style={{ color: t.text, fontWeight: "600", fontSize: 17 }}>{c.name}</Text>
+            <Input
+              accessibilityLabel="Kin name"
+              value={c.name}
+              maxLength={60}
+              onChangeText={(name) => {
+                setTouchedName(true);
+                setC({ ...c, name });
+              }}
+            />
             <Text style={{ color: t.muted, fontSize: 12 }}>
               {CREW_MODES.find((m) => m.id === c.mode)?.label}
               {c.mode === "roundtable" ? ` × ${c.rounds} rounds` : ""}
@@ -288,9 +296,9 @@ export function CrewWizard({
       onCancel={onCancel}
       finish={
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <Button title="Just save" onPress={() => create(false)} />
+          <Button title="Just save" disabled={!c.name.trim()} onPress={() => create(false)} />
           <View style={{ flex: 1 }}>
-            <Button title="Create & chat" kind="primary" onPress={() => create(true)} />
+            <Button title="Create & chat" kind="primary" disabled={!c.name.trim()} onPress={() => create(true)} />
           </View>
         </View>
       }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, Pressable, View } from "react-native";
 import { Text } from "./src/text";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import type { IconName, ToolHost } from "@crewbit/shared";
+import { HOUSE, type IconName, type ToolHost } from "@crewbit/shared";
 import { useCrewbit } from "@crewbit/shared/react";
 import { AgentsScreen } from "./src/screens/AgentsScreen";
 import { AppsScreen } from "./src/screens/AppsScreen";
@@ -36,9 +36,10 @@ import { Appear, Icon, useTheme } from "./src/ui";
 import type { Intent, Nav, Tab } from "./src/nav";
 /** Opened from one of the tabs below; which of them stays marked. */
 const UNDER: Partial<Record<Tab, Tab>> = { agents: "team", crews: "team", routines: "settings", local: "settings" };
+const HOME: Tab = "team";
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "team", label: HOUSE.tab, icon: "house" },
   { id: "work", label: "Work", icon: "work" },
-  { id: "team", label: "Team", icon: "crews" },
   { id: "skills", label: "Store", icon: "store" },
   { id: "apps", label: "Today", icon: "today" },
   { id: "settings", label: "Settings", icon: "settings" },
@@ -101,11 +102,11 @@ function Main() {
     defaultRunMode: "direct",
     defaultServerUrl: process.env.EXPO_PUBLIC_CREWBIT_SERVER_URL ?? "",
   });
-  const [tab, setTab] = useState<Tab>("work");
+  const [tab, setTab] = useState<Tab>(HOME);
   /** Counts taps on the Store tab while it is open: each goes back to its first page. */
   const [again, setAgain] = useState(0);
   /** The tab to go back to from a chat. */
-  const from = useRef<Tab>("work");
+  const from = useRef<Tab>(HOME);
   if (tab !== "chat") from.current = UNDER[tab] ?? tab;
   const [intent, setIntent] = useState<Intent | null>(null);
   const nav: Nav = useMemo(
@@ -125,10 +126,10 @@ function Main() {
   );
   // Android's back button. What a screen opened itself closes first, as it listens later.
   useEffect(() => {
-    if (tab === "work") return;
+    if (tab === HOME) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       setIntent(null);
-      setTab(tab === "chat" ? from.current : (UNDER[tab] ?? "work"));
+      setTab(tab === "chat" ? from.current : (UNDER[tab] ?? HOME));
       return true;
     });
     return () => sub.remove();

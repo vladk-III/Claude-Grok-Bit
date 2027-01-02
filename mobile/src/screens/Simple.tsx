@@ -76,7 +76,7 @@ export function SimpleApp({ app, nav, tab, connectors }: { app: CrewbitState; na
   if (tab === "apps")
     return (
       <View style={{ flex: 1 }}>
-        <Back onPress={() => nav.go("work")} />
+        <Back onPress={() => nav.go("team")} />
         <AppsScreen app={app} nav={nav} />
       </View>
     );
@@ -437,7 +437,7 @@ function SimpleSettings({ app, nav, connectors, ready, models, onSearches, onRem
   );
   return (
     <View style={{ flex: 1 }}>
-      <Back onPress={() => nav.go("work")} />
+      <Back onPress={() => nav.go("team")} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingBottom: 32 }}>
         <Title size={28}>Settings</Title>
         <Card style={{ padding: 18, gap: 12 }}>

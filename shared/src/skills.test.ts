@@ -100,7 +100,7 @@ test("kinds of Things, what they can learn, and their spots", () => {
   }
   const fourth = all.find((s) => s.id === "calendar")!;
   assert.equal(canLearn(a, fourth, all, local).why, "All 3 spots are taken");
-  assert.equal(canLearn(a, fourth, all, { ...local, kind: "anthropic" }).ok, true);
+  assert.equal(canLearn(a, fourth, all, { ...local, kind: "anthropic" }).full, true, "larger models too");
   for (const p of makePals([], {}, "l", "m").pals) for (const id of p.skills ?? []) assert.equal(canLearn({ ...p, skills: [] }, all.find((x) => x.id === id)!, all, local).ok, true, `${p.name} ${id}`);
   assert.deepEqual(withSkill(a, all.find((x) => x.id === "money")!, false).skills, ["weather", "recipes"]);
 });

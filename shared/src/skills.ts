@@ -601,20 +601,20 @@ export function withSkill(a: Agent, skill: Pick<Skill, "id" | "recipe">, on: boo
   return !on && skill.id === "research" && !a.webSearch ? { ...next, scout: false } : next;
 }
 
-/** A small model gets confused by many skills; a large one manages more. */
-export const spotsOf = (provider: Provider | undefined): number => (isStepwise(provider) ? 3 : 6);
+/** How many skills a Thing can take. More confuse a small model, and a card shows them at a glance. */
+export const SPOTS = 3;
 export const skillsOf = (a: Agent, all: Skill[]): Skill[] => all.filter((s) => hasSkill(a, s.id));
 
-/** Whether a Thing can learn a skill, and why not. What it has already, it keeps. */
-export function canLearn(a: Agent, skill: Skill, all: Skill[], provider: Provider | undefined): { ok: boolean; why?: string } {
+/** Whether a Thing can learn a skill, and why not. What it has already, it keeps. `out`: a skill that makes room for it. */
+export function canLearn(a: Agent, skill: Skill, all: Skill[], provider: Provider | undefined, out?: Skill | null): { ok: boolean; why?: string; full?: boolean } {
   if (hasSkill(a, skill.id)) return { ok: true };
   if (isStepwise(provider) && (skill.id === "apps" || skill.id === "built")) return { ok: false, why: "Needs a larger, online model" };
   const kind = kindOf(a);
   if (kind !== "helper" && skill.kinds.length > 0 && !skill.kinds.includes(kind)) {
     return { ok: false, why: `Not for a ${kind}. ${a.name} can ask a friend who has it` };
   }
-  const spots = spotsOf(provider);
-  return skillsOf(a, all).length >= spots ? { ok: false, why: `All ${spots} spots are taken` } : { ok: true };
+  if (out && hasSkill(a, out.id)) return { ok: true };
+  return skillsOf(a, all).length >= SPOTS ? { ok: false, full: true, why: `All ${SPOTS} spots are taken` } : { ok: true };
 }
 
 // ---- using them ------------------------------------------------------------------------

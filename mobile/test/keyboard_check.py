@@ -106,6 +106,10 @@ for _ in range(30):
     everything = find("Show me everything")
     if everything:
         shell(f"input tap {everything[0]} {everything[1]}")
+    work = find("Work")
+    if work:
+        shell(f"input tap {work[0]} {work[1]}")
+        time.sleep(1)
     box = message_box()
     if box:
         break

@@ -98,12 +98,12 @@ export function CrewWizard({
 }) {
   const [c, setC] = useState<Crew>(() => ({
     id: newId("crew"),
-    name: "",
+    name: suggestCrewName({ agentIds: initialAgentIds }, app.agents),
     agentIds: initialAgentIds,
     mode: suggestMode(initialAgentIds.length),
     rounds: 2,
   }));
-  const [step, setStep] = useState(initialAgentIds.length ? 2 : 0);
+  const [step, setStep] = useState(initialAgentIds.length > 1 ? CREW_STEPS.length - 1 : initialAgentIds.length ? 1 : 0);
   const [idea, setIdea] = useState<string | null>(null);
   const [touchedMode, setTouchedMode] = useState(false);
   const [touchedName, setTouchedName] = useState(false);
@@ -291,7 +291,16 @@ export function CrewWizard({
       default:
         return (
           <div className="review-card column">
-            <div className="card-title">{c.name}</div>
+            <input
+              className="review-name"
+              aria-label="Kin name"
+              value={c.name}
+              maxLength={60}
+              onChange={(e) => {
+                setTouchedName(true);
+                setC({ ...c, name: e.target.value });
+              }}
+            />
             <div className="muted small">
               {CREW_MODES.find((m) => m.id === c.mode)?.label}
               {c.mode === "roundtable" ? ` × ${c.rounds} rounds` : ""}
@@ -338,10 +347,10 @@ export function CrewWizard({
       onCancel={onCancel}
       finish={
         <>
-          <button type="button" className="btn" onClick={() => create(false)}>
+          <button type="button" className="btn" disabled={!c.name.trim()} onClick={() => create(false)}>
             Just save
           </button>
-          <button type="button" className="btn primary lg" onClick={() => create(true)}>
+          <button type="button" className="btn primary lg" disabled={!c.name.trim()} onClick={() => create(true)}>
             Create & start chatting
           </button>
         </>

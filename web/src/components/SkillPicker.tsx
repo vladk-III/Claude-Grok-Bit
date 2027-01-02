@@ -1,5 +1,5 @@
 // The skills of one Thing, in its editor and in the wizard: its spots, and what it can learn.
-import { canLearn, hasSkill, isStepwise, KINDS, kindOf, SCOUT_HINT, SCOUT_LABEL, skillList, skillsOf, spotsOf, withSkill, worksOn, type Agent, type Kind, type Provider } from "@crewbit/shared";
+import { canLearn, hasSkill, isStepwise, KINDS, kindOf, SCOUT_HINT, SCOUT_LABEL, skillList, skillsOf, SPOTS, withSkill, worksOn, type Agent, type Kind, type Provider } from "@crewbit/shared";
 import { useShelf } from "@crewbit/shared/react";
 import { skills } from "../connectors/host";
 import { Glyph, Label } from "./Icon";
@@ -8,12 +8,11 @@ export function SkillPicker({ agent: a, provider, onChange }: { agent: Agent; pr
   const all = skillList(useShelf(skills));
   const kind = kindOf(a);
   const mine = skillsOf(a, all);
-  const spots = spotsOf(provider);
   const shown = all.filter((s) => hasSkill(a, s.id) || (worksOn(s, "web") && (kind === "helper" || !s.kinds.length || s.kinds.includes(kind))));
   return (
     <fieldset className="tools-box">
       <legend>
-        Skills <span className="muted small">{mine.length} of {Math.max(spots, mine.length)}</span>
+        Skills <span className="muted small">{mine.length} of {Math.max(SPOTS, mine.length)}</span>
       </legend>
       <label className="field">
         Kind of Thing

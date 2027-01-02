@@ -1,12 +1,13 @@
 // The skill store: what Things can learn, who knows it, and making your own.
-import { useState } from "react";
-import { canLearn, hasSkill, newId, readSkill, SEARCH_SERVICES, shareSkill, skillList, trySearch, withSkill, worksOn, type Recipe, type Skill } from "@crewbit/shared";
+import { useState, type ReactNode } from "react";
+import { hasSkill, newId, readSkill, SEARCH_SERVICES, shareSkill, skillList, SPOTS, skillsOf, trySearch, whoCould, withSkill, worksOn, type Agent, type Recipe, type Skill } from "@crewbit/shared";
 import { newRecipe, useShelf, useSkillDraft, useTry, type CrewbitState } from "@crewbit/shared/react";
 import { skills } from "../connectors/host";
 import { loadResearchConfig, saveResearchConfig, webFetch } from "../connectors/research";
 import type { Nav } from "../shells/common";
 import { Glyph, Icon, IconPicker } from "./Icon";
 import Markdown from "react-markdown";
+import { SwapSheet } from "./House";
 import { AgentFace } from "./People";
 
 const Back = ({ label, onClick }: { label: string; onClick: () => void }) => (
@@ -41,25 +42,26 @@ export function SkillsView({ app, nav }: { app: CrewbitState; nav: Nav }) {
     which.length > 0 && (
       <section>
         <h2>{label}</h2>
-        {which.map((s) => (
-          <button key={s.id} className="person" onClick={() => setOpen(s.id)}>
-            <span className="skill-icon">
-              <Glyph icon={s.icon} />
-            </span>
-            <span className="person-text">
-              <strong>{s.name}</strong>
-              <span className="muted">{s.about}</span>
-            </span>
-            <span className="skill-who" aria-label={`${app.agents.filter((a) => hasSkill(a, s.id)).length} know it`}>
-              {app.agents
-                .filter((a) => hasSkill(a, s.id))
-                .slice(0, 3)
-                .map((a) => (
-                  <AgentFace key={a.id} agent={a} size={26} />
-                ))}
-            </span>
-          </button>
-        ))}
+        <div className="shop">
+          {which.map((s) => {
+            const knows = app.agents.filter((a) => hasSkill(a, s.id));
+            return (
+              <button key={s.id} className="ware" aria-label={`Open ${s.name}`} onClick={() => setOpen(s.id)}>
+                <span className="skill-icon big">
+                  <Glyph icon={s.icon} />
+                </span>
+                <strong>{s.name}</strong>
+                <span className="muted small ware-about">{s.about}</span>
+                <span className="skill-who" aria-label={`${knows.length} know it`}>
+                  {knows.slice(0, 4).map((a) => (
+                    <AgentFace key={a.id} agent={a} size={26} />
+                  ))}
+                  {!knows.length && <span className="muted small">Nobody knows it yet</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </section>
     );
   return (
@@ -131,6 +133,22 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
     void skills.setUsual(skill.id, next);
   };
   const filled = Object.fromEntries(Object.entries(usual).filter(([, v]) => v.trim()));
+  const who = whoCould(skill, app.agents, all, app.providers);
+  const [swap, setSwap] = useState<Agent | null>(null);
+  const room = (a: Agent) => {
+    const left = SPOTS - skillsOf(a, all).length;
+    return left === 1 ? "1 spot left" : `${left} spots left`;
+  };
+  const line = (a: Agent, text: string, button?: ReactNode) => (
+    <div key={a.id} className="person still">
+      <AgentFace agent={a} size={38} />
+      <span className="person-text">
+        <strong>{a.name}</strong>
+        <span className="muted wrap">{text}</span>
+      </span>
+      {button}
+    </div>
+  );
   return (
     <div className="page team">
       <Back label="Store" onClick={onBack} />
@@ -153,25 +171,42 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
       )}
       <section>
         <h2>Who knows it</h2>
-        {app.agents.map((a) => {
-          const has = hasSkill(a, skill.id);
-          const can = canLearn(a, skill, all, app.providers.find((p) => p.id === a.provider));
-          return (
-            <div key={a.id} className="person still">
-              <AgentFace agent={a} size={38} />
-              <span className="person-text">
-                <strong>{a.name}</strong>
-                {(has || !can.ok) && <span className="muted wrap">{has ? "Knows it" : can.why}</span>}
-              </span>
-              {can.ok && (
-                <button className={has ? "btn" : "btn primary"} aria-label={has ? `Take ${skill.name} from ${a.name}` : `Give ${skill.name} to ${a.name}`} onClick={() => app.saveAgent(withSkill(a, skill, !has))}>
-                  {has ? "Take away" : "Give"}
-                </button>
-              )}
-            </div>
-          );
-        })}
+        {!app.agents.length && <p className="muted">Make a Thing in the house first.</p>}
+        {who.knows.map((a) =>
+          line(
+            a,
+            "Knows it",
+            <button className="btn" aria-label={`Take ${skill.name} from ${a.name}`} onClick={() => app.saveAgent(withSkill(a, skill, false))}>
+              Take away
+            </button>,
+          ),
+        )}
+        {who.can.map((a) =>
+          line(
+            a,
+            room(a),
+            <button className="btn primary" aria-label={`Give ${skill.name} to ${a.name}`} onClick={() => app.saveAgent(withSkill(a, skill, true))}>
+              Give
+            </button>,
+          ),
+        )}
+        {who.full.map((a) =>
+          line(
+            a,
+            "No spot left",
+            <button className="btn" aria-label={`Swap a skill of ${a.name} for ${skill.name}`} onClick={() => setSwap(a)}>
+              Swap
+            </button>,
+          ),
+        )}
+        {who.not.length > 0 && (
+          <details className="former">
+            <summary>Doesn't suit {who.not.length === 1 ? who.not[0].agent.name : `${who.not.length} others`}</summary>
+            {who.not.map(({ agent, why }) => line(agent, why))}
+          </details>
+        )}
       </section>
+      {swap && <SwapSheet app={app} agent={swap} skill={skill} onClose={() => setSwap(null)} />}
       {skill.id === "web" && <SearchEngine onMore={() => nav.go("settings")} />}
       {r && (
         <section className="form">

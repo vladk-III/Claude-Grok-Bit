@@ -126,7 +126,7 @@ does as well for the same amount of thinking. A chain is for questions with seve
 
 ## Director Kins
 
-Reviews and chains follow a fixed route. A Kin whose teamwork is **Director** (Kins → New Kin → **Project Kin**) is for any other big job: you
+Reviews and chains follow a fixed route. A Kin whose teamwork is **Director** (House → New Kin → **Project Kin**) is for any other big job: you
 say what you want and how long it may take, and it works until the job is done or the time is up.
 
 | Who | Does |
