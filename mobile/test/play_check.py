@@ -112,7 +112,14 @@ time.sleep(4)
 picture("local")
 shell("input keyevent 4")
 wait_for("back in Settings", lambda: find(text="Local AI"), 20)
-assert scroll_to("Privacy", tries=45), "no word on privacy in Settings"
+# A drag that starts on a text box scrolls the page too.
+before = scroll_to("Folder", tries=25)
+shell(f"input swipe 500 {before[1] + 130} 500 {before[1] - 400} 400")
+time.sleep(1)
+after = find(text="Folder")
+print("  Folder went from", before, "to", after)
+assert not after or after[1] < before[1] - 200, "the page doesn't scroll when the finger starts on a text box"
+assert scroll_to("Privacy", tries=25), "no word on privacy in Settings"
 screenshot("privacy")
 
 # The key from an older version is locked away now, and years of chats still open: more than Android reads in one piece.

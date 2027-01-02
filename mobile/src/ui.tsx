@@ -1,6 +1,6 @@
 // Theme and small building blocks for the mobile app. The colours are in shared/src/looks.ts.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View, useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, PixelRatio, Platform, Pressable, View, useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import { FACE, Text, TextInput } from "./text";
 import Svg, { Path } from "react-native-svg";
 import { AGENT_EMOJIS, character, glyphName, glyphPath, ICONS, lookOf, soft, splitGlyph, type Colors, type IconName, type Look, type Mood } from "@crewbit/shared";
@@ -299,7 +299,8 @@ export function CreateCard({ title, subtitle, onPress }: { title: string; subtit
 const shapes = (l: Look) => ({
   button: { paddingVertical: 11, paddingHorizontal: 16, borderRadius: l.button, alignItems: "center" },
   chip: { paddingVertical: 7, paddingHorizontal: 13, borderRadius: l.button ? 999 : 0 },
-  input: { borderWidth: 1, borderRadius: Math.min(l.button, 16), paddingHorizontal: 14, paddingVertical: 11, fontSize: 16 },
+  // A little taller than its text: a box whose text doesn't quite fit keeps a drag to itself, and the page won't scroll.
+  input: { minHeight: 24 + 26 * Math.max(1, PixelRatio.getFontScale()), borderWidth: 1, borderRadius: Math.min(l.button, 16), paddingHorizontal: 14, paddingVertical: 11, fontSize: 16 },
   card: { padding: 16, borderRadius: l.card, borderWidth: 1 },
   icon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
 }) as const;
