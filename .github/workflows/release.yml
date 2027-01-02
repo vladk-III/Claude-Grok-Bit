@@ -1,0 +1,52 @@
+# Publishes the newest Android build as a numbered release, the one GitHub shows as "Latest".
+# It refuses a build that hasn't passed the checks on the Android emulator.
+name: Publish a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, such as 1.0.0"
+        required: true
+      notes:
+        description: "What is new, in a few lines"
+        required: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - name: Find the build and check that it works
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "The version must look like 1.0.0"; exit 1; }
+          body=$(gh release view android-latest --json body --jq .body)
+          short=$(sed -nE 's/^Android build [0-9]+ from ([0-9a-f]{7}).*/\1/p' <<<"$body")
+          build=$(sed -nE 's/^Android build ([0-9]+) from.*/\1/p' <<<"$body")
+          sha=$(gh api "repos/$GH_REPO/commits/$short" --jq .sha)
+          passed=$(gh api "repos/$GH_REPO/actions/workflows/keyboard.yml/runs?head_sha=$sha&status=success" --jq .total_count)
+          [ "$passed" -gt 0 ] || { echo "Build $build ($short) hasn't passed the emulator checks"; exit 1; }
+          echo "SHA=$sha" >> "$GITHUB_ENV"
+          echo "BUILD=$build" >> "$GITHUB_ENV"
+      - name: Publish it
+        run: |
+          gh release download android-latest --pattern thingkin.apk
+          sum=$(sha256sum thingkin.apk | cut -d' ' -f1)
+          {
+            [ -z "$NOTES" ] || printf '%s\n\n' "$NOTES"
+            echo "**Install on Android:** open \`thingkin.apk\` below on your phone, and allow installs from your browser when asked. It installs over an earlier Thingkin and keeps your data."
+            echo
+            echo "For phones with a 64-bit ARM chip. Build $BUILD from ${SHA::7}, checked on an Android emulator."
+            echo
+            echo "SHA-256: \`$sum\`"
+          } > notes.md
+          gh release create "v$VERSION" thingkin.apk --title "Thingkin $VERSION" --notes-file notes.md --target "$SHA" --latest

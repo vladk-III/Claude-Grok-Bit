@@ -242,7 +242,7 @@ test("a price question is answered from a live quote, without a web search", asy
 test("asking for a search while it's off says how to turn it on", async () => {
   const { runtime, calls } = scriptedRuntime(() => "ok");
   await runCrew(ask([localAgent("a", { webSearch: false })], "do a web search for cats"), () => {}, new AbortController().signal, noFetch, { tools: researchHost([]), local: runtime });
-  assert.match(calls[0].messages[0].content, /Team → Skills → Web search/);
+  assert.match(calls[0].messages[0].content, /Store → Web search/);
 });
 
 test("a scout goes first and the rest of the crew uses its sources", async () => {

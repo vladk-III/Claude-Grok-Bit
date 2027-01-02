@@ -90,9 +90,12 @@ async function wikipedia(fetchImpl: FetchLike, words: string[]): Promise<Found[]
     `https://en.wikipedia.org/w/api.php?${query({ action: "query", generator: "search", gsrsearch: words.join(" "), gsrlimit: 5, prop: "extracts", exintro: 1, explaintext: 1, exchars: 500, exlimit: "max", format: "json", formatversion: 2, origin: "*" })}`,
     wikiHeaders(),
   );
+  // An article about exactly what was asked counts for more than one that only touches it.
+  const asked = new Set(words.map(stem));
+  const about = (title: string) => keyWords(title).every((w) => asked.has(stem(w)));
   return (data.query?.pages ?? [])
     .sort((a, b) => a.index - b.index)
-    .map((p) => ({ title: `${p.title} - Wikipedia`, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}`, snippet: plain(p.extract ?? ""), bonus: 0.4, need: 0.5 }));
+    .map((p) => ({ title: `${p.title} - Wikipedia`, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}`, snippet: plain(p.extract ?? ""), bonus: about(p.title) ? 0.45 : 0.25, need: 0.5 }));
 }
 
 // GDELT asks for at most one request every five seconds.

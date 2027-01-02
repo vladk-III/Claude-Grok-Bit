@@ -832,7 +832,7 @@ async function stepwiseTurn(
   if (!input.agent.webSearch && !othersShared && !webFriend && !options.helped && input.agent.id !== REVIEWER && asksForSearch(asked)) {
     input = {
       ...input,
-      system: `${input.system}\n\nWeb search is switched off for you. Tell the user they can turn it on under Team → Skills → Web search.`,
+      system: `${input.system}\n\nWeb search is switched off for you. Tell the user they can turn it on under Store → Web search.`,
     };
   }
   const local = input.provider.kind === "local";
@@ -1372,7 +1372,7 @@ async function stepwiseTurn(
   if (idle && !plan?.sure && !input.agent.webSearch && !wanted && searchIntent(chat) === "search" && callFriend({ id: "web" })) return { stopReason: "end_turn", ...usage };
   // Nobody has it, but there is a skill for it.
   if (wanted && !mine && !research && !othersShared) {
-    input = { ...input, system: `${input.system}\n\nYou can't look this up, so don't guess. Tell the user the free skill "${wanted.recipe.name}" can, and that they can get it for you or another Thing under Team → Skills.` };
+    input = { ...input, system: `${input.system}\n\nYou can't look this up, so don't guess. Tell the user the free skill "${wanted.recipe.name}" can, and that they can get it for you or another Thing in the Store tab.` };
   }
 
   if (research) {
