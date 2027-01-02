@@ -58,11 +58,12 @@ time.sleep(5)
 launch()
 tap(wait_for("the settings tab", lambda: find(text="Settings"), 60))
 for _ in range(12):
-    if find(text="Tasks from your messages", **{"class": "android.widget.Switch"}):
+    switch = find(text="Tasks from your messages", **{"class": "android.widget.Switch"})
+    if switch and switch[1] < 2700:  # above the tabs
         break
     shell("input swipe 700 2000 700 1000 400")
     time.sleep(1)
-tap(find(text="Tasks from your messages", **{"class": "android.widget.Switch"}) or fail("no switch for it"))
+tap(switch or fail("no switch for it"))
 wait_for("the request is found, the code isn't", lambda: found() == [("Pick up the cake", "waiting")], 60)
 screenshot("messages-settings")
 assert not tasks(), "it was added without asking"
