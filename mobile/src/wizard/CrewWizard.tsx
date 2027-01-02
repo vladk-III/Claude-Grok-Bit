@@ -264,13 +264,15 @@ export function CrewWizard({
               if (!a) return null;
               return (
                 <View key={id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 4 }}>
-                  <IconText icon={a.emoji} style={{ color: t.text, flex: 1 }}>
-                    {`${i + 1}. ${a.name}`}
-                  </IconText>
-                  <Pressable hitSlop={10} onPress={() => move(id, -1)} style={{ paddingHorizontal: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <IconText icon={a.emoji} style={{ color: t.text }}>
+                      {`${i + 1}. ${a.name}`}
+                    </IconText>
+                  </View>
+                  <Pressable hitSlop={10} onPress={() => move(id, -1)} accessibilityRole="button" accessibilityLabel={`Move ${a.name} up`} style={{ paddingHorizontal: 10 }}>
                     <Text style={{ color: t.muted, fontSize: 18 }}>↑</Text>
                   </Pressable>
-                  <Pressable hitSlop={10} onPress={() => move(id, 1)} style={{ paddingHorizontal: 10 }}>
+                  <Pressable hitSlop={10} onPress={() => move(id, 1)} accessibilityRole="button" accessibilityLabel={`Move ${a.name} down`} style={{ paddingHorizontal: 10 }}>
                     <Text style={{ color: t.muted, fontSize: 18 }}>↓</Text>
                   </Pressable>
                 </View>

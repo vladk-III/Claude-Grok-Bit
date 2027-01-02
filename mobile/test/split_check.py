@@ -55,6 +55,7 @@ def answered():
 
 
 try:
+    tap(wait_for("the Work tab", lambda: find(text="Work"), 90))
     wait_for("the job that didn't start", lambda: find(text="Not started yet"), 90)
     tap(scroll_to("Start it"))
     try:
