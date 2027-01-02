@@ -157,9 +157,10 @@ Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-ap
 - **Android, web app (recommended):** in Chrome tap **Install Thingkin** (or ⋮ → Add to Home
   screen). Includes on-device models, Gmail, Google Calendar and files, and updates itself.
 - **Android, APK:** the native app adds the **text messages** connector and reads the phone's own
-  calendars. GitHub Actions builds it on every change to `mobile/` or `shared/` and publishes it
-  as the `android-latest` release; the Get the app page links to it. Installing it means allowing
-  installs from your browser, since it isn't on the Play Store.
+  calendars. Get `thingkin.apk` from the [latest release](../../releases/latest), which has passed the
+  emulator checks. Installing it means allowing installs from your browser, since it isn't on the Play Store.
+  GitHub Actions also builds every change to `mobile/` or `shared/` as the `android-latest` pre-release;
+  the **Publish a release** workflow turns that build into a numbered one.
 - **iPhone and iPad, web app:** in Safari, Share → **Add to Home Screen**. Apple doesn't let any app read texts.
 - **iPhone and iPad, app:** adds joining a phone cluster. GitHub Actions publishes an unsigned
   `thingkin.ipa` as the `ios-latest` release; install it with [AltStore](https://altstore.io) and a

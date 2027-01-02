@@ -4,8 +4,8 @@ import { formatBytes } from "./LocalModelsSection";
 import { Glyph } from "./Icon";
 
 const REPO = import.meta.env.VITE_GITHUB_REPO || "vladk-III/Claude-Grok-Bit";
-const APK_TAG = "android-latest";
-export const APK_URL = `https://github.com/${REPO}/releases/download/${APK_TAG}/thingkin.apk`;
+// The newest numbered release, which has passed the checks. Every build is under "android-latest".
+export const APK_URL = `https://github.com/${REPO}/releases/latest/download/thingkin.apk`;
 const IPA_URL = `https://github.com/${REPO}/releases/download/ios-latest/thingkin.ipa`;
 const HELPER_URL = `https://github.com/${REPO}/releases/download/helper-latest/`;
 
@@ -14,11 +14,11 @@ interface Release {
   updated: string;
 }
 
-/** Size and date of a published file, or "missing" when there is none yet. */
-function useRelease(tag: string, file: string): Release | null | "missing" {
+/** Size and date of a published file, or "missing" when there is none yet. Without a tag: the latest numbered release. */
+function useRelease(tag: string | null, file: string): Release | null | "missing" {
   const [rel, setRel] = useState<Release | null | "missing">(null);
   useEffect(() => {
-    fetch(`https://api.github.com/repos/${REPO}/releases/tags/${tag}`)
+    fetch(`https://api.github.com/repos/${REPO}/releases/${tag ? `tags/${tag}` : "latest"}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((j: { assets?: { name: string; size: number; updated_at: string }[] }) => {
         const apk = j.assets?.find((a) => a.name === file);
@@ -71,7 +71,7 @@ function InstallButton({ fallback }: { fallback: string }) {
 }
 
 function Android({ installed }: { installed: boolean }) {
-  const rel = useRelease(APK_TAG, "thingkin.apk");
+  const rel = useRelease(null, "thingkin.apk");
   return (
     <>
       <section className="section">
