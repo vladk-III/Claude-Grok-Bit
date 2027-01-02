@@ -550,7 +550,7 @@ function OwnSearchSettings({ cfg, update }: { cfg: ResearchConfig; update: (patc
             onPress={() => {
               setFound("Searching…");
               trySearch({ fetch: appFetch, native: true }, cfg, query).then(
-                (text) => setFound([...text.matchAll(/^\*\*\[(.*?)\]\(/gm)].map((m) => `• ${m[1]}`).join("\n") || "Nothing found."),
+                (text) => setFound([...text.matchAll(/^\[(.*?)\]\(/gm)].map((m) => `• ${m[1]}`).join("\n") || "Nothing found."),
                 (err) => setFound(err instanceof Error ? err.message : String(err)),
               );
             }}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FetchLike } from "./engine/adapter";
-import { createResearchTools, parseResearchConfig, searchLimit, type ResearchConfig } from "./research";
+import { createResearchTools, parseResearchConfig, searchLimit, trySearch, type ResearchConfig } from "./research";
 import { ownSearch, passagesOf, readFeed, siteAddress } from "./websearch";
 
 // Answers as the services gave them on January 1, 2027, shortened.
@@ -25,6 +25,11 @@ test("the app's own search asks open sources and ranks what fits the question", 
   const news = await ownSearch(net([[/wikipedia/, WIKI], [/gdelt/, NEWS]]), { native: true }, "latest news on electric cars", 5, 3650);
   assert.deepEqual(news.map((h) => [h.url, h.date]), [["https://www.autoexpress.co.uk/opinion/1", "2027-01-01"]]);
   await assert.rejects(ownSearch(net([]), { native: true }, "electric cars", 5), /None of the search sources answered/);
+});
+
+test("a try shows links the phone can draw", async () => {
+  const text = await trySearch({ fetch: net([[/wikipedia/, { query: { pages: [{ title: "~Red~ [wine] (drink)", index: 1, extract: "Red *wine* is a drink." }] } }]]), native: false }, { search: "own" }, "red wine");
+  assert.match(text, /^\[Red wine \(drink\) - Wikipedia\]\(https:\/\/en\.wikipedia\.org\/wiki\/[^()\s]+\)  \nen\.wikipedia\.org  \nRed wine is a drink\.$/);
 });
 
 test("the user's own sites and SearXNG", async () => {

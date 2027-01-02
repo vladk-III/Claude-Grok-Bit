@@ -211,7 +211,7 @@ function OwnSearchSettings({ cfg, update }: { cfg: ResearchConfig; update: (patc
           setError("");
           setFound(null);
           trySearch({ fetch: webFetch, native: false }, cfg, query).then(
-            (text) => setFound([...text.matchAll(/^\*\*\[(.*?)\]\(/gm)].map((m) => m[1])),
+            (text) => setFound([...text.matchAll(/^\[(.*?)\]\(/gm)].map((m) => m[1])),
             (err) => setError(err instanceof Error ? err.message : String(err)),
           );
         }}

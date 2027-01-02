@@ -82,6 +82,7 @@ for _ in range(14):
     if web:
         break
     shell("input swipe 500 1700 500 1300 300")
+raw_links = any("](http" in t for t in texts())
 print("WHOLE WEB:", " | ".join(texts())[-1500:], flush=True)
 screenshot("whole-web")
 tap(wait_for("the Store tab again", lambda: find(text="Store"), 10))
@@ -106,6 +107,8 @@ for _ in range(10):
 print("OWN SEARCH:", found, flush=True)
 screenshot("search")
 # A service can be down for a while; most of them being silent is the app's fault.
+if raw_links:
+    raise SystemExit("FAIL: the results show their codes instead of links")
 if len(silent) > 2 or not found or not web:
     print("  on screen:", " | ".join(texts())[-900:])
     fail(f"no answer from: {', '.join(silent) or 'the own search'}")

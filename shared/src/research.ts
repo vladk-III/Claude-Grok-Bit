@@ -240,8 +240,8 @@ function ownWay(deps: Pick<ResearchDeps, "fetch" | "native">, cfg: ResearchConfi
 export async function trySearch(deps: Pick<ResearchDeps, "fetch" | "native">, cfg: ResearchConfig, query: string, max = 5): Promise<string> {
   const only: ResearchConfig = { ...cfg, ownOnly: true, wholeWeb: asksWholeWeb(cfg) };
   const { hits } = await withTimeLimit(deps.fetch, TIME_LIMITS.web_search, (fetch) => findPages({ native: deps.native, fetch, config: () => only }, { query }, max));
-  const plain = (s: string) => s.replace(/\s+/g, " ").replace(/[[\]*_`<>]/g, "");
-  return hits.map((h) => `**[${plain(h.title)}](${h.url.replace(/[()\s]/g, encodeURIComponent)})**  \n${hostOf(h.url).replace(/^www\./, "")}${h.date ? `, ${h.date.slice(0, 10)}` : ""}  \n${plain(h.snippet).slice(0, 500)}`).join("\n\n") || "Nothing found.";
+  const plain = (s: string) => s.replace(/\s+/g, " ").replace(/[[\]*_~`<>]/g, "");
+  return hits.map((h) => `[${plain(h.title)}](${h.url.replace(/[()\s]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`)})  \n${hostOf(h.url).replace(/^www\./, "")}${h.date ? `, ${h.date.slice(0, 10)}` : ""}  \n${plain(h.snippet).slice(0, 500)}`).join("\n\n") || "Nothing found.";
 }
 
 /** Results of the chosen search service, from the whole web or from one site. */
