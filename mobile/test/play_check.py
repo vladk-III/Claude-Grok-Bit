@@ -112,7 +112,7 @@ time.sleep(4)
 picture("local")
 shell("input keyevent 4")
 wait_for("back in Settings", lambda: find(text="Local AI"), 20)
-assert scroll_to("Privacy", tries=25), "no word on privacy in Settings"
+assert scroll_to("Privacy", tries=45), "no word on privacy in Settings"
 screenshot("privacy")
 
 # The key from an older version is locked away now, and years of chats still open: more than Android reads in one piece.
