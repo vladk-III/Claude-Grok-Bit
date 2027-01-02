@@ -176,7 +176,7 @@ Open the site and go to **Get the app** (`https://<you>.github.io/<repo>/#get-ap
 
 ## Web search and research
 
-Give a Thing **Web search** (and **Research papers & Wikipedia**) under **Team → Skills**, in its setup
+Give a Thing **Web search** (and **Research papers & Wikipedia**) in the **Store** tab, in its setup
 wizard, or under **Team** → the Thing → **Edit**. Settings → **Web & research** picks the service.
 
 | Tool | How it works |
@@ -189,19 +189,25 @@ wizard, or under **Team** → the Thing → **Edit**. Settings → **Web & resea
 
 ### Thingkin Search
 
-The app's own search, under Settings → Web & research. It asks open sources at the same time and ranks what
-comes back on your device: Wikipedia, world news ([GDELT](https://www.gdeltproject.org)), Stack Exchange and
-Hacker News. In the phone app you can add up to 12 sites you trust, whose latest headlines the phone reads itself.
+The app's own search. Pick it in **Store → Web search**, where you can also try it. It works the way Tavily does:
+
+1. **Find.** It asks open sources at the same time: [Purili](https://puri.li/developer) (an independent index of the whole web),
+   Wikipedia, world news ([GDELT](https://www.gdeltproject.org)), Stack Exchange, Hacker News, and up to 12 sites you trust.
+2. **Read.** Your phone opens the five best pages itself. A browser isn't allowed to, so there it uses the text Purili keeps.
+3. **Pick.** It takes out the passages that answer the question, finds the date, and ranks the results again.
+
+It needs no key. Purili is a small project for personal, non-commercial use; it
+[says](https://puri.li/privacy) it builds no profiles and deletes its logs after 7 days. You can turn it off with
+**Search the whole web** under Settings → Web & research. Tavily helps out when nothing is found, unless you turn on
+**Never use a search company**, and Thingkin Search steps in when Tavily's free allowance is used up.
 With [SearXNG](https://docs.searxng.org) on a computer at home it also covers what Google and Bing find
 (turn on `json` under `search: formats:` in its `settings.yml`).
 
-It knows less of the web than a search company: a full index is far too big for a phone, and Google, Bing and
-DuckDuckGo don't allow apps to read their result pages. So Tavily helps out when nothing is found, unless you turn on
-**Never use a search company**. It also steps in by itself when Tavily's free allowance is used up.
+`npx tsx shared/test/search_compare.mts` asks both the same questions over the real internet and counts the answers.
 
-## Skills
+## The Store
 
-**Team → Skills** is a free store of what Things can learn. A Thing learns what fits its kind (a finder can
+The **Store** tab is a free store of what Things can learn. A Thing learns what fits its kind (a finder can
 have web search, a planner can't; an all-rounder can have anything), and holds three skills on a small on-device model
 or six on a larger one. What a Thing already had, it keeps.
 

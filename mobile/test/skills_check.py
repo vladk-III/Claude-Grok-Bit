@@ -22,8 +22,7 @@ def texts():
 
 
 install(sys.argv[1])
-tap(wait_for("the Team tab", lambda: find(text="Team"), 60))
-tap(wait_for("the Skills button", lambda: find(text="Skills"), 30))
+tap(wait_for("the Store tab", lambda: find(text="Store"), 60))
 wait_for("the store", lambda: find(text="Make your own"), 30)
 time.sleep(1)
 screenshot("store")
@@ -63,6 +62,31 @@ screenshot("make")
 shell("input keyevent KEYCODE_BACK")
 time.sleep(1)
 
+# The web search of the app itself: the whole web, with what the pages say.
+for _ in range(4):
+    shell("input swipe 500 900 500 2300 200")
+tap(scroll_to("Open Web search"))
+wait_for("Web search opens", lambda: find(text="Who knows it"), 20)
+tap(scroll_to("Thingkin Search"))
+wait_for("the choice is kept", lambda: saved("crewbit:research", raw=True), 20)
+tap(scroll_to("Best time to plant garlic"))
+time.sleep(1)
+write("best time to plant garlic")
+shell("input keyevent KEYCODE_BACK")
+time.sleep(1)
+tap(scroll_to("Search"))
+web = None
+for _ in range(14):
+    time.sleep(2)
+    web = next((t for t in texts() if re.search(r"(?i)\b(fall|autumn|october|september|november)\b", t)), None)
+    if web:
+        break
+    shell("input swipe 500 1700 500 1300 300")
+print("WHOLE WEB:", " | ".join(texts())[-1500:], flush=True)
+screenshot("whole-web")
+tap(wait_for("the Store tab again", lambda: find(text="Store"), 10))
+wait_for("the front of the store", lambda: find(text="Make your own"), 15)
+
 tap(wait_for("the Settings tab", lambda: find(text="Settings"), 20))
 tap(scroll_to("Thingkin Search", tries=40))
 time.sleep(1)
@@ -82,7 +106,7 @@ for _ in range(10):
 print("OWN SEARCH:", found, flush=True)
 screenshot("search")
 # A service can be down for a while; most of them being silent is the app's fault.
-if len(silent) > 2 or not found:
+if len(silent) > 2 or not found or not web:
     print("  on screen:", " | ".join(texts())[-900:])
     fail(f"no answer from: {', '.join(silent) or 'the own search'}")
 print("PASS", "silent: " + ", ".join(silent) if silent else "")

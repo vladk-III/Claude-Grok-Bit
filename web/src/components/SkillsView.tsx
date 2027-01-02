@@ -1,8 +1,9 @@
 // The skill store: what Things can learn, who knows it, and making your own.
 import { useState } from "react";
-import { canLearn, hasSkill, newId, readSkill, shareSkill, skillList, withSkill, worksOn, type Recipe, type Skill } from "@crewbit/shared";
+import { canLearn, hasSkill, newId, readSkill, SEARCH_SERVICES, shareSkill, skillList, trySearch, withSkill, worksOn, type Recipe, type Skill } from "@crewbit/shared";
 import { newRecipe, useShelf, useSkillDraft, useTry, type CrewbitState } from "@crewbit/shared/react";
 import { skills } from "../connectors/host";
+import { loadResearchConfig, saveResearchConfig, webFetch } from "../connectors/research";
 import type { Nav } from "../shells/common";
 import { Glyph, Icon, IconPicker } from "./Icon";
 import Markdown from "react-markdown";
@@ -171,6 +172,7 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
           );
         })}
       </section>
+      {skill.id === "web" && <SearchEngine onMore={() => nav.go("settings")} />}
       {r && (
         <section className="form">
           {r.asks.some((a) => a.usual) && <h2>Your usual</h2>}
@@ -223,6 +225,58 @@ function SkillPage({ app, nav, skill, all, onBack, onEdit }: { app: CrewbitState
         </section>
       )}
     </div>
+  );
+}
+
+/** Which search the Things use, and a way to see what it finds. */
+function SearchEngine({ onMore }: { onMore: () => void }) {
+  const tried = useTry(skills);
+  const [cfg, setCfg] = useState(loadResearchConfig);
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState("");
+  const offered = SEARCH_SERVICES.filter((s) => s.id === "own" || s.id === "tavily" || s.id === cfg.search);
+  return (
+    <section className="form">
+      <h2>Search with</h2>
+      <div className="actions" role="radiogroup" aria-label="Search with">
+        {offered.map((s) => (
+          <button
+            key={s.id}
+            role="radio"
+            aria-checked={cfg.search === s.id}
+            className={cfg.search === s.id ? "btn primary" : "btn"}
+            onClick={() => {
+              const next = { ...cfg, search: s.id };
+              setCfg(next);
+              setFound("");
+              saveResearchConfig(next);
+            }}
+          >
+            {s.name}
+          </button>
+        ))}
+      </div>
+      <p className="muted">{SEARCH_SERVICES.find((s) => s.id === cfg.search)!.note}</p>
+      <form
+        className="inline"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setFound("");
+          void tried.run(async () => setFound(await trySearch({ fetch: webFetch, native: false }, cfg, query)));
+        }}
+      >
+        <input aria-label="Search words" value={query} placeholder="Best time to plant garlic" onChange={(e) => setQuery(e.target.value)} />
+        <button className="btn primary" disabled={!query.trim() || tried.busy}>
+          {tried.busy ? "Searching…" : "Search"}
+        </button>
+      </form>
+      <Tried error={tried.error} result={found} />
+      <div className="actions">
+        <button className="btn" onClick={onMore}>
+          More search settings
+        </button>
+      </div>
+    </section>
   );
 }
 
