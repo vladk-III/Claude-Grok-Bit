@@ -127,7 +127,8 @@ pieces = [text[i:i + size] for i in range(0, len(text), size)]
 save({"crewbit:v1": f"crewbit-parts:a:{len(pieces)}", **{f"crewbit:v1:part-a{i}": p for i, p in enumerate(pieces)}}, raw=True)
 for _ in range(2):  # as put there, then as the app saved it itself
     launch()
-    wait_for("the board with a lot of chats", lambda: find(text="Plan my week around what's due"), 90)
+    tap(wait_for("the app with a lot of chats", lambda: find(text="Work"), 90))
+    wait_for("the board", lambda: find(text="Plan my week around what's due"), 90)
     wait_for("it saved again", lambda: (saved("crewbit:v1", raw=True) or "").startswith("crewbit-parts:"), 30)
     assert scroll_to("A very long one"), "the long chat is gone"
     time.sleep(3)

@@ -47,6 +47,7 @@ save({
 adb("logcat", "-G", "8M")
 adb("logcat", "-c")
 launch()
+tap(wait_for("the Work tab", lambda: find(text="Work"), 90))
 wait_for("the jobs that didn't start", lambda: find(text="Not started yet"), 90)
 for i in range(2):
     tap(scroll_to("Start it"))
